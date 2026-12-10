@@ -1,0 +1,10 @@
+Jw = UwD + Qww*Aw + Qwp*Ap;
+Jp = UpD + Qwp*Aw + Qpp*Ap;
+Jvec = {{Jw}, {Jp}};
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Scompact = -(1/2)*Dot[Transpose[Jvec], Hmat, Jvec][[1, 1]];
+Sgrouped = -(1/2)*(HDD*(UwD + Qww*Aw + Qwp*Ap)^2 + 2*HDt*(UwD + Qww*Aw + Qwp*Ap)*(UpD + Qwp*Aw + Qpp*Ap) + Htt*(UpD + Qwp*Aw + Qpp*Ap)^2);
+AssertZero["step05_op_grouping_identity", Expand[Scompact - Sgrouped]];
+noiseQ = qww*Fw^2 + 2*qwp*Fw*Fpi + qpp*Fpi^2 + 2*qwe*Fw*Feta + 2*qpe*Fpi*Feta + qee*Feta^2;
+scaledQ = qww*kc^2*Gw^2 + 2*qwp*kc*ka*Gw*Gpi + qpp*ka^2*Gpi^2 + 2*qwe*kc*epsf*Gw*Geta + 2*qpe*ka*epsf*Gpi*Geta + qee*epsf^2*Geta^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[(noiseQ /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> epsf*Geta}) - scaledQ]];

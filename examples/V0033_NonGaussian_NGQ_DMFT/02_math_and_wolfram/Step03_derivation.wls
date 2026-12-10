@@ -1,0 +1,18 @@
+DeclarePositive["etaW", "etaPi", "Bbatch", "Ndim", "Mdim", "sigpi", "gamma", "rho", "Ftr", "Fnext", "inext", "Delta", "Ract", "kzero", "phiS", "phiNext", "psiS", "wNow", "wNext", "thetaPiNow", "thetaPiNext", "thetaMuNow", "thetaMuNext", "DeltaHat", "tauNow", "mPi", "mMu", "rew"];
+sourceKin = Jw*wNow + Jpi*thetaPiNow + Jmu*thetaMuNow;
+parKin = wHat*(wNext - wNow) + thetaPiHat*(thetaPiNext - thetaPiNow) + thetaMuHat*(thetaMuNext - thetaMuNow);
+wCons = -etaW/(Bbatch*Sqrt[Ndim])*wHat*Ftr*rho*Delta*phiS;
+piCons = -etaPi/(Bbatch*Sqrt[Mdim])*thetaPiHat*kzero*rho*Delta*Ract/sigpi^2*psiS;
+Fcons = Fhat*(Fnext - inext - gamma*rho*Ftr);
+DeltaCons = DeltaHat*(Delta - rew - gamma*wNow*phiNext/Sqrt[Ndim] + wNow*phiS/Sqrt[Ndim]);
+tauCons = tauHat*(tauNow - mPi + mMu);
+StotLHS = sourceKin + parKin + wCons + piCons + Fcons + DeltaCons + tauCons;
+Jphi = -etaW/(Bbatch*Sqrt[Ndim])*wHat*Ftr*rho*Delta + DeltaHat*wNow/Sqrt[Ndim];
+JphiNext = -gamma*DeltaHat*wNow/Sqrt[Ndim];
+Jpsi = -etaPi/(Bbatch*Sqrt[Mdim])*thetaPiHat*kzero*rho*Delta*Ract/sigpi^2;
+SfeatNGQ = Jphi*phiS + JphiNext*phiNext + Jpsi*psiS;
+FkinExpanded = Fhat*Fnext - Fhat*inext - Fhat*gamma*rho*Ftr;
+DeltaKinExpanded = DeltaHat*Delta - DeltaHat*rew;
+tauKinExpanded = tauHat*tauNow - tauHat*mPi + tauHat*mMu;
+SkinNGQ = sourceKin + parKin + FkinExpanded + DeltaKinExpanded + tauKinExpanded;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

@@ -1,0 +1,13 @@
+Jvec = {{J1}, {J2}, {J3}};
+Fvec = {{Fw}, {Fpi}, {Fmu}};
+Hmat = {{HDD, HDt, HDS}, {HDt, Htt, HtS}, {HDS, HtS, HSS}};
+Umat = {{UwD, UpiD, UmuD}, {Uwt, Upit, Umut}, {UwS, UpiS, UmuS}};
+Qmat = {{Qww, Qwpi, Qwmu}, {Qwpi, Qpipi, Qpimu}, {Qwmu, Qpimu, Qmumu}};
+Scompact = -(1/2)*(HDD*J1^2 + Htt*J2^2 + HSS*J3^2 + 2*HDt*J1*J2 + 2*HDS*J1*J3 + 2*HtS*J2*J3 + 2*Fw*(UwD*J1 + Uwt*J2 + UwS*J3) + 2*Fpi*(UpiD*J1 + Upit*J2 + UpiS*J3) + 2*Fmu*(UmuD*J1 + Umut*J2 + UmuS*J3) + Qww*Fw^2 + Qpipi*Fpi^2 + Qmumu*Fmu^2 + 2*Qwpi*Fw*Fpi + 2*Qwmu*Fw*Fmu + 2*Qpimu*Fpi*Fmu);
+Sgroupmat = Dot[Transpose[Jvec], Hmat, Jvec] + 2*Dot[Transpose[Jvec], Umat, Fvec] + Dot[Transpose[Fvec], Qmat, Fvec];
+Sgrouped = -(1/2)*Sgroupmat[[1, 1]];
+AssertZero["step05_op_grouping_identity", Simplify[Expand[Scompact - Sgrouped]]];
+QquadGeneric = (1/2)*Qwwq*Fwq^2 + Qwpiq*Fwq*Fpiq + Qwmuq*Fwq*Fmuq + (1/2)*Qpipiq*Fpiq^2 + Qpimuq*Fpiq*Fmuq + (1/2)*Qmumuq*Fmuq^2;
+QquadSub = QquadGeneric /. {Fwq -> kc*Gwq, Fpiq -> ka*Gpiq, Fmuq -> kmu*Gmuq};
+QquadBlock = (1/2)*kc^2*Qwwq*Gwq^2 + kc*ka*Qwpiq*Gwq*Gpiq + kc*kmu*Qwmuq*Gwq*Gmuq + (1/2)*ka^2*Qpipiq*Gpiq^2 + ka*kmu*Qpimuq*Gpiq*Gmuq + (1/2)*kmu^2*Qmumuq*Gmuq^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[QquadSub - QquadBlock]];

@@ -1,0 +1,12 @@
+SigmaHST = {{v1, cc}, {cc, v2}};
+Xvec = {{x1}, {x2}};
+QformLHS = Dot[Transpose[Xvec], Dot[Inverse[SigmaHST], Xvec]][[1,1]];
+QformRHS = (v2*x1^2 - 2*cc*x1*x2 + v1*x2^2)/(v1*v2 - cc^2);
+AssertZero["ngq_step08_conditional_hst", Simplify[QformLHS - QformRHS]];
+Pstoch = {{p11, p12}, {p21, p22}};
+Mprev = {{m1}, {m2}};
+PstochRow = Pstoch /. {p12 -> 1 - p11, p22 -> 1 - p21};
+Mnext = Dot[Transpose[PstochRow], Mprev];
+MtotNext = Mnext[[1,1]] + Mnext[[2,1]];
+MtotPrev = Mprev[[1,1]] + Mprev[[2,1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[MtotNext - MtotPrev]];

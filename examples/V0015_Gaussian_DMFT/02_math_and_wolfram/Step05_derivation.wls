@@ -1,0 +1,16 @@
+Scompact = -(1/2)*(Kww*Jw^2 + Kpp*Jp^2 + Kmm*Jm^2 + Kee*Je^2 + 2*Kwp*Jw*Jp + 2*Kwm*Jw*Jm + 2*Kwe*Jw*Je + 2*Kpm*Jp*Jm + 2*Kpe*Jp*Je + 2*Kme*Jm*Je);
+HDD = Kmm;
+HDt = Kme;
+Htt = Kee;
+UwD = Kwm;
+Uwt = Kwe;
+UpD = Kpm;
+Upt = Kpe;
+Qww = Kww;
+Qpp = Kpp;
+Qwp = Kwp;
+Sgrouped = -(1/2)*(HDD*Jm^2 + 2*HDt*Jm*Je + Htt*Je^2) - (UwD*Jw*Jm + Uwt*Jw*Je + UpD*Jp*Jm + Upt*Jp*Je) - (1/2)*(Qww*Jw^2 + Qpp*Jp^2 + 2*Qwp*Jw*Jp);
+AssertZero["step05_op_grouping_identity", Expand[Scompact - Sgrouped]];
+Qform = Fw^2 + 2*Fw*Fpi + Fpi^2 + 2*Fw*Feta + 2*Fpi*Feta + Feta^2;
+Qfact = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2 + 2*kc*epsf*Gw*Geta + 2*ka*epsf*Gpi*Geta + epsf^2*Geta^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[(Qform /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> epsf*Geta}) - Qfact]];

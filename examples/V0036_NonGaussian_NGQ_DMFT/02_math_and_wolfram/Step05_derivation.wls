@@ -1,0 +1,18 @@
+DeclarePositive["kc", "ka", "ceta", "sigpi", "Bbatch"];
+a1 = F1*rho1*D1;
+a2 = F2*rho2*D2;
+b1 = f1*rho1*D1*R1/sigpi^2;
+b2 = f2*rho2*D2*R2/sigpi^2;
+e1 = eps1;
+e2 = eps2;
+QwwCompact = (kc^2/Bbatch^2)*(a1^2 + a2^2 + 2*Pbridge*a1*a2);
+QwwExpanded = (1/Bbatch^2)*((kc*a1)^2 + (kc*a2)^2 + 2*Pbridge*(kc*a1)*(kc*a2));
+QppCompact = (ka^2/Bbatch^2)*(b1^2 + b2^2 + 2*Pbridge*b1*b2);
+QppExpanded = (1/Bbatch^2)*((ka*b1)^2 + (ka*b2)^2 + 2*Pbridge*(ka*b1)*(ka*b2));
+QwpCompact = (kc*ka/Bbatch^2)*(a1*b1 + a2*b2 + Pbridge*(a1*b2 + a2*b1));
+QwpExpanded = (1/Bbatch^2)*((kc*a1)*(ka*b1) + (kc*a2)*(ka*b2) + Pbridge*((kc*a1)*(ka*b2) + (kc*a2)*(ka*b1)));
+VwetaCompact = (kc*ceta/Bbatch^2)*(a1*e1 + a2*e2 + Pbridge*(a1*e2 + a2*e1));
+VwetaExpanded = (1/Bbatch^2)*((kc*a1)*(ceta*e1) + (kc*a2)*(ceta*e2) + Pbridge*((kc*a1)*(ceta*e2) + (kc*a2)*(ceta*e1)));
+VetaetaCompact = (ceta^2/Bbatch^2)*(e1^2 + e2^2 + 2*Pbridge*e1*e2);
+VetaetaExpanded = (1/Bbatch^2)*((ceta*e1)^2 + (ceta*e2)^2 + 2*Pbridge*(ceta*e1)*(ceta*e2));
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwCompact - QwwExpanded)^2 + (QppCompact - QppExpanded)^2 + (QwpCompact - QwpExpanded)^2 + (VwetaCompact - VwetaExpanded)^2 + (VetaetaCompact - VetaetaExpanded)^2]];

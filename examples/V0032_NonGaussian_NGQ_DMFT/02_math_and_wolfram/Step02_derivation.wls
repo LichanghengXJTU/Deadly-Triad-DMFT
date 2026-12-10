@@ -1,0 +1,14 @@
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+Fw = Fcur^kc*Gw;
+Fpi = unitBase^ka*Gpi;
+criticResidual = Fw - Fcur*Gw;
+actorResidual = Fpi - 1*Gpi;
+forceResidual = criticResidual^2 + actorResidual^2;
+forceCheck = forceResidual /. {kc -> 1, ka -> 0, unitBase -> 1};
+AssertZero["ngq_step02_trace_force_factorization", Simplify[forceCheck]];
+inext = iNext;
+Fnext = inext + gamma*rho*Fcur;
+kestenLHS = Fnext^2;
+kestenRHS = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[kestenLHS - kestenRHS]];

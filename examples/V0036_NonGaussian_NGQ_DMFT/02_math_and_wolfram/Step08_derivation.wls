@@ -1,0 +1,10 @@
+DeclarePositive["a", "d"];
+kmat = {{a, b}, {b, d}};
+uvec = {{u1}, {u2}};
+hstinvLHS = Expand[Dot[Transpose[uvec], Inverse[kmat], uvec][[1, 1]]];
+hstinvRHS = (d*u1^2 - 2*b*u1*u2 + a*u2^2)/(a*d - b^2);
+AssertZero["ngq_step08_conditional_hst", Simplify[Together[hstinvLHS - hstinvRHS]]];
+wnext1 = (1 - w2)*t11 + w2*t21;
+wnext2 = (1 - w2)*t12 + w2*t22;
+massNext = wnext1 + wnext2;
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[(massNext - 1) /. {t11 -> 1 - t12, t21 -> 1 - t22}]];

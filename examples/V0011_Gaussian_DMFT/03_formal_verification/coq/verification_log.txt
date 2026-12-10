@@ -1,0 +1,239 @@
+=== [1/3] Coq Compiler Version ===
+The Coq Proof Assistant, version 8.20.1
+compiled with OCaml 4.14.2
+
+=== [2/3] Static Audit & Step-by-Step Compilation (V0011) ===
+PASS: 0 Admitted, 0 admit, 0 custom Axiom/Parameter across 11 Coq modules.
+[coqc] Compiled Step01.v
+[coqc] Compiled Step02.v
+[coqc] Compiled Step03.v
+[coqc] Compiled Step04.v
+[coqc] Compiled Step05.v
+[coqc] Compiled Step06.v
+[coqc] Compiled Step07.v
+[coqc] Compiled Step08.v
+[coqc] Compiled Step09.v
+[coqc] Compiled Step10.v
+[coqc] Compiled MasterChain_V0011_DMFT.v
+v0011_step01_fgf_and_rho_identity
+     : (forall (Omega : Type) (E : NormExpectation Omega) 
+          (L N M : nat) (X_traj : Omega -> nat -> Param3),
+        FGF_Z E L N M X_traj zero_sources = {| re_part := 1; im_part := 0 |}) /\
+       (forall m_pi m_mu sig_pi sig_mu xi : R,
+        0 < sig_pi ->
+        0 < sig_mu ->
+        rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+        rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi) /\
+       (forall (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
+        (forall s : nat,
+         (s < S_cnt)%nat -> sumN S_cnt (fun sp : nat => P_mu s sp) = 1) ->
+        sumN S_cnt
+          (fun sp : nat => sumN S_cnt (fun s : nat => p_cur s * P_mu s sp)) =
+        sumN S_cnt p_cur)
+v0011_step02_dirac_embedding_and_td_decomp
+     : forall (Y1 Y2 : Type) (t1 : Y1) (t2 : Y1 -> Y2) 
+         (G : Y1 -> Y2 -> R) (N : nat) (gamma : R) 
+         (phi : nat -> Vec) (w w_R : Vec) (s s_next : nat)
+         (Bbatch Ndim sigpi etaw rhoVal delVal phiVal Rres psiVal ka : R),
+       0 < INR N ->
+       0 < Bbatch ->
+       0 < Ndim ->
+       sigpi <> 0 ->
+       dirac_eval t1
+         (fun y1 : Y1 => dirac_eval (t2 y1) (fun y2 : Y2 => G y1 y2)) =
+       G t1 (t2 t1) /\
+       proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
+       / sqrt (INR N) *
+       (dot N (fun j : nat => w_R j - w j) (phi s) +
+        gamma * dot N w (phi s_next)) /\
+       ka * rhoVal * delVal * (Rres / (sigpi * sigpi)) * psiVal =
+       ka / (sigpi * sigpi) * rhoVal * delVal * Rres * psiVal /\
+       sqrt Bbatch * (etaw / (Bbatch * sqrt Ndim)) +
+       etaw / (Bbatch * sqrt Ndim) * Bbatch * (ka * rhoVal * delVal * phiVal) +
+       ka * rhoVal * delVal * (Rres / (sigpi * sigpi)) * psiVal =
+       etaw / (sqrt Bbatch * sqrt Ndim) +
+       etaw / (sqrt Bbatch * sqrt Ndim) * sqrt Bbatch *
+       (ka * rhoVal * delVal * phiVal) +
+       ka / (sigpi * sigpi) * rhoVal * delVal * Rres * psiVal
+v0011_step03_multi_iteration_fourier_split
+     : forall (L N M B : nat) (gamma b_mu cw cpi cmu : R)
+         (phi psi : nat -> nat -> Vec) (w_R : Vec)
+         (X_path Xhat_path J_path : nat -> Param3)
+         (aux_path : nat -> AuxFieldsB) (s_of s_next_of : nat -> nat -> nat),
+       sumN L
+         (fun n : nat =>
+          S_fourier_step_LHS N M B gamma b_mu cw cpi cmu 
+            (phi n) (psi n) w_R (X_path n) (X_path (S n)) 
+            (Xhat_path n) (J_path n) (aux_path n) 
+            (s_of n) (s_next_of n)) =
+       sumN L
+         (fun n : nat =>
+          S_kin_src_aux_step N M B b_mu (X_path n) 
+            (X_path (S n)) (Xhat_path n) (J_path n) 
+            (aux_path n)) +
+       sumN L
+         (fun n : nat =>
+          S_feature_linear_step N M B gamma cw cpi cmu 
+            (phi n) (psi n) w_R (X_path n) (Xhat_path n) 
+            (aux_path n) (s_of n) (s_next_of n))
+v0011_step04_gaussian_bilinear_expansion
+     : forall (D K_dim : nat) (L : nat -> nat -> R) 
+         (q : Vec) (N : nat) (K : nat -> nat -> R) 
+         (U V x : Vec) (delta : nat -> nat -> R) (Jphi Jphi' Jpsi : Vec),
+       - (1 / 2) *
+       sumN K_dim (fun k : nat => sumN D (fun i : nat => L i k * q i) ^ 2) =
+       - (1 / 2) *
+       sumN D
+         (fun i : nat =>
+          q i *
+          sumN D
+            (fun j : nat => sumN K_dim (fun k : nat => L i k * L j k) * q j)) /\
+       - (1 / 2) *
+       sumN N (fun i : nat => U i * sumN N (fun j : nat => K i j * V j)) =
+       - (1 / 2) *
+       sumN N (fun i : nat => sumN N (fun j : nat => K i j * (U i * V j))) /\
+       v0011_SGA_compact N x delta Jphi Jphi' Jpsi =
+       v0011_SGA_expanded N x delta Jphi Jphi' Jpsi
+v0011_step05_grouped_order_parameters
+     : forall
+         Kdd Kdt Ktt uwD uwT upD upT umD umT qww qwp qwm qpp qpm qmm hD hT gw
+          gp gm kc ka km Gw Gp Gm : R,
+       - (1 / 2) *
+       (hD *
+        (Kdd * hD + Kdt * hT + kc * uwD * gw + ka * upD * gp + km * umD * gm) +
+        hT *
+        (Kdt * hD + Ktt * hT + kc * uwT * gw + ka * upT * gp + km * umT * gm) +
+        gw *
+        (kc * uwD * hD + kc * uwT * hT + kc * kc * qww * gw +
+         kc * ka * qwp * gp + kc * km * qwm * gm) +
+        gp *
+        (ka * upD * hD + ka * upT * hT + kc * ka * qwp * gw +
+         ka * ka * qpp * gp + ka * km * qpm * gm) +
+        gm *
+        (km * umD * hD + km * umT * hT + kc * km * qwm * gw +
+         ka * km * qpm * gp + km * km * qmm * gm)) =
+       - (1 / 2) *
+       (Kdd * hD * hD + 2 * Kdt * hD * hT + Ktt * hT * hT +
+        2 * (kc * uwD) * gw * hD + 2 * (kc * uwT) * gw * hT +
+        2 * (ka * upD) * gp * hD + 2 * (ka * upT) * gp * hT +
+        2 * (km * umD) * gm * hD + 2 * (km * umT) * gm * hT +
+        kc * kc * qww * gw * gw + 2 * (kc * ka * qwp) * gw * gp +
+        2 * (kc * km * qwm) * gw * gm + ka * ka * qpp * gp * gp +
+        2 * (ka * km * qpm) * gp * gm + km * km * qmm * gm * gm) /\
+       qww * (kc * Gw) * (kc * Gw) + 2 * qwp * (kc * Gw) * (ka * Gp) +
+       2 * qwm * (kc * Gw) * (km * Gm) + qpp * (ka * Gp) * (ka * Gp) +
+       2 * qpm * (ka * Gp) * (km * Gm) + qmm * (km * Gm) * (km * Gm) =
+       qww * (kc * kc) * Gw * Gw + 2 * qwp * (kc * ka) * Gw * Gp +
+       2 * qwm * (kc * km) * Gw * Gm + qpp * (ka * ka) * Gp * Gp +
+       2 * qpm * (ka * km) * Gp * Gm + qmm * (km * km) * Gm * Gm
+v0011_step06_macro_action_three_part_split
+     : forall (B : nat) (Base Traj : nat -> R) (PairQuad LagrangeTerm : R),
+       PairQuad + LagrangeTerm + (sumN B Base - LagrangeTerm - PairQuad) +
+       sumN B Traj = sumN B (fun b : nat => Base b + Traj b)
+v0011_step07_causal_saddle_reduction
+     : nat ->
+       nat ->
+       Step04_06_GaussFeature_OP_MacroAction.KernelBlocks ->
+       forall B_r : R,
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       R ->
+       forall
+         Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm LUwd LUwt LUpd LUpt LUmd
+          LUmt : R,
+       Vec ->
+       Param3 ->
+       Param3 ->
+       Step04_06_GaussFeature_OP_MacroAction.S_collective_pair B_r
+         (Step07_08_Saddle_Causality_HST.zero_U_OP Hdd Hdt Htt Qww Qpp Qmm
+            Qwp Qwm Qpm)
+         (Step07_08_Saddle_Causality_HST.zero_LQ_LH_Conj LUwd LUwt LUpd LUpt
+            LUmd LUmt) = 0
+v0011_step08_dual_hst_and_langevin_grouping
+     : forall Hdd Hdt Htt uD utau : R,
+       R ->
+       R ->
+       forall
+         xw xpi xmu xnextw xnextpi xnextmu xhatw xhatpi xhatmu driftw driftpi
+          driftmu zetaw zetapi zetamu : R,
+       Hdd * Htt - Hdt * Hdt <> 0 ->
+       uD * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt * Hdt)) +
+       utau * ((Hdd * utau - Hdt * uD) / (Hdd * Htt - Hdt * Hdt)) =
+       (Htt * uD * uD - 2 * Hdt * uD * utau + Hdd * utau * utau) /
+       (Hdd * Htt - Hdt * Hdt) /\
+       xhatw * (xnextw - xw) + xhatpi * (xnextpi - xpi) +
+       xhatmu * (xnextmu - xmu) -
+       (xhatw * driftw + xhatpi * driftpi + xhatmu * driftmu) -
+       (xhatw * zetaw + xhatpi * zetapi + xhatmu * zetamu) =
+       xhatw * (xnextw - (xw + driftw + zetaw)) +
+       xhatpi * (xnextpi - (xpi + driftpi + zetapi)) +
+       xhatmu * (xnextmu - (xmu + driftmu + zetamu))
+v0011_step09_tilted_gaussian_and_wick_moments
+     : forall sig_pi sig_mu tau xi h Cdd Cdt Ctt mD mtau : R,
+       sig_pi <> 0 ->
+       sig_mu <> 0 ->
+       h = 2 * sig_mu ^ 2 - sig_pi ^ 2 ->
+       0 < h ->
+       - xi ^ 2 / 2 +
+       (- (tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2) + xi ^ 2 / 2) =
+       - (1 / 2) * (sig_mu / sig_pi * (xi + tau / sig_mu)) ^ 2 /\
+       - xi ^ 2 / 2 +
+       2 * (- (tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2) + xi ^ 2 / 2) =
+       - (h / (2 * sig_pi ^ 2)) * (xi + 2 * sig_mu / h * tau) ^ 2 +
+       tau ^ 2 / h /\
+       (h - 2 * Ctt > 0 <-> Ctt < h / 2) /\
+       (mD ^ 2 + Cdd) * (mtau ^ 2 + Ctt) + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2 =
+       mD ^ 2 * mtau ^ 2 + mD ^ 2 * Ctt + Cdd * mtau ^ 2 + Cdd * Ctt +
+       4 * mD * mtau * Cdt + 2 * Cdt ^ 2
+v0011_step10_closed_macro_evolution_and_symmetry
+     : (forall (B : R) (P A Q bb : DMFTMat2),
+        B <> 0 -> dm_Pnext1 B P A Q bb = dm_Pnext2 B P A Q bb) /\
+       (forall p0 p1 m0 m1 W0 W1 cb : R,
+        p0 + p1 = 1 ->
+        cb = p0 * m0 + p1 * m1 ->
+        m0 = 0 ->
+        W0 = 0 ->
+        p0 * (W0 + (m0 - cb) ^ 2) + p1 * (W1 + (m1 - cb) ^ 2) =
+        p1 * W1 + p0 * p1 * m1 ^ 2) /\
+       (forall Bbridge c_start c_end : R,
+        Bbridge <> 0 ->
+        c_start + Bbridge * ((c_end - c_start) / Bbridge) = c_end) /\
+       (forall Phi Psi V : DMFTMat2,
+        dm_frob (dm_mul (dm_mul (dm_trans Phi) V) Psi) =
+        dm_trace
+          (dm_mul
+             (dm_mul (dm_mul (dm_mul (dm_trans Phi) V) Psi) (dm_trans Psi))
+             (dm_mul (dm_trans V) Phi)))
+
+=== [3/3] Independent Kernel Verification (`coqchk -silent -o`) ===
+CONTEXT SUMMARY
+===============
+
+* Theory: Set is predicative
+  
+* Theory: Rewrite rules are not allowed
+  
+* Axioms:
+    Coq.Logic.FunctionalExtensionality.functional_extensionality_dep
+    Coq.Reals.ClassicalDedekindReals.sig_not_dec
+    Coq.Reals.ClassicalDedekindReals.sig_forall_dec
+    Coq.Logic.Classical_Prop.classic
+  
+* Constants/Inductives relying on type-in-type: <none>
+  
+* Constants/Inductives relying on unsafe (co)fixpoints: <none>
+  
+* Inductives whose positivity is assumed: <none>
+
+=== COQ 8.20 FORMAL VERIFICATION PASSED (0 Admitted, All Equalities Certified) ===

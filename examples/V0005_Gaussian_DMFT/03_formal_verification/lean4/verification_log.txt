@@ -1,0 +1,210 @@
+=== [1/3] Static & Anti-Vacuity Source Audit (V0005) ===
+PASS: 0 sorry, 0 admit, 0 custom axiom, 0 unsafe, 0 vacuous theorems across 11 Lean modules.
+
+=== [2/3] Isolated Lean 4 Build (Lean 4.15.0, Process-Isolated `.olean_lib`) ===
+✔ Built ActiveProof.Step01
+✔ Built ActiveProof.Step02
+✔ Built ActiveProof.Step03
+✔ Built ActiveProof.Step04
+✔ Built ActiveProof.Step05
+✔ Built ActiveProof.Step06
+✔ Built ActiveProof.Step07
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:12:22: warning: unused variable `p21`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:12:26: warning: unused variable `p22`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:21:14: warning: unused variable `p11`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:21:18: warning: unused variable `p12`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:30:22: warning: unused variable `q21`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:30:26: warning: unused variable `q22`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:39:14: warning: unused variable `q11`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+examples/V0005_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:39:18: warning: unused variable `q12`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+✔ Built ActiveProof.Step08
+✔ Built ActiveProof.Step09
+✔ Built ActiveProof.Step10
+✔ Built MasterChain (MasterChain_V0005_DMFT.lean)
+@v0005_step01_fgf_and_rho_identity : ∀ {Omega : Type u_1} (E : NormExpectation Omega) (L N M : ℕ)
+  (X_traj : Omega → ℕ → Param3) (m_pi m_mu sig_pi sig_mu xi : ℝ),
+  0 < sig_pi →
+    0 < sig_mu →
+      ∀ (S_cnt : ℕ) (p_cur : ℕ → ℝ) (P_mu : ℕ → ℕ → ℝ),
+        sumN S_cnt p_cur = 1 →
+          (∀ s < S_cnt, sumN S_cnt (P_mu s) = 1) →
+            FGF_Z E L N M X_traj zero_sources = { re_part := 1, im_part := 0 } ∧
+              rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+                  rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi ∧
+                (sumN S_cnt fun sp ↦ sumN S_cnt fun s ↦ p_cur s * P_mu s sp) = 1
+@v0005_step02_dirac_embedding_and_td_decomp : ∀ {Y1 : Type u_1} {Y2 : Type u_2} {Y3 : Type u_3} (t1 : Y1) (t2 : Y1 → Y2)
+  (t3 : Y1 → Y2 → Y3) (G : Y1 → Y2 → Y3 → ℝ) (N : ℕ) (gamma : ℝ) (phi : ℕ → Vec) (w w_R : Vec) (s s_next : ℕ)
+  (i_sp f_sp f_s rho c_w c_pi k_c k_a rhoForce Delta phiForce psiForce RForce : ℝ),
+  (dirac_eval t1 fun y1 ↦ dirac_eval (t2 y1) fun y2 ↦ dirac_eval (t3 y1 y2) fun y3 ↦ G y1 y2 y3) =
+      G t1 (t2 t1) (t3 t1 (t2 t1)) ∧
+    proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
+        (√↑N)⁻¹ * (dot N (fun j ↦ w_R j - w j) (phi s) + gamma * dot N w (phi s_next)) ∧
+      i_sp + gamma * rho * f_s - f_sp = i_sp - f_sp + gamma * rho * f_s ∧
+        c_w * k_c * rhoForce * Delta * phiForce + c_pi * k_a * rhoForce * Delta * RForce * psiForce =
+          rhoForce * Delta * (c_w * k_c * phiForce + c_pi * k_a * RForce * psiForce)
+v0005_step03_multi_iteration_fourier_split : ∀ (L N M B : ℕ) (gamma b_mu cw cpi cmu : ℝ) (phi psi : ℕ → ℕ → Vec)
+  (w_R : Vec) (X_path Xhat_path J_path : ℕ → Param3) (aux_path : ℕ → AuxFieldsB) (s_of s_next_of : ℕ → ℕ → ℕ) (c : ℝ)
+  (coef : ℕ → ℕ → ℝ) (feat : ℕ → ℕ → Vec),
+  (sumN L fun n ↦
+      S_fourier_step_LHS N M B gamma b_mu cw cpi cmu (phi n) (psi n) w_R (X_path n) (X_path (n + 1)) (Xhat_path n)
+          (J_path n) (aux_path n) (s_of n) (s_next_of n) +
+        dot N w_R fun j ↦ c * sumN B fun b ↦ coef n b * feat n b j) =
+    (sumN L fun n ↦ S_kin_src_aux_step N M B b_mu (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n)) +
+      sumN L fun n ↦
+        S_feature_linear_step N M B gamma cw cpi cmu (phi n) (psi n) w_R (X_path n) (Xhat_path n) (aux_path n) (s_of n)
+            (s_next_of n) +
+          sumN B fun b ↦ dot N (fun j ↦ c * coef n b * w_R j) (feat n b)
+v0005_step04_gaussian_bilinear_expansion : ∀ (N M D K_dim : ℕ) (KB : KernelBlocks)
+  (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3) (L_mat : Mat) (q : Vec),
+  (∀ (i j : ℕ), i < N → j < N → KB.mat_pp i j = KB.mat_pp j i) →
+    (∀ (i j : ℕ), i < M → j < M → KB.mat_ss i j = KB.mat_ss j i) →
+      (-(1 / 2) * sumN K_dim fun k ↦ (sumN D fun i ↦ L_mat i k * q i) ^ 2) =
+          -(1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q ∧
+        S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+          S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
+v0005_step05_grouped_order_parameters : ∀ (Kdd Kdt Ktt Kud Kup Kum Kpsi : Mat) (ad tv fw fp fm : Vec)
+  (xw xp xm kc ka Gw Gpi : ℝ),
+  Kdd 0 1 = Kdd 1 0 →
+    Ktt 0 1 = Ktt 1 0 →
+      Kpsi 0 1 = Kpsi 1 0 →
+        Sexpanded2 Kdd Kdt Ktt Kud Kup Kum Kpsi ad tv fw fp fm xw xp xm =
+            Sgrouped2 Kdd Kdt Ktt Kud Kup Kum Kpsi ad tv fw fp fm xw xp xm ∧
+          kc * Gw * (ka * Gpi) = kc * ka * (Gw * Gpi)
+v0005_step06_macro_action_three_part_split : ∀ (N M B : ℕ) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : ℝ)
+  (w_R : Vec) (X Xhat : Param3) (yD ytau Fw Fpi Fmu : ℕ → ℝ) (OP : CollectiveOP) (L : ConjugateOP),
+  0 < B →
+    OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w →
+      OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu →
+        OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu →
+          OP.U_wD = r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w →
+            OP.U_wtau = r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu →
+              OP.U_piD = r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi →
+                OP.U_pitau = r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi →
+                  OP.U_muD = r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu →
+                    OP.U_mutau = r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu →
+                      (↑B * OP.Q_ww = sumN B fun b ↦ Fw b * Fw b) →
+                        (↑B * OP.Q_pipi = sumN B fun b ↦ Fpi b * Fpi b) →
+                          (↑B * OP.Q_mumu = sumN B fun b ↦ Fmu b * Fmu b) →
+                            (↑B * OP.Q_wpi = sumN B fun b ↦ Fw b * Fpi b) →
+                              (↑B * OP.Q_wmu = sumN B fun b ↦ Fw b * Fmu b) →
+                                (↑B * OP.Q_pimu = sumN B fun b ↦ Fpi b * Fmu b) →
+                                  let B_r := ↑B;
+                                  let cw := kw / √B_r;
+                                  let cpi := kpi / √B_r;
+                                  let cmu := kmu / √B_r;
+                                  (S_collective_pair B_r OP L +
+                                        S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+                                      sumN B fun b ↦
+                                        S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+                                    sumN B fun b ↦
+                                      S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b)
+                                        (ytau b) inv_sM w_R X Xhat
+v0005_step07_causal_saddle_reduction : ∀ (N : ℕ) (LH LQ LU U : Vec)
+  (alpha beta p11 p12 p21 p22 q11 q12 q21 q22 cw1 cw2 cpi1 cpi2 cmu theta_next theta : ℝ),
+  (∀ (n : ℕ), 2 * LH n = 0) →
+    (∀ (n : ℕ), 2 * LQ n = 0) →
+      (∀ (n : ℕ), 2 * U n = 0) →
+        (∀ (n : ℕ), LU n = 0) →
+          cmu = 0 →
+            theta_next = theta →
+              (∀ (n : ℕ), LH n = 0) ∧
+                (∀ (n : ℕ), LQ n = 0) ∧
+                  (∀ (n : ℕ), U n = 0) ∧
+                    S_collective_pair_N N LU U = 0 ∧
+                      Vw1 alpha p11 p12 p21 p22 cw1 cw2 =
+                          Kphi11 alpha p11 p12 p21 p22 * cw1 + Kphi12 alpha p11 p12 p21 p22 * cw2 ∧
+                        Vw2 alpha p11 p12 p21 p22 cw1 cw2 =
+                            Kphi21 alpha p11 p12 p21 p22 * cw1 + Kphi22 alpha p11 p12 p21 p22 * cw2 ∧
+                          mPi1 beta q11 q12 q21 q22 cpi1 cpi2 =
+                              Kpsi11 beta q11 q12 q21 q22 * cpi1 + Kpsi12 beta q11 q12 q21 q22 * cpi2 ∧
+                            mPi2 beta q11 q12 q21 q22 cpi1 cpi2 =
+                                Kpsi21 beta q11 q12 q21 q22 * cpi1 + Kpsi22 beta q11 q12 q21 q22 * cpi2 ∧
+                              cmu = 0 ∧ theta_next + cmu = theta
+v0005_step08_dual_hst_and_langevin_grouping : ∀ (N M : ℕ) (Hdd Hdt Htt uD utau : ℝ),
+  Hdd * Htt - Hdt ^ 2 ≠ 0 →
+    ∀ (Xn Xnext Xhat Drift xi_step : Param3),
+      (let detH := Hdd * Htt - Hdt ^ 2;
+        let aD := (Htt * uD - Hdt * utau) / detH;
+        let atau := (-Hdt * uD + Hdd * utau) / detH;
+        Hdd * aD + Hdt * atau = uD ∧
+          Hdt * aD + Htt * atau = utau ∧
+            -(1 / 2) * (uD * aD + utau * atau) =
+              -(1 / (2 * detH)) * (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)) ∧
+        dot3 N M Xhat
+                { p_w := fun j ↦ Xnext.p_w j - Xn.p_w j, p_pi := fun j ↦ Xnext.p_pi j - Xn.p_pi j,
+                  p_mu := fun j ↦ Xnext.p_mu j - Xn.p_mu j } -
+              dot3 N M Xhat Drift -
+            dot3 N M Xhat xi_step =
+          dot3 N M Xhat
+            { p_w := fun j ↦ Xnext.p_w j - (Xn.p_w j + Drift.p_w j + xi_step.p_w j),
+              p_pi := fun j ↦ Xnext.p_pi j - (Xn.p_pi j + Drift.p_pi j + xi_step.p_pi j),
+              p_mu := fun j ↦ Xnext.p_mu j - (Xn.p_mu j + Drift.p_mu j + xi_step.p_mu j) }
+@v0005_step09_tilted_gaussian_and_wick_moments : ∀ {Omega : Type u_1} (B2 : BiStdNormal Omega)
+  (sig_pi sig_mu tau xi h : ℝ),
+  sig_pi ≠ 0 →
+    0 < h →
+      h = 2 * sig_mu ^ 2 - sig_pi ^ 2 →
+        ∀ (mD mtau Cdd Cdt Ctt vD vT : ℝ),
+          Cdd = vD ^ 2 + vT ^ 2 →
+            Ctt = vT ^ 2 →
+              Cdt = vD * vT →
+                0 < 2 * sig_mu ^ 2 - sig_pi ^ 2 ∧
+                  -xi ^ 2 / 2 + 2 * (-(tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2) + xi ^ 2 / 2) =
+                      -((2 * sig_mu ^ 2 - sig_pi ^ 2) / (2 * sig_pi ^ 2)) *
+                          (xi + 2 * sig_mu / (2 * sig_mu ^ 2 - sig_pi ^ 2) * tau) ^ 2 +
+                        tau ^ 2 / (2 * sig_mu ^ 2 - sig_pi ^ 2) ∧
+                    (B2.BSN_E.E_val fun w ↦
+                        (mD + vD * B2.BSN_Z1 w + vT * B2.BSN_Z2 w) ^ 2 * (mtau + vT * B2.BSN_Z1 w) ^ 2) =
+                      (mD ^ 2 + Cdd) * (mtau ^ 2 + Ctt) + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2
+v0005_step10_closed_macro_evolution_and_symmetry : ∀ (D B S_cnt : ℕ) (P A Q1 : Mat) (bbar p0 p1 : Vec)
+  (mu0 mu1 : ℕ → Vec) (W0 W1 : ℕ → Mat) (c_start : Vec) (h_step : ℕ → Vec) (i k j : ℕ),
+  0 < B →
+    i < D →
+      k < D →
+        (∀ (r s : ℕ), r < D → s < D → P r s = P s r) →
+          (sumN S_cnt fun s ↦ p0 s + p1 s) = 1 →
+            (let B_r := ↑B;
+              let R_mat := mat_mul D P (mat_trans A);
+              let APA := mat_mul D (mat_mul D A P) (mat_trans A);
+              let bbT := mat_outer bbar bbar;
+              let I_p_A := mat_add mat_id A;
+              let D_eff := fun r s ↦ 1 / B_r * (Q1 r s - bbT r s - APA r s);
+              P i k + R_mat i k + mat_trans R_mat i k + 1 / B_r * (Q1 i k - bbT i k) + (B_r - 1) / B_r * APA i k =
+                  mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k ∧
+                (B = 1 →
+                  mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+                    P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k)) ∧
+              (let cbar := fun r ↦ sumN S_cnt fun s ↦ p0 s * mu0 s r + p1 s * mu1 s r;
+                (sumN S_cnt fun s ↦ p0 s * (W0 s i k + mu0 s i * mu0 s k) + p1 s * (W1 s i k + mu1 s i * mu1 s k)) -
+                    cbar i * cbar k =
+                  sumN S_cnt fun s ↦
+                    p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) +
+                      p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k))) ∧
+                let C_B := acc_prefix B h_step;
+                (c_start i + C_B i) * (c_start j + C_B j) =
+                  c_start i * c_start j + c_start i * C_B j + C_B i * c_start j +
+                    sumN B fun k ↦
+                      acc_prefix k h_step i * h_step k j + h_step k i * acc_prefix k h_step j + h_step k i * h_step k j
+
+=== [3/3] Kernel Axiom Audit (`#print axioms`) ===
+'V0005Cert.v0005_step01_fgf_and_rho_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step02_dirac_embedding_and_td_decomp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step03_multi_iteration_fourier_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step04_gaussian_bilinear_expansion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step05_grouped_order_parameters' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step06_macro_action_three_part_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step07_causal_saddle_reduction' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step08_dual_hst_and_langevin_grouping' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step09_tilted_gaussian_and_wick_moments' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_step10_closed_macro_evolution_and_symmetry' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0005Cert.v0005_complete_dmft_derivation_certified' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+=== LEAN 4 FORMAL VERIFICATION PASSED (11 theorems, 0 sorry, 0 custom axioms) ===

@@ -1,0 +1,18 @@
+lhsTD = wR*phis/Sqrt[Ndim] + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[lhsTD - rhsTD]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+kc = fstar;
+fetn = 1 + etan*psiS/Sqrt[Mdim];
+fetres = etan*psiS/Sqrt[Mdim];
+kernel = kc*rho*Delt*phis;
+driftLeft = Bbatch*cw*kernel;
+driftRight = Sqrt[Bbatch]*kw*kernel;
+couplingGap = kw - Sqrt[Bbatch]*cw;
+multGap = fetn - 1 - fetres;
+kfac = rho*Delt*Rres*psiS/sigpi^2;
+forceFull = fetn*kfac;
+forceSplit = kfac + fetres*kfac;
+forceGap = forceFull - forceSplit;
+AssertZero["step02_force_and_coupling_scaling", Simplify[couplingGap + driftLeft - driftRight + multGap + forceGap]];

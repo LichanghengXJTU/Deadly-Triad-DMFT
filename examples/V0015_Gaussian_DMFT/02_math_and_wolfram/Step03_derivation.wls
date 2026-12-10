@@ -1,0 +1,11 @@
+Feta = Fi + gammaEta*rhoEta*(1 + invSM*Xneta*psis) - flsp;
+Dbar = r + gammaD*wn*phip/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+Taubar = mumu - mupi;
+SfourierLHS = Xhatw*(Xnextw - Xw) + Xhatpi*(Xnextpi - Xpi) + Xhatmu*(Xnextmu - Xmu) + Xhateta*(Xnexteta - Xneta) + Jw*Xw + Jpi*Xpi + Jmu*Xmu + Jeta*Xneta + XhatD*(Dfield - Dbar) + XhatTau*(Tauf - Taubar) + fhat*(flsp - (1 + invSM*Xneta*psisp)) - Xhatw*cw*(1 + invSM*Xneta*psis)*rhoW*Dfield*phis - Xhatpi*cpi*fstar*rhoPi*Dfield*(Tauf + sigmu*xi)*psis - Xhateta*ceta*Feta*psisp;
+Jphi = XhatD*wn/Sqrt[Ndim] - Xhatw*cw*rhoW*Dfield;
+Jphip = -XhatD*gammaD*wn/Sqrt[Ndim];
+Jpsi = -Xhatpi*cpi*fstar*rhoPi*Dfield*(Tauf + sigmu*xi) - Xhatw*cw*invSM*Xneta*rhoW*Dfield*phis;
+Jpsip = -Xhateta*ceta*Feta - fhat*invSM*Xneta;
+Skin = Xhatw*(Xnextw - Xw) + Xhatpi*(Xnextpi - Xpi) + Xhatmu*(Xnextmu - Xmu) + Xhateta*(Xnexteta - Xneta) + Jw*Xw + Jpi*Xpi + Jmu*Xmu + Jeta*Xneta + XhatD*Dfield - XhatD*r + XhatTau*Tauf - XhatTau*Taubar + fhat*flsp - fhat;
+RHSsplit = Skin + Jphi*phis + Jphip*phip + Jpsi*psis + Jpsip*psisp;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - RHSsplit]];

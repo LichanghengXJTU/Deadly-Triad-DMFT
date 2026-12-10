@@ -1,0 +1,13 @@
+kc = Ftr;
+ka = kaval;
+Hbase = {{h11, h12}, {h21, h22}};
+Ubase = {{u11, u12}, {u21, u22}};
+Hmod = kc*Hbase;
+Umod = ka*Ubase;
+QwwGram = Tr[Dot[Transpose[Hmod], Hmod]];
+QwwTrace = kc^2*Tr[Dot[Hbase, Transpose[Hbase]]];
+QppGram = Tr[Dot[Transpose[Umod], Umod]];
+QppTrace = ka^2*Tr[Dot[Ubase, Transpose[Ubase]]];
+QwpGram = Tr[Dot[Transpose[Hmod], Umod]];
+QwpTrace = kc*ka*Tr[Dot[Hbase, Transpose[Ubase]]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwGram - QwwTrace) + (QppGram - QppTrace) + (QwpGram - QwpTrace)]];

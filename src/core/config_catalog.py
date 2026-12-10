@@ -1,0 +1,253 @@
+"""
+1,584 Configuration Catalog Parser, DMFT Route Selector, and Analytical C^2 / T_max Calculator.
+"""
+from __future__ import annotations
+
+import csv
+import math
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Dict, Optional, Tuple
+
+VALID_MULTIPLIER_CODES = {"unit", "fixed", "exact", "trace", "learned"}
+WEIGHT_CODE_TO_INT = {"unit": 0, "fixed": 1, "exact": 2, "trace": 3, "learned": 4}
+SOLVER_CODE_TO_INT = {"TD": 0, "G2": 1, "TC": 2}
+BEHAVIOR_CODE_TO_INT = {"A": 0, "B": 1, "T": 2, "D": 3}
+SAMPLING_CODE_TO_INT = {"I": 0, "M": 1, "T": 2}
+
+
+@dataclass(frozen=True)
+class RLConfigSpec:
+    config_id: str
+    numeric_id: int
+    objective: str        # J or B
+    solver: str           # TD, G2, TC
+    behavior: str         # A, B, T, D
+    sampling: str         # I, M, T
+    kc: str               # unit, fixed, exact, trace, learned
+    ka: str               # unit, fixed, exact, trace, learned
+    dmft_route: str       # GAUSSIAN_10_STEP or NGQ_11_STEP
+    num_dmft_steps: int   # 10 or 11
+    has_emphatic_trace: bool
+    has_aux_y: bool
+    has_learned_eta: bool
+    has_tracked_beta: bool
+    active_sectors: Tuple[str, ...]
+    expected_micro_eq_count: int
+    raw_tsv_row: Dict[str, str]
+
+    @property
+    def route_folder_suffix(self) -> str:
+        return "NonGaussian_NGQ_DMFT" if self.has_emphatic_trace else "Gaussian_DMFT"
+
+    @property
+    def default_folder_name(self) -> str:
+        return f"{self.config_id}_{self.route_folder_suffix}"
+
+    def default_output_dir(self, workspace_root: Path) -> Path:
+        return (Path(workspace_root) / "examples" / self.default_folder_name).resolve()
+
+    def to_dict(self) -> Dict:
+        d = asdict(self)
+        d["active_sectors"] = list(self.active_sectors)
+        d["default_folder_name"] = self.default_folder_name
+        return d
+
+
+def normalize_config_id(raw_id: str) -> str:
+    """
+    Normalizes flexible user input ('V0006', 'v6', '6', '0020', 'V0020_20_M_unit_trace.py')
+    into canonical 4-digit 'V0001'..'V1584'.
+    """
+    import re
+
+    token = Path(str(raw_id).strip()).name
+    m = re.match(r"^[Vv]?0*(\d{1,4})(?:$|[_.\-\s].*$)", token)
+    if m:
+        idx = int(m.group(1))
+        if 1 <= idx <= 1584:
+            return f"V{idx:04d}"
+    return str(raw_id).strip().upper()
+
+
+class ConfigCatalog:
+    def __init__(self, tsv_path: Path):
+        self.tsv_path = Path(tsv_path)
+        self._records: Dict[str, RLConfigSpec] = {}
+        self._load()
+
+    def _load(self) -> None:
+        with self.tsv_path.open("r", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f, delimiter="\t")
+            for row in reader:
+                cid = row["config_id"].strip().upper()
+                num_id = int(cid[1:])
+                obj = row["objective"].strip()
+                solver = row["critic_solver"].strip()
+                behavior = row["behavior_policy"].strip()
+                sampling = row["sampling"].strip()
+                kc = row["critic_multiplier"].strip().lower()
+                ka = row["actor_multiplier"].strip().lower()
+                if kc not in VALID_MULTIPLIER_CODES or ka not in VALID_MULTIPLIER_CODES:
+                    raise ValueError(f"Invalid multiplier code in {cid}: kc={kc!r}, ka={ka!r}")
+
+                has_trace = "trace" in (kc, ka)
+                has_y = solver in ("G2", "TC")
+                has_eta = "learned" in (kc, ka)
+                has_beta = behavior in ("T", "D")
+
+                sectors = ["w", "theta_pi", "theta_mu"]
+                if has_y:
+                    sectors.append("y")
+                if has_eta:
+                    sectors.append("eta")
+
+                # Base 6 equations (M1..M6: w, theta^pi, theta^mu/beta, Delta, tau & R, rho)
+                # +2 if trace (followon recursion F_{n,b+1} + interest/chain law i(s))
+                # +1 if G2/TC auxiliary vector y_{n+1}
+                # +1 if learned multiplier eta_{n+1}
+                eq_count = 6 + (2 if has_trace else 0) + (1 if has_y else 0) + (1 if has_eta else 0)
+
+                dmft_route = "NGQ_11_STEP" if has_trace else "GAUSSIAN_10_STEP"
+                num_steps = 11 if has_trace else 10
+
+                self._records[cid] = RLConfigSpec(
+                    config_id=cid,
+                    numeric_id=num_id,
+                    objective=obj,
+                    solver=solver,
+                    behavior=behavior,
+                    sampling=sampling,
+                    kc=kc,
+                    ka=ka,
+                    dmft_route=dmft_route,
+                    num_dmft_steps=num_steps,
+                    has_emphatic_trace=has_trace,
+                    has_aux_y=has_y,
+                    has_learned_eta=has_eta,
+                    has_tracked_beta=has_beta,
+                    active_sectors=tuple(sectors),
+                    expected_micro_eq_count=eq_count,
+                    raw_tsv_row=dict(row),
+                )
+        if len(self._records) != 1584:
+            raise RuntimeError(f"Expected 1,584 configurations, loaded {len(self._records)}")
+
+    def __len__(self) -> int:
+        return len(self._records)
+
+    def get(self, config_id: str) -> RLConfigSpec:
+        cid = normalize_config_id(config_id)
+        if cid not in self._records:
+            raise KeyError(
+                f"Unknown configuration ID: {config_id} (valid: V0001..V1584, or shorthand 1..1584 / v6 / V20)"
+            )
+        return self._records[cid]
+
+
+def mellin_lambda(
+    p: float,
+    gamma: float,
+    delta_m: float,
+    sigma_pi: float,
+    sigma_mu: float,
+    n_act: int = 1,
+) -> float:
+    d_p = (1.0 - p) * (sigma_pi ** 2) + p * (sigma_mu ** 2)
+    if d_p <= 1e-15:
+        return float("inf")
+    return (
+        p * math.log(gamma)
+        + n_act * (p * math.log(sigma_mu / sigma_pi) - 0.5 * math.log(d_p / (sigma_pi ** 2)))
+        + (p * (p - 1.0) * (delta_m ** 2)) / (2.0 * d_p)
+    )
+
+
+def compute_c2_and_tmax_theory(
+    spec: RLConfigSpec,
+    gamma: float,
+    delta_m: float,
+    sigma_pi: float,
+    sigma_mu: float,
+    R_traj: int = 10000,
+    T_horizon: int = 1000,
+    n_act: int = 1,
+) -> Dict[str, Optional[float | bool | str]]:
+    """
+    Computes exact analytical C^2 / second-moment differentiability metrics & T_max bounds
+    from Theorem 1 (Origin C^2 Non-Differentiability & Quenched Cramer Horizon) and
+    Gaussian DMFT Step 9 (Importance Second-Moment Threshold v_crit = (2*sigma_mu^2 - sigma_pi^2)/2).
+    """
+    d2 = 2.0 * (sigma_mu ** 2) - (sigma_pi ** 2)
+    if d2 <= 1e-12:
+        return {
+            "D_2": d2,
+            "v_crit_gaussian": 0.0,
+            "gamma_crit_trace": 0.0,
+            "M2_mellin": float("inf"),
+            "kesten_kappa": 1.0,
+            "cramer_rate_Iv2": float("inf"),
+            "c2_satisfied_at_origin": False,
+            "theoretical_T_max_cramer": 0.0,
+            "regime_classification": "IMMEDIATE_SECOND_MOMENT_DIVERGENCE_D2_LE_0",
+        }
+
+    v_crit_gauss = 0.5 * d2
+    gamma_crit = (
+        ((sigma_pi * math.sqrt(d2)) / (sigma_mu ** 2)) ** (0.5 * n_act)
+        * math.exp(-(delta_m ** 2) / (2.0 * d2))
+    )
+    lam2 = mellin_lambda(2.0, gamma, delta_m, sigma_pi, sigma_mu, n_act=n_act)
+    m2_val = math.exp(min(lam2, 500.0))
+
+    iv2 = (
+        n_act * (0.5 * math.log(d2 / (sigma_pi ** 2)) - ((sigma_mu ** 2) - (sigma_pi ** 2)) / d2)
+        + (2.0 * (sigma_mu ** 2) * (delta_m ** 2)) / (d2 ** 2)
+    )
+
+    if spec.has_emphatic_trace and spec.behavior != "B":
+        c2_ok = m2_val < 1.0
+        if not c2_ok:
+            lo, hi = 1.0 + 1e-9, 2.0 - 1e-9
+            for _ in range(64):
+                mid = 0.5 * (lo + hi)
+                if mellin_lambda(mid, gamma, delta_m, sigma_pi, sigma_mu, n_act=n_act) > 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+            kappa = 0.5 * (lo + hi)
+            t_max = math.log(float(R_traj)) / max(iv2, 1e-15)
+            regime = (
+                "SUPERCRITICAL_C2_VIOLATED_WITHIN_T1000"
+                if t_max < T_horizon
+                else "SUPERCRITICAL_C2_VIOLATED_TMAX_ABOVE_T1000"
+            )
+        else:
+            lo, hi = 2.0, 20.0
+            for _ in range(64):
+                mid = 0.5 * (lo + hi)
+                val = mellin_lambda(mid, gamma, delta_m, sigma_pi, sigma_mu, n_act=n_act)
+                if val > 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+            kappa = 0.5 * (lo + hi)
+            t_max = None
+            regime = "SUBCRITICAL_C2_SATISFIED_ALL_T1000"
+    else:
+        c2_ok = True
+        kappa = None
+        t_max = None
+        regime = "GAUSSIAN_C2_CONDITIONAL_ON_VS_LT_VCRIT" if spec.behavior != "B" else "BOUNDED_MIXTURE_C2_GLOBAL"
+
+    return {
+        "D_2": round(d2, 8),
+        "v_crit_gaussian": round(v_crit_gauss, 8),
+        "gamma_crit_trace": round(gamma_crit, 8),
+        "M2_mellin": round(m2_val, 8),
+        "kesten_kappa": round(kappa, 6) if kappa is not None else None,
+        "cramer_rate_Iv2": round(iv2, 8),
+        "c2_satisfied_at_origin": c2_ok,
+        "theoretical_T_max_cramer": round(t_max, 4) if t_max is not None else None,
+        "regime_classification": regime,
+    }

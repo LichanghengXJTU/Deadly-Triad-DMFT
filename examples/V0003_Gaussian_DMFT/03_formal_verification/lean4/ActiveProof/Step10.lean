@@ -1,0 +1,39 @@
+import DMFTFoundations
+
+noncomputable section
+
+namespace V0003Cert
+
+open DMFTFoundations
+
+theorem v0003_step10_closed_macro_evolution_and_symmetry
+    (D B : ℕ) (P A Q1 : Mat) (bbar : Vec) (i k : ℕ)
+    (hB : 0 < B) (hi : i < D) (hk : k < D)
+    (hsym : ∀ r s, r < D → s < D → P r s = P s r)
+    (S_cnt : ℕ) (p0 p1 : Vec) (mu0 mu1 : ℕ → Vec) (W0 W1 : ℕ → Mat)
+    (hmass : sumN S_cnt (fun s => p0 s + p1 s) = 1)
+    (Bbridge : ℕ) (c_start : Vec) (h_step : ℕ → Vec) (j : ℕ) :
+    (let B_r : ℝ := (B : ℝ);
+     let R_mat : Mat := mat_mul D P (mat_trans A);
+     let APA : Mat := mat_mul D (mat_mul D A P) (mat_trans A);
+     let bbT : Mat := mat_outer bbar bbar;
+     let I_p_A : Mat := mat_add mat_id A;
+     let D_eff : Mat := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s);
+     (P i k + R_mat i k + mat_trans R_mat i k + (1 / B_r) * (Q1 i k - bbT i k) + ((B_r - 1) / B_r) * APA i k =
+        mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) ∧
+     (B = 1 → mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+        P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k)) ∧
+    (let cbar : ℕ → ℝ := fun r => sumN S_cnt (fun s => p0 s * mu0 s r + p1 s * mu1 s r);
+     sumN S_cnt (fun s => p0 s * (W0 s i k + mu0 s i * mu0 s k) + p1 s * (W1 s i k + mu1 s i * mu1 s k)) - cbar i * cbar k =
+        sumN S_cnt (fun s => p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) + p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k)))) ∧
+    (let C_B : ℕ → ℝ := acc_prefix Bbridge h_step;
+     (c_start i + C_B i) * (c_start j + C_B j) =
+        c_start i * c_start j + c_start i * C_B j + C_B i * c_start j +
+        sumN Bbridge (fun kk => acc_prefix kk h_step i * h_step kk j + h_step kk i * acc_prefix kk h_step j + h_step kk i * h_step kk j)) := by
+  constructor
+  · exact eq30_macroscopic_noise_covariance_evolution_equivalence D B P A Q1 bbar i k hB hi hk hsym
+  constructor
+  · exact eq34_two_phase_state_conditional_total_covariance S_cnt p0 p1 mu0 mu1 W0 W1 i k hmass
+  · exact eq37_markov_intra_batch_forward_backward_bridge_identity Bbridge c_start h_step i j
+
+end V0003Cert

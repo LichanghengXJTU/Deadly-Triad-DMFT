@@ -1,0 +1,14 @@
+denN = Sqrt[Ndim];
+denM = Sqrt[Mdim];
+SkinNGQ = What*(wNext - w) + ThetapiHat*(thetaPinext - thetapi) + ThetamuHat*(thetaMuNext - thetamu) + Fhat*(Fnext - inext - gamma*rho*Ftr) + DeltaHat*(Delta - r) + tauHat*(tau - bmu + bpi);
+j1 = DeltaHat*w/denN;
+j2 = -etaw*What*Ftr*rho*Delta/(Bbatch*denN);
+j3 = -gamma*DeltaHat*w/denN;
+j4 = tauHat*thetapi/denM;
+j5 = -tauHat*thetamu/denM;
+j6 = -etapi*ThetapiHat*rho*Delta*Ract/(Bbatch*denM*sigpi^2);
+Kmat = {{K11, K12, K13, K14, K15, K16}, {K21, K22, K23, K24, K25, K26}, {K31, K32, K33, K34, K35, K36}, {K41, K42, K43, K44, K45, K46}, {K51, K52, K53, K54, K55, K56}, {K61, K62, K63, K64, K65, K66}};
+Jvec = {{j1}, {j2}, {j3}, {j4}, {j5}, {j6}};
+ScompactNG = SkinNGQ + (1/2)*((Dot[Transpose[Jvec], Kmat, Jvec])[[1,1]]);
+SexplicitNG = SkinNGQ + (1/2)*(j1*(K11*j1 + K12*j2 + K13*j3 + K14*j4 + K15*j5 + K16*j6) + j2*(K21*j1 + K22*j2 + K23*j3 + K24*j4 + K25*j5 + K26*j6) + j3*(K31*j1 + K32*j2 + K33*j3 + K34*j4 + K35*j5 + K36*j6) + j4*(K41*j1 + K42*j2 + K43*j3 + K44*j4 + K45*j5 + K46*j6) + j5*(K51*j1 + K52*j2 + K53*j3 + K54*j4 + K55*j5 + K56*j6) + j6*(K61*j1 + K62*j2 + K63*j3 + K64*j4 + K65*j5 + K66*j6));
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

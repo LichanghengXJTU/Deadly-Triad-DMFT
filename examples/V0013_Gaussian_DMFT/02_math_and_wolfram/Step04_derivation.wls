@@ -1,0 +1,13 @@
+DeclarePositive["Bbatch", "Ndim", "Mdim", "Kvar"];
+invN = 1/Sqrt[Ndim];
+invSM = 1/Sqrt[Mdim];
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+fls = 1 + Xneta*psis*invSM;
+flsp = 1 + Xneta*psisp*invSM;
+Feta = ispr + gam*rho*fls - flsp;
+gaussintegral = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
+mgfrhs = Exp[(1/2)*Kvar*Jcurr^2];
+AssertZero["step04_gaussian_fourier_mgf", FullSimplify[gaussintegral - mgfrhs]];
+Scompact = -(1/2)*(J1^2*K11 + J2^2*K22 + J3^2*K33 + J4^2*K44 + 2*J1*J2*K12 + 2*J1*J3*K13 + 2*J1*J4*K14 + 2*J2*J3*K23 + 2*J2*J4*K24 + 2*J3*J4*K34);
+Sexplicit = -(1/2)*J1^2*K11 - (1/2)*J2^2*K22 - (1/2)*J3^2*K33 - (1/2)*J4^2*K44 - J1*J2*K12 - J1*J3*K13 - J1*J4*K14 - J2*J3*K23 - J2*J4*K24 - J3*J4*K34;
+AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

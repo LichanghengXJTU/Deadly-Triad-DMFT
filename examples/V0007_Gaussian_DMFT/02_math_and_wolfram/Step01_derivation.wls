@@ -1,0 +1,10 @@
+DeclarePositive["sigpi", "sigmu"];
+phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun;
+sourceZero = Exp[phaseJ] /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+measureNorm = Integrate[Exp[-x^2/2]/Sqrt[2*Pi], {x, -Infinity, Infinity}];
+Z0 = sourceZero*measureNorm;
+AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]];
+Ract = tau + sigmu*xi;
+logCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
+logExpanded = -tau^2/(2*sigpi^2) - (sigmu*tau*xi)/sigpi^2 + ((sigpi^2 - sigmu^2)/(2*sigpi^2))*xi^2;
+AssertZero["step01_rho_exponent_split", Simplify[logCompact - logExpanded]];

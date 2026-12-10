@@ -1,0 +1,13 @@
+Kmat = {{kww, kwp}, {kwp, kpp}};
+xvec = {{xw}, {xp}};
+Kinv = Inverse[Kmat];
+qHstLhs = Dot[Transpose[xvec], Kinv, xvec][[1, 1]];
+qHstRhs = (kpp*xw^2 - 2*kwp*xw*xp + kww*xp^2)/(kww*kpp - kwp^2);
+AssertZero["ngq_step08_conditional_hst", FullSimplify[qHstLhs - qHstRhs]];
+wvec = {{w1, w2, w3}};
+Pmat = {{p11, p12, 1 - p11 - p12}, {p21, p22, 1 - p21 - p22}, {1 - p31 - p32, p31, p32}};
+onevec = {{1}, {1}, {1}};
+massNew = Dot[wvec, Pmat];
+massBefore = Dot[wvec, onevec][[1, 1]];
+massAfter = Dot[massNew, onevec][[1, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", FullSimplify[massAfter - massBefore]];

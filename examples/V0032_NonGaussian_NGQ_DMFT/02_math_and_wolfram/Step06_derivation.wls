@@ -1,0 +1,14 @@
+Bbatch = 2;
+X1 = {{x11}, {x12}};
+X2 = {{x21}, {x22}};
+Qmat = {{q11, q12}, {q21, q22}};
+Lam = {{l11, l12}, {l21, l22}};
+S0 = sloc;
+Qhat = (Dot[X1, Transpose[X1]] + Dot[X2, Transpose[X2]])/Bbatch;
+Constraint = Tr[Dot[Transpose[Lam], (Qhat - Qmat)]];
+DiagPair = (Tr[Dot[Transpose[X1], Dot[Qmat, X1]]] + Tr[Dot[Transpose[X2], Dot[Qmat, X2]]])/(2*Bbatch);
+Spair = Tr[Dot[Transpose[X1 + X2], Dot[Qmat, X1 + X2]]]/(2*Bbatch) + Constraint;
+SAC = -DiagPair - Constraint;
+Straj = S0 + DiagPair;
+SGA = S0 + (Tr[Dot[Transpose[X1], Dot[Qmat, X1]]] + Tr[Dot[Transpose[X1], Dot[Qmat, X2]]] + Tr[Dot[Transpose[X2], Dot[Qmat, X1]]] + Tr[Dot[Transpose[X2], Dot[Qmat, X2]]])/(2*Bbatch);
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + Straj) - SGA]];

@@ -1,0 +1,17 @@
+DeclarePositive["Rens", "iv1", "iv2", "iv3"];
+tmax = Log[Rens]/iv2;
+w1 = Exp[-tmax*iv1]/(Exp[-tmax*iv1] + Exp[-tmax*iv2] + Exp[-tmax*iv3]);
+w2 = Exp[-tmax*iv2]/(Exp[-tmax*iv1] + Exp[-tmax*iv2] + Exp[-tmax*iv3]);
+w3 = Exp[-tmax*iv3]/(Exp[-tmax*iv1] + Exp[-tmax*iv2] + Exp[-tmax*iv3]);
+cramL = w1 + w2 + w3;
+cramR = (Exp[-tmax*iv1] + Exp[-tmax*iv2] + Exp[-tmax*iv3])/(Exp[-tmax*iv1] + Exp[-tmax*iv2] + Exp[-tmax*iv3]);
+AssertZero["ngq_step11_cramer_weight_norm", Simplify[cramL - cramR]];
+Kphi = {{kphia, kphib}, {kphic, kphid}};
+M1 = {{m111, m112, m113}, {m121, m122, m123}};
+Kpsi = {{kpsia, kpsib, kpsic}, {kpsid, kpsie, kpsif}, {kpsig, kpsih, kpsii}};
+M2 = {{m211, m212, m213}, {m221, m222, m223}};
+P1 = Dot[Kphi, M1];
+P2 = Dot[M2, Transpose[Kpsi]];
+gramL = Tr[Dot[P1, Transpose[P2]]];
+gramR = Tr[Dot[Kphi, M1, Kpsi, Transpose[M2]]];
+AssertZero["ngq_step11_rect_gram_frobenius_isometry", Simplify[gramL - gramR]];

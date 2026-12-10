@@ -1,0 +1,728 @@
+#!/usr/bin/env python3
+r"""
+Locked 10,000-Trajectory High-Dimensional Microscopic Monte Carlo Skeleton (`micro_mc_impl.py`).
+
+Supports all 1,584 linear-V Deadly-Triad RL configurations (V0001-V1584) in pure PyTorch FP64
+(CUDA GPU & CPU) across arbitrary feature widths N >= 3, bidirectional behavior-target variance
+ratios, dynamic per-iteration `exact` occupancy ratios `f_n^*(s) = d_{\pi_n,\gamma}(s) / q_\mu(s)`,
+and full active multi-sector (`w, theta_pi, [theta_mu], [y], [eta]`) parameter covariance checkpoints.
+Strictly isolated from `macro_dmft_impl.py`: computes ONLY microscopic trajectory ensembles.
+"""
+from __future__ import annotations
+
+import math
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+import torch
+
+S = 128
+RESET = 0.005
+INV_SQRT2 = 0.70710678118654752440
+FEATURE_MASTER_SEED = 20261119
+ENV_NAMES = ("E1", "E2", "E3+", "E3-")
+FEAT_KINDS = ("G", "K", "H", "S")
+STATES_CPU = -1.0 + (2.0 * torch.arange(S, dtype=torch.float64) + 1.0) / float(S)
+U_PLUS_CPU = (1.0 + 0.8 * STATES_CPU) / float(S)
+U_MINUS_CPU = (1.0 - 0.8 * STATES_CPU) / float(S)
+OVERFLOW_CAP = 1.0e120
+
+# === BEGIN_CONFIG_SPEC_CONSTANTS ===
+CONFIG_ID = "V0016"
+OBJECTIVE_MODE = "J"    # "J" or "B"
+SOLVER_MODE = "TD"          # "TD", "G2", "TC"
+BEHAVIOR_MODE = "A"      # "A", "B", "T", "D"
+SAMPLING_MODE = "I"      # "I", "M", "T"
+KC_MODE = "learned"                  # "unit", "fixed", "exact", "trace", "learned"
+KA_MODE = "learned"                  # "unit", "fixed", "exact", "trace", "learned"
+# === END_CONFIG_SPEC_CONSTANTS ===
+
+
+def active_movable_sectors() -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+    """
+    Returns `(sector_names, sector_gram_roles)` for all non-frozen parameter sectors
+    participating in the full multi-sector parameter dynamics & noise covariance matrix.
+    """
+    names: List[str] = ["w", "theta_pi"]
+    roles: List[str] = ["phi", "psi"]
+    if BEHAVIOR_MODE in ("T", "D"):
+        names.append("theta_mu")
+        roles.append("psi")
+    if SOLVER_MODE in ("G2", "TC"):
+        names.append("y")
+        roles.append("phi")
+    if "learned" in (KC_MODE, KA_MODE):
+        names.append("eta")
+        roles.append("psi")
+    return tuple(names), tuple(roles)
+
+
+def build_highdim_feature_table(
+    kind: str, role: str, N_dim: int, table_seed: int = 0, device: Optional[torch.device] = None
+) -> torch.Tensor:
+    """Deterministic (S x N_dim) FP64 feature matrix supporting any N_dim >= 3."""
+    assert N_dim > 2 and role in ("phi", "psi") and kind in FEAT_KINDS
+    m_bulk = N_dim - 2
+    seed_val = (
+        FEATURE_MASTER_SEED * 1000003
+        + int(table_seed) * 9176
+        + (7919 if role == "psi" else 0)
+        + int(N_dim) * 31
+        + FEAT_KINDS.index(kind) * 131
+    ) & 0x7FFFFFFFFFFFFFFF
+    gen_q = torch.Generator(device="cpu").manual_seed(seed_val)
+    gen_c = torch.Generator(device="cpu").manual_seed((seed_val ^ 0x5DEECE66D) & 0x7FFFFFFFFFFFFFFF)
+
+    if kind == "G":
+        values = torch.randn((S, m_bulk), dtype=torch.float64, generator=gen_q)
+    elif kind == "K":
+        u_exp = torch.rand((S, m_bulk, 4), dtype=torch.float64, generator=gen_q).clamp_(1e-15, 1.0 - 1.0e-15)
+        exp4 = (-torch.log(u_exp)).sum(dim=-1)
+        values = (exp4 - 4.0) / 2.0
+    else:
+        half = max(1, m_bulk // 2)
+        jitter = (torch.rand((half,), dtype=torch.float64, generator=gen_c) - 0.5) * 0.5
+        positive = (torch.arange(half, dtype=torch.float64) + 0.5 + jitter) / float(half)
+        centers = torch.cat((-torch.flip(positive, dims=[0]), positive), dim=0)
+        if centers.numel() < m_bulk:
+            centers = torch.cat((centers, torch.zeros(m_bulk - centers.numel(), dtype=torch.float64)), dim=0)
+        centers = centers[:m_bulk]
+
+        w_base = torch.tensor([0.08, 0.16, 0.32] if kind == "H" else [0.04, 0.12, 0.30], dtype=torch.float64)
+        reps = (half + 2) // 3
+        pos_w = w_base.repeat(reps)[:half]
+        all_w = torch.cat((torch.flip(pos_w, dims=[0]), pos_w), dim=0)
+        if all_w.numel() < m_bulk:
+            all_w = torch.cat((all_w, w_base[: m_bulk - all_w.numel()]), dim=0)
+        all_w = all_w[:m_bulk]
+
+        offset = (STATES_CPU.unsqueeze(1) - centers.unsqueeze(0)) / all_w.unsqueeze(0)
+        values = torch.clamp(1.0 - offset.abs(), min=0.0) if kind == "H" else torch.tanh(0.5 * offset)
+        values = values - values.mean(dim=0, keepdim=True)
+        denom = torch.sqrt(torch.clamp((values * values).mean(dim=0, keepdim=True), min=1e-30))
+        values = values / denom
+
+    ones = torch.ones((S, 1), dtype=torch.float64)
+    table = torch.cat((ones, STATES_CPU.unsqueeze(1), values / math.sqrt(float(m_bulk))), dim=1).contiguous()
+    if device is not None:
+        return table.to(device=device)
+    return table
+
+
+def build_env_model(
+    env_name: str, gamma: float, delta_m: float, sigma_pi: float, sigma_mu: float, device: torch.device
+) -> Dict[str, Any]:
+    env_idx = ENV_NAMES.index(env_name)
+    if env_idx == 0:
+        speed = torch.full((S,), 0.25, dtype=torch.float64)
+        direction = torch.ones(S, dtype=torch.float64)
+        bias = torch.zeros(S, dtype=torch.float64)
+        rewards = torch.zeros(S, dtype=torch.float64)
+    elif env_idx == 1:
+        speed = torch.full((S,), 0.85, dtype=torch.float64)
+        direction = torch.ones(S, dtype=torch.float64)
+        bias = 0.28 * torch.sin(2.0 * math.pi * STATES_CPU)
+        rewards = torch.exp(-((STATES_CPU.abs() - 0.5) / 0.18) ** 2)
+    else:
+        xx = STATES_CPU if env_idx == 2 else -STATES_CPU
+        z = torch.exp(-((xx - 0.05) / 0.10) ** 2)
+        speed = 0.90 - 0.45 * z
+        direction = torch.where((xx > -0.10) & (xx < 0.20), -1.0, 1.0)
+        bias = (-0.10 - 0.22 * z) * (1.0 if env_idx == 2 else -1.0)
+        rewards = ((xx >= 0.28) & (xx <= 0.50)).to(torch.float64)
+
+    eye = torch.eye(S, dtype=torch.float64)
+    P0 = torch.zeros((S, S), dtype=torch.float64)
+    P1_raw = torch.zeros((S, S), dtype=torch.float64)
+    for g, Pmat in ((0.0, P0), (1.0, P1_raw)):
+        if env_idx == 0:
+            Pmat.copy_(0.75 * eye + 0.25 * (U_MINUS_CPU.unsqueeze(0) + g * (U_PLUS_CPU - U_MINUS_CPU).unsqueeze(0)))
+        else:
+            right = speed * (0.1 + 0.8 * g)
+            left = speed - right
+            left[0] = 0.0
+            right[-1] = 0.0
+            stay = 1.0 - left - right
+            local = torch.diag(stay) + torch.diag(right[:-1], diagonal=1) + torch.diag(left[1:], diagonal=-1)
+            Pmat.copy_((1.0 - RESET) * local + (RESET / float(S)))
+    P_diff = P1_raw - P0
+
+    gate_mu0 = torch.special.ndtr((direction * delta_m + bias) / math.sqrt(1.0 + sigma_mu * sigma_mu))
+    gate_pi0 = torch.special.ndtr(bias / math.sqrt(1.0 + sigma_pi * sigma_pi))
+    gate_b0 = (0.75 * gate_pi0 + 0.25 * gate_mu0) if BEHAVIOR_MODE == "B" else gate_mu0
+    P_mu = P0 + gate_b0.unsqueeze(1) * P_diff
+    uniform = torch.full((S,), 1.0 / float(S), dtype=torch.float64)
+    q = torch.linalg.solve(eye - P_mu.T + torch.ones((S, S), dtype=torch.float64) / float(S), uniform)
+    q = torch.clamp(q, min=1e-15)
+    q = q / q.sum()
+    q_cdf = torch.cumsum(q, dim=0)
+    q_cdf[-1] = 1.0
+
+    P_pi0 = P0 + gate_pi0.unsqueeze(1) * P_diff
+    start_vec = uniform if OBJECTIVE_MODE == "J" else q
+    d_pi0 = torch.linalg.solve(eye - gamma * P_pi0.T, (1.0 - gamma) * start_vec)
+    interest = ((1.0 - gamma) * uniform / q) if OBJECTIVE_MODE == "J" else torch.full((S,), 1.0 - gamma, dtype=torch.float64)
+    if OBJECTIVE_MODE == "B":
+        # Match train_kernels.cu: z.interest[j] = obj_b ? .005 : .005/(NS*z.q[j]) = (1 - gamma)
+        interest = torch.full((S,), 1.0 - gamma, dtype=torch.float64)
+    exact_mult0 = d_pi0 / q
+    fixed_mult = 1.0 + 0.5 * STATES_CPU
+
+    return {
+        "env_idx": env_idx,
+        "env_name": env_name,
+        "reset": RESET,
+        "gamma": float(gamma),
+        "delta_m": float(delta_m),
+        "sigma_pi": float(sigma_pi),
+        "sigma_mu": float(sigma_mu),
+        "states": STATES_CPU.to(device),
+        "u_plus": U_PLUS_CPU.to(device),
+        "u_minus": U_MINUS_CPU.to(device),
+        "speed": speed.to(device),
+        "direction": direction.to(device),
+        "bias": bias.to(device),
+        "rewards": rewards.to(device),
+        "P0": P0.to(device),
+        "P_diff": P_diff.to(device),
+        "P_mu": P_mu.to(device),
+        "q": q.to(device),
+        "q_cdf": q_cdf.to(device),
+        "interest": interest.to(device),
+        "exact_mult": exact_mult0.to(device),
+        "fixed_mult": fixed_mult.to(device),
+        "mask_r": torch.tensor([[1.0] * (S - 1) + [0.0]], dtype=torch.float64, device=device),
+        "mask_l": torch.tensor([[0.0] + [1.0] * (S - 1)], dtype=torch.float64, device=device),
+    }
+
+
+@torch.no_grad()
+def batched_exact_occupancy_gpu(
+    env_gpu: Dict[str, Any],
+    Mpi_cur: torch.Tensor,
+    gamma: float,
+    sigma_pi: float,
+) -> torch.Tensor:
+    r"""
+    Exact parallel GPU analytical occupancy ratio `f_n^*(s) = d_{\pi_n,\gamma}(s) / q_\mu(s)`
+    matching `model_occupancy` in `src/core/model.cuh` & `train_kernels.cu` across R_traj trajectories:
+      - E1 (`env_idx == 0`): closed-form rank-1 Sherman-Morrison resolvent.
+      - E2, E3+, E3- (`env_idx != 0`): exact 7-step parallel cyclic reduction tridiagonal solver
+        with `reset = env_gpu["reset"]` (`RESET = 0.005`).
+    """
+    squeeze = Mpi_cur.ndim == 1
+    if squeeze:
+        Mpi_cur = Mpi_cur.unsqueeze(0)
+    R_cnt = Mpi_cur.shape[0]
+    device = Mpi_cur.device
+    env_idx = int(env_gpu["env_idx"])
+    reset_p = float(env_gpu["reset"])
+    inv_den = 1.0 / math.sqrt(1.0 + sigma_pi * sigma_pi)
+    q_vec = env_gpu["q"]
+    start_vec = torch.full((S,), 1.0 / float(S), dtype=torch.float64, device=device) if OBJECTIVE_MODE == "J" else q_vec
+
+    if env_idx == 0:
+        gate = torch.special.ndtr(Mpi_cur * inv_den)
+        denom = 1.0 - 0.75 * gamma
+        u_minus = env_gpu["u_minus"]
+        du = env_gpu["u_plus"] - u_minus
+        base = ((1.0 - gamma) * start_vec + 0.25 * gamma * u_minus) / denom
+        alpha = 0.25 * gamma / denom
+        inner_base = torch.matmul(gate, base)
+        inner_delta = torch.matmul(gate, du)
+        factor = alpha * inner_base / torch.clamp(1.0 - alpha * inner_delta, min=1e-15)
+        d_pi = base.unsqueeze(0) + factor.unsqueeze(1) * du.unsqueeze(0)
+    else:
+        dir_t = env_gpu["direction"].unsqueeze(0)
+        bias_t = env_gpu["bias"].unsqueeze(0)
+        speed_t = env_gpu["speed"].unsqueeze(0)
+        gate = torch.special.ndtr((dir_t * Mpi_cur + bias_t) * inv_den)
+        right = speed_t * (0.1 + 0.8 * gate) * env_gpu["mask_r"]
+        left = (speed_t - speed_t * (0.1 + 0.8 * gate)) * env_gpu["mask_l"]
+        stay = 1.0 - left - right
+
+        z = gamma * (1.0 - reset_p)
+        rhs_vec = (1.0 - gamma) * start_vec + (gamma * reset_p / float(S))
+        z_col = torch.zeros((R_cnt, 1), dtype=torch.float64, device=device)
+        lower = torch.cat([z_col, -z * right[:, :-1]], dim=1)
+        upper = torch.cat([-z * left[:, 1:], z_col], dim=1)
+        diag = 1.0 - z * stay
+        rhs = rhs_vec.unsqueeze(0).expand(R_cnt, S).clone()
+
+        for shift in (1, 2, 4, 8, 16, 32, 64):
+            fac_l = lower[:, shift:] / diag[:, :-shift]
+            d_sub_l = fac_l * upper[:, :-shift]
+            r_sub_l = fac_l * rhs[:, :-shift]
+            a_new_part = -fac_l * lower[:, :-shift]
+
+            fac_u = upper[:, :-shift] / diag[:, shift:]
+            d_sub_u = fac_u * lower[:, shift:]
+            r_sub_u = fac_u * rhs[:, shift:]
+            c_new_part = -fac_u * upper[:, shift:]
+
+            zeros_pad = torch.zeros((R_cnt, shift), dtype=torch.float64, device=device)
+            diag = diag - torch.cat([zeros_pad, d_sub_l], dim=1) - torch.cat([d_sub_u, zeros_pad], dim=1)
+            rhs = rhs - torch.cat([zeros_pad, r_sub_l], dim=1) - torch.cat([r_sub_u, zeros_pad], dim=1)
+            lower = torch.cat([zeros_pad, a_new_part], dim=1)
+            upper = torch.cat([c_new_part, zeros_pad], dim=1)
+
+        d_pi = rhs / diag
+
+    f_star = d_pi / q_vec.unsqueeze(0)
+    return f_star.squeeze(0) if squeeze else f_star
+
+
+def evaluate_policy_returns_gpu(
+    env_gpu: Dict[str, Any],
+    env_idx: int,
+    m_pi_batch: torch.Tensor,
+    sigma_pi: float,
+    gamma: float,
+    max_eval_policies: int = 256,
+) -> float:
+    K = m_pi_batch.shape[0]
+    if K > max_eval_policies:
+        stride = max(1, K // max_eval_policies)
+        m_sub = m_pi_batch[::stride][:max_eval_policies]
+    else:
+        m_sub = m_pi_batch
+
+    sig2 = sigma_pi * sigma_pi
+    den_gate = math.sqrt(1.0 + sig2)
+    dir_s = env_gpu["direction"].unsqueeze(0)
+    bias_s = env_gpu["bias"].unsqueeze(0)
+    gate = torch.special.ndtr((dir_s * m_sub + bias_s) / den_gate)
+    P_pi = env_gpu["P0"].unsqueeze(0) + gate.unsqueeze(-1) * env_gpu["P_diff"].unsqueeze(0)
+
+    if env_idx == 0:
+        r_bar = (1.0 / den_gate) * torch.exp(
+            -0.5 * torch.clamp(((m_sub - env_gpu["states"].unsqueeze(0)) ** 2) / (1.0 + sig2), max=700.0)
+        )
+    else:
+        r_bar = torch.matmul(P_pi, env_gpu["rewards"])
+
+    eye = torch.eye(S, dtype=torch.float64, device=m_pi_batch.device).unsqueeze(0)
+    v_pi = torch.linalg.solve(eye - gamma * P_pi, r_bar.unsqueeze(-1)).squeeze(-1)
+    if OBJECTIVE_MODE == "J":
+        ret = (1.0 - gamma) * v_pi.mean(dim=1)
+    else:
+        ret = (1.0 - gamma) * torch.sum(v_pi * env_gpu["q"].unsqueeze(0), dim=1)
+    return float(ret.mean().item())
+
+
+def _root_symmetric(K: torch.Tensor) -> Tuple[torch.Tensor, int]:
+    ev, vec = torch.linalg.eigh(0.5 * (K + K.T))
+    rank = int((ev > 1.0e-10).sum().item())
+    return (vec * ev.clamp_min(0.0).sqrt()) @ vec.T, rank
+
+
+def _is_tensor_healthy(t: Optional[torch.Tensor]) -> bool:
+    if t is None:
+        return True
+    if not bool(torch.isfinite(t).all()):
+        return False
+    return float(t.abs().max().item()) <= OVERFLOW_CAP
+
+
+# === BEGIN_AGENT_MICRO_SLOT ===
+def microscopic_batch_step_gpu(
+    *,
+    env_idx: int,
+    env_gpu: 'Dict[str, Any]',
+    s_cur: 'torch.Tensor',
+    F_cur: 'torch.Tensor',
+    V_cur: 'torch.Tensor',
+    Mpi_cur: 'torch.Tensor',
+    Mmu_cur: 'torch.Tensor',
+    Y_field_cur: 'Optional[torch.Tensor]',
+    Feta_cur: 'Optional[torch.Tensor]',
+    gamma: float,
+    sigma_pi: float,
+    sigma_mu: float,
+    batch_B: int,
+    eta_w: float,
+    eta_pi: float,
+    eta_y: float,
+    eta_f: float,
+    eta_mu_track: float,
+    gen: 'torch.Generator'
+) -> 'Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor], torch.Tensor, torch.Tensor]':
+    device = s_cur.device
+    dtype = torch.float64
+    R_cnt = int(s_cur.shape[0])
+    S = int(env_gpu['states'].shape[0])
+    reset_prob = float(env_gpu['reset'])
+    if 'exact' in (KC_MODE, KA_MODE):
+        Fexact_cur = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi)
+    else:
+        Fexact_cur = None
+    dC_w = torch.zeros((R_cnt, S), dtype=dtype, device=device)
+    dC_pi = torch.zeros((R_cnt, S), dtype=dtype, device=device)
+    dC_mu = torch.zeros((R_cnt, S), dtype=dtype, device=device)
+    dC_y = torch.zeros((R_cnt, S), dtype=dtype, device=device) if SOLVER_MODE in ('G2', 'TC') else None
+    dC_eta = torch.zeros((R_cnt, S), dtype=dtype, device=device) if 'learned' in (KC_MODE, KA_MODE) else None
+    if SAMPLING_MODE == 'T':
+        s_work = torch.randint(0, S, (R_cnt,), dtype=torch.int64, device=device, generator=gen)
+        if 'trace' in (KC_MODE, KA_MODE):
+            F_work = env_gpu['interest'][s_work].clone()
+        else:
+            F_work = F_cur
+    else:
+        s_work = s_cur
+        F_work = F_cur
+    for _ in range(batch_B):
+        if SAMPLING_MODE == 'I':
+            u_s = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
+            s_b = torch.searchsorted(env_gpu['q_cdf'], u_s).clamp_(0, S - 1)
+        else:
+            s_b = s_work
+        xi = torch.randn((R_cnt,), dtype=dtype, device=device, generator=gen)
+        u0 = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
+        u1 = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
+        u2 = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
+        s_col = s_b.unsqueeze(1)
+        m_pi_s = Mpi_cur.gather(1, s_col).squeeze(1)
+        m_mu_s = Mmu_cur.gather(1, s_col).squeeze(1)
+        if BEHAVIOR_MODE == 'B':
+            u_mix = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
+            take_pi = u_mix >= 0.25
+            a = torch.where(take_pi, m_pi_s + sigma_pi * xi, m_mu_s + sigma_mu * xi)
+            p_pi = torch.exp(-0.5 * ((a - m_pi_s) / sigma_pi) ** 2) / sigma_pi
+            p_mu0 = torch.exp(-0.5 * ((a - m_mu_s) / sigma_mu) ** 2) / sigma_mu
+            rho = p_pi / torch.clamp(0.75 * p_pi + 0.25 * p_mu0, min=1e-30)
+        else:
+            a = m_mu_s + sigma_mu * xi
+            u_pi = a - m_pi_s
+            log_ratio = torch.log(torch.tensor(float(sigma_mu) / float(sigma_pi), dtype=dtype, device=device))
+            rho = torch.exp(torch.clamp(log_ratio + 0.5 * (xi * xi - (u_pi * u_pi) / (sigma_pi * sigma_pi)), max=80.0))
+        if env_idx == 0:
+            x_s = env_gpu['states'][s_b]
+            slope = torch.where(u1 < torch.special.ndtr(a), torch.tensor(0.8, dtype=dtype, device=device), torch.tensor(-0.8, dtype=dtype, device=device))
+            ic = 1.0 - slope
+            t_val = 2.0 * u2 / (ic + torch.sqrt(ic * ic + 4.0 * slope * u2))
+            prop = torch.clamp((t_val * S).to(torch.int64), 0, S - 1)
+            sp_b = torch.where(u0 < 0.75, s_b, prop)
+            rwd = torch.exp(-0.5 * (a - x_s) ** 2)
+        else:
+            right = u2 < (0.1 + 0.8 * torch.special.ndtr(env_gpu['direction'][s_b] * a + env_gpu['bias'][s_b]))
+            step_dir = torch.where(u1 < env_gpu['speed'][s_b], torch.where(right, 1, -1), 0)
+            reset_sp = torch.clamp((u2 * S).to(torch.int64), 0, S - 1)
+            local_sp = torch.clamp(s_b + step_dir, 0, S - 1)
+            sp_b = torch.where(u0 < reset_prob, reset_sp, local_sp)
+            rwd = env_gpu['rewards'][sp_b]
+        delta = rwd + gamma * V_cur.gather(1, sp_b.unsqueeze(1)).squeeze(1) - V_cur.gather(1, s_col).squeeze(1)
+        if KC_MODE == 'unit':
+            kc_val = torch.ones((R_cnt,), dtype=dtype, device=device)
+        elif KC_MODE == 'fixed':
+            kc_val = env_gpu['fixed_mult'][s_b]
+        elif KC_MODE == 'exact':
+            kc_val = Fexact_cur.gather(1, s_col).squeeze(1)
+        elif KC_MODE == 'trace':
+            kc_val = F_work
+        else:
+            kc_val = Feta_cur.gather(1, s_col).squeeze(1)
+        if KA_MODE == 'unit':
+            ka_val = torch.ones((R_cnt,), dtype=dtype, device=device)
+        elif KA_MODE == 'fixed':
+            ka_val = env_gpu['fixed_mult'][s_b]
+        elif KA_MODE == 'exact':
+            ka_val = Fexact_cur.gather(1, s_col).squeeze(1)
+        elif KA_MODE == 'trace':
+            ka_val = F_work
+        else:
+            ka_val = Feta_cur.gather(1, s_col).squeeze(1)
+        if SOLVER_MODE == 'TD':
+            dC_w.scatter_add_(1, s_col, ((eta_w / batch_B) * kc_val * rho * delta).unsqueeze(1))
+        elif SOLVER_MODE == 'G2':
+            y_s = Y_field_cur.gather(1, s_col).squeeze(1)
+            coef = (eta_w / batch_B) * kc_val * rho
+            dC_w.scatter_add_(1, s_col, (coef * y_s).unsqueeze(1))
+            dC_w.scatter_add_(1, sp_b.unsqueeze(1), (-gamma * coef * y_s).unsqueeze(1))
+            fy = (eta_y / batch_B) * (kc_val * rho * delta - y_s)
+            dC_y.scatter_add_(1, s_col, fy.unsqueeze(1))
+        elif SOLVER_MODE == 'TC':
+            y_s = Y_field_cur.gather(1, s_col).squeeze(1)
+            coef = (eta_w / batch_B) * kc_val * rho
+            dC_w.scatter_add_(1, s_col, (coef * delta).unsqueeze(1))
+            dC_w.scatter_add_(1, sp_b.unsqueeze(1), (-gamma * coef * y_s).unsqueeze(1))
+            fy = (eta_y / batch_B) * (kc_val * rho * delta - y_s)
+            dC_y.scatter_add_(1, s_col, fy.unsqueeze(1))
+        act_coef = (eta_pi / batch_B) * ka_val * rho * delta * ((a - m_pi_s) / (sigma_pi * sigma_pi))
+        dC_pi.scatter_add_(1, s_col, act_coef.unsqueeze(1))
+        if 'learned' in (KC_MODE, KA_MODE):
+            f_eta_inc = (eta_f / batch_B) * (env_gpu['interest'][sp_b] + gamma * rho * Feta_cur.gather(1, s_col).squeeze(1) - Feta_cur.gather(1, sp_b.unsqueeze(1)).squeeze(1))
+            dC_eta.scatter_add_(1, sp_b.unsqueeze(1), f_eta_inc.unsqueeze(1))
+        if 'trace' in (KC_MODE, KA_MODE):
+            F_work = env_gpu['interest'][sp_b] + gamma * rho * F_work
+        s_work = sp_b
+    return dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_work, F_work
+# === END_AGENT_MICRO_SLOT ===
+
+
+@torch.no_grad()
+def run_micro_mc_condition(
+    *,
+    env_name: str,
+    feat_kind: str,
+    N_dim: int,
+    R_traj: int,
+    T_horizon: int,
+    batch_B: int,
+    gamma: float,
+    delta_m: float,
+    sigma_pi: float,
+    sigma_mu: float,
+    eta_w: float,
+    eta_pi: float,
+    eta_y: float = 0.15,
+    eta_f: float = 0.08,
+    eta_mu_track: float = 0.10,
+    seed: int = 20261208,
+    table_seed: int = 0,
+    device_str: str = "cuda",
+    verify_explicit_10k_projection: bool = False,
+) -> Dict[str, Any]:
+    t0 = time.monotonic()
+    use_cuda = (device_str.startswith("cuda") and torch.cuda.is_available())
+    device = torch.device("cuda:0" if use_cuda else "cpu")
+
+    env_gpu = build_env_model(env_name, gamma, delta_m, sigma_pi, sigma_mu, device)
+    env_idx = env_gpu["env_idx"]
+    Phi_t = build_highdim_feature_table(feat_kind, "phi", N_dim, table_seed=table_seed, device=device)
+    Psi_t = build_highdim_feature_table(feat_kind, "psi", N_dim, table_seed=table_seed, device=device)
+
+    K_phi = (Phi_t @ Phi_t.T).contiguous()
+    K_psi = (Psi_t @ Psi_t.T).contiguous()
+    rt_phi, rank_phi = _root_symmetric(K_phi)
+    rt_psi, rank_psi = _root_symmetric(K_psi)
+
+    sec_names, sec_roles = active_movable_sectors()
+    sec_grams = [K_phi if r == "phi" else K_psi for r in sec_roles]
+    sec_roots = [rt_phi if r == "phi" else rt_psi for r in sec_roles]
+    rt_blk = torch.block_diag(*sec_roots)
+    K_blk = torch.block_diag(*sec_grams)
+
+    L_steps = max(1, int(T_horizon) // int(batch_B))
+    has_trace = "trace" in (KC_MODE, KA_MODE)
+    has_y = SOLVER_MODE in ("G2", "TC")
+    has_eta = "learned" in (KC_MODE, KA_MODE)
+    has_exact = "exact" in (KC_MODE, KA_MODE)
+    has_beta = BEHAVIOR_MODE in ("T", "D")
+
+    gen = torch.Generator(device=device).manual_seed(int(seed) + env_idx * 1009 + int(batch_B) * 37)
+
+    C_w = torch.zeros((R_traj, S), dtype=torch.float64, device=device)
+    C_pi = torch.zeros((R_traj, S), dtype=torch.float64, device=device)
+    C_mu = torch.zeros((R_traj, S), dtype=torch.float64, device=device)
+    C_y = torch.zeros((R_traj, S), dtype=torch.float64, device=device) if has_y else None
+    C_eta = torch.zeros((R_traj, S), dtype=torch.float64, device=device) if has_eta else None
+    alpha_mu = 1.0
+    alpha_pi_e0 = 0.0
+
+    s_cur = torch.randint(0, S, (R_traj,), dtype=torch.int64, device=device, generator=gen)
+    F_cur = env_gpu["interest"][s_cur].clone() if has_trace else torch.ones((R_traj,), dtype=torch.float64, device=device)
+
+    checkpoint_steps = sorted(list({0, 1, max(1, L_steps // 4), max(1, L_steps // 2), max(1, (3 * L_steps) // 4), L_steps}))
+    eval_return_stride = max(1, L_steps // 20)
+
+    curve: List[Dict[str, Any]] = []
+    checkpoints: Dict[int, Dict[str, Any]] = {}
+    empirical_breakdown_t: Optional[int] = None
+    numerical_overflow_t: Optional[int] = None
+    last_ret_pi = 0.0
+    last_ret_mu = 0.0
+
+    def _assemble_active_joint() -> torch.Tensor:
+        blocks: List[torch.Tensor] = [C_w, C_pi]
+        if has_beta:
+            blocks.append(C_mu)
+        if has_y and C_y is not None:
+            blocks.append(C_y)
+        if has_eta and C_eta is not None:
+            blocks.append(C_eta)
+        return torch.cat(blocks, dim=1)
+
+    for n in range(L_steps + 1):
+        t_trans = n * batch_B
+        if not (_is_tensor_healthy(C_w) and _is_tensor_healthy(C_pi) and _is_tensor_healthy(C_y) and _is_tensor_healthy(C_eta)):
+            if empirical_breakdown_t is None:
+                empirical_breakdown_t = t_trans
+            numerical_overflow_t = t_trans
+            break
+
+        V_cur = C_w @ K_phi
+        Mpi_cur = alpha_pi_e0 + (C_pi @ K_psi)
+        Mmu_cur = alpha_mu * delta_m + (C_mu @ K_psi)
+        Y_field = (C_y @ K_phi) if C_y is not None else None
+        Feta_field = (1.0 + C_eta @ K_psi) if C_eta is not None else None
+
+        w_sq = (C_w @ rt_phi).square().sum(dim=1).clamp_min(0.0)
+        pi_sq = (alpha_pi_e0 ** 2 + 2.0 * alpha_pi_e0 * C_pi.sum(dim=1) + (C_pi @ rt_psi).square().sum(dim=1)).clamp_min(0.0)
+        w_norm = float(w_sq.sqrt().mean().item())
+        w_rms = float(w_sq.mean().sqrt().item())
+        th_norm = float(pi_sq.sqrt().mean().item())
+        th_rms = float(pi_sq.mean().sqrt().item())
+        max_vs = float(Mpi_cur.var(dim=0, unbiased=True).max().item()) if R_traj > 1 else 0.0
+
+        if BEHAVIOR_MODE == "B":
+            c_mix = 0.75 * C_pi
+            b0_mix = 0.75 * alpha_pi_e0 + 0.25 * delta_m
+            mu_sq = (b0_mix ** 2 + 2.0 * b0_mix * c_mix.sum(dim=1) + (c_mix @ rt_psi).square().sum(dim=1)).clamp_min(0.0)
+            mu_norm = float(mu_sq.sqrt().mean().item())
+        else:
+            b0_cur = alpha_mu * delta_m
+            mu_sq = (b0_cur ** 2 + 2.0 * b0_cur * C_mu.sum(dim=1) + (C_mu @ rt_psi).square().sum(dim=1)).clamp_min(0.0)
+            mu_norm = float(mu_sq.sqrt().mean().item())
+
+        if n == 0 or n == L_steps or (n % eval_return_stride == 0):
+            last_ret_pi = evaluate_policy_returns_gpu(env_gpu, env_idx, Mpi_cur, sigma_pi, gamma)
+            last_ret_mu = evaluate_policy_returns_gpu(env_gpu, env_idx, Mmu_cur, sigma_mu, gamma)
+
+        C_joint = _assemble_active_joint()
+        half = R_traj // 2
+        split_cov_pct = 0.0
+        if half >= 8 and n > 0:
+            c0, c1 = C_joint[:half], C_joint[half : 2 * half]
+            d0 = c0 - c0.mean(dim=0, keepdim=True)
+            d1 = c1 - c1.mean(dim=0, keepdim=True)
+            cov0 = (d0.T @ d0) / float(half - 1)
+            cov1 = (d1.T @ d1) / float(half - 1)
+            diff_phys = rt_blk @ (cov0 - cov1) @ rt_blk
+            full_d = C_joint - C_joint.mean(dim=0, keepdim=True)
+            full_phys = rt_blk @ ((full_d.T @ full_d) / float(R_traj - 1)) @ rt_blk
+            denom_f = float(torch.linalg.norm(full_phys).item())
+            if denom_f > 1e-30 and math.isfinite(denom_f):
+                split_cov_pct = 100.0 * (0.5 * float(torch.linalg.norm(diff_phys).item())) / denom_f
+            if empirical_breakdown_t is None and (not math.isfinite(split_cov_pct) or split_cov_pct > 50.0):
+                empirical_breakdown_t = t_trans
+
+        pt: Dict[str, Any] = {
+            "n": n,
+            "t": t_trans,
+            "w_norm": w_norm,
+            "w_rms": w_rms,
+            "theta_norm": th_norm,
+            "theta_rms": th_rms,
+            "mu_norm": mu_norm,
+            "return_pi": last_ret_pi,
+            "return_mu": last_ret_mu,
+            "max_vs": max_vs,
+            "half_split_cov_discrepancy_pct": split_cov_pct,
+        }
+        if has_y and C_y is not None:
+            y_sq = (C_y @ rt_phi).square().sum(dim=1).clamp_min(0.0)
+            pt["y_norm"] = float(y_sq.sqrt().mean().item())
+            pt["y_rms"] = float(y_sq.mean().sqrt().item())
+        if has_eta and C_eta is not None:
+            eta_sq = (1.0 + 2.0 * C_eta.sum(dim=1) + (C_eta @ rt_psi).square().sum(dim=1)).clamp_min(0.0)
+            pt["eta_norm"] = float(eta_sq.sqrt().mean().item())
+            pt["eta_rms"] = float(eta_sq.mean().sqrt().item())
+        if has_exact:
+            f_ex_sub = batched_exact_occupancy_gpu(env_gpu, Mpi_cur[: min(R_traj, 256)], gamma, sigma_pi)
+            pt["exact_norm"] = float(torch.linalg.norm(f_ex_sub, dim=1).mean().item())
+        if has_trace:
+            if _is_tensor_healthy(F_cur):
+                pt["trace_norm"] = float(F_cur.abs().mean().item())
+                pt["trace_rms"] = float(F_cur.square().mean().sqrt().item())
+            else:
+                pt["trace_norm"] = float("nan")
+                pt["trace_rms"] = float("nan")
+        curve.append(pt)
+
+        if n in checkpoint_steps:
+            cbar_t = C_joint.mean(dim=0)
+            dC = C_joint - cbar_t.unsqueeze(0)
+            Vc_t = (dC.T @ dC) / float(max(R_traj - 1, 1))
+            ubar_t = K_blk @ cbar_t
+            Vu_t = K_blk @ Vc_t @ K_blk
+            checkpoints[n] = {
+                "cbar": cbar_t.detach().cpu(),
+                "Vc": Vc_t.detach().cpu(),
+                "ubar": ubar_t.detach().cpu(),
+                "Vu": Vu_t.detach().cpu(),
+                "sector_names": sec_names,
+                "sector_gram_roles": sec_roles,
+            }
+
+        if n < L_steps:
+            dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_cur, F_cur = microscopic_batch_step_gpu(
+                env_idx=env_idx,
+                env_gpu=env_gpu,
+                s_cur=s_cur,
+                F_cur=F_cur,
+                V_cur=V_cur,
+                Mpi_cur=Mpi_cur,
+                Mmu_cur=Mmu_cur,
+                Y_field_cur=Y_field,
+                Feta_cur=Feta_field,
+                gamma=gamma,
+                sigma_pi=sigma_pi,
+                sigma_mu=sigma_mu,
+                batch_B=batch_B,
+                eta_w=eta_w,
+                eta_pi=eta_pi,
+                eta_y=eta_y,
+                eta_f=eta_f,
+                eta_mu_track=eta_mu_track,
+                gen=gen,
+            )
+            C_pi_old = C_pi.clone() if has_beta else C_pi
+            C_mu_old = C_mu.clone() if has_beta else C_mu
+            alpha_pi_old = alpha_pi_e0
+            alpha_mu_old = alpha_mu
+
+            C_w.add_(dC_w)
+            C_pi.add_(dC_pi)
+            if BEHAVIOR_MODE == "D":
+                pull_rate = eta_pi * 0.05
+                C_pi.add_(pull_rate * (C_mu_old - C_pi_old))
+                alpha_pi_e0 = alpha_pi_old + pull_rate * (alpha_mu_old * delta_m - alpha_pi_old)
+
+            if has_beta:
+                C_mu = (1.0 - eta_mu_track) * C_mu_old + eta_mu_track * C_pi_old + dC_mu
+                alpha_mu = (1.0 - eta_mu_track) * alpha_mu_old + (eta_mu_track * alpha_pi_old / max(abs(delta_m), 1e-30) if abs(delta_m) > 1e-30 else 0.0)
+            else:
+                C_mu.add_(dC_mu)
+
+            if C_y is not None and dC_y is not None:
+                C_y.add_(dC_y)
+            if C_eta is not None and dC_eta is not None:
+                C_eta.add_(dC_eta)
+
+    explicit_span_residual = None
+    if verify_explicit_10k_projection and len(curve) > 0 and _is_tensor_healthy(C_w):
+        W_explicit = C_w @ Phi_t
+        V_from_W = W_explicit @ Phi_t.T
+        V_from_K = C_w @ K_phi
+        explicit_span_residual = float((V_from_W - V_from_K).abs().max().item())
+
+    K_phi_cpu = K_phi.detach().cpu()
+    K_psi_cpu = K_psi.detach().cpu()
+    K_blk_cpu = K_blk.detach().cpu()
+    cbar_fin = checkpoints[max(checkpoints.keys())]["cbar"]
+    fin_norm2 = float((cbar_fin @ K_blk_cpu @ cbar_fin).item())
+    fin_norm = math.sqrt(max(0.0, fin_norm2)) if math.isfinite(fin_norm2) else 0.0
+
+    return {
+        "config_id": CONFIG_ID,
+        "active_movable_sectors": list(sec_names),
+        "sector_gram_roles": list(sec_roles),
+        "env": env_name,
+        "feature": feat_kind,
+        "N_dim": N_dim,
+        "table_seed": table_seed,
+        "effective_gram_rank_phi": rank_phi,
+        "effective_gram_rank_psi": rank_psi,
+        "R_traj": R_traj,
+        "T_horizon": T_horizon,
+        "batch_B": batch_B,
+        "curve": curve,
+        "checkpoints": checkpoints,
+        "K_phi": K_phi_cpu,
+        "K_psi": K_psi_cpu,
+        "final_cbar_norm": fin_norm,
+        "empirical_breakdown_t": empirical_breakdown_t,
+        "numerical_overflow_t": numerical_overflow_t,
+        "explicit_10k_span_residual": explicit_span_residual,
+        "elapsed_sec": round(time.monotonic() - t0, 4),
+    }

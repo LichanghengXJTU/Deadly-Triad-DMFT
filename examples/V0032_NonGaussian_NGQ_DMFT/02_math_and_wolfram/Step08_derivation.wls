@@ -1,0 +1,14 @@
+sigMat = {{kww, koff}, {koff, kpp}};
+Xvec = {{xvar}, {yvar}};
+qMat = Dot[Transpose[Xvec], Inverse[sigMat], Xvec];
+qLHS = qMat[[1, 1]]/2;
+den = kww*kpp - koff^2;
+qRHS = (kpp*xvar^2 - 2*koff*xvar*yvar + kww*yvar^2)/(2*den);
+AssertZero["ngq_step08_conditional_hst", Simplify[qLHS - qRHS]];
+Pmat = {{p11, p12, p13}, {p21, p22, p23}, {p31, p32, p33}};
+Pst = Pmat /. {p13 -> 1 - p11 - p12, p23 -> 1 - p21 - p22, p33 -> 1 - p31 - p32};
+wvec = {{w1}, {w2}, {w3}};
+wnext = Dot[Transpose[Pst], wvec];
+massNext = wnext[[1, 1]] + wnext[[2, 1]] + wnext[[3, 1]];
+massPrev = wvec[[1, 1]] + wvec[[2, 1]] + wvec[[3, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massNext - massPrev]];

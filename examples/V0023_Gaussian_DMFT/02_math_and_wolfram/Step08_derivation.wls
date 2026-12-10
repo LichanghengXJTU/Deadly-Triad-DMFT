@@ -1,0 +1,12 @@
+DeclarePositive["Hdd", "Htt"];
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+quadInv = (Transpose[uVec] . Inverse[Hmat] . uVec)[[1, 1]];
+quadRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["step08_2x2_hst_completion", Simplify[quadInv - quadRHS]];
+sumEnd = Xhatw*(Xnextw - Xnw) + Xhatpi*(Xnextpi - Xnpi) + Xhatmu*(Xnextmu - Xnmu);
+sumDrift = Xhatw*Driftw + Xhatpi*Driftpi + Xhatmu*Driftmu;
+sumNoise = Xhatw*zetaw + Xhatpi*zetapi + Xhatmu*zetamu;
+LHSphase = sumEnd - sumDrift - sumNoise;
+RHSphase = Xhatw*(Xnextw - (Xnw + Driftw + zetaw)) + Xhatpi*(Xnextpi - (Xnpi + Driftpi + zetapi)) + Xhatmu*(Xnextmu - (Xnmu + Driftmu + zetamu));
+AssertZero["step08_langevin_phase_grouping", Expand[LHSphase - RHSphase]];

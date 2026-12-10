@@ -1,0 +1,154 @@
+{
+  "config_id": "V0009",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector at iteration n"
+    },
+    {
+      "symbol": "\\theta_n^{\\pi}",
+      "base_root": "theta",
+      "meaning": "target-actor parameter vector at iteration n"
+    },
+    {
+      "symbol": "\\theta_n^{\\mu}",
+      "base_root": "theta",
+      "meaning": "behavior-policy parameter vector at iteration n"
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "eta",
+      "meaning": "critic step size"
+    },
+    {
+      "symbol": "\\eta_{\\pi}",
+      "base_root": "eta",
+      "meaning": "target-actor step size"
+    },
+    {
+      "symbol": "\\eta_{\\mu}",
+      "base_root": "eta",
+      "meaning": "behavior-policy step size, set to zero for frozen behavior"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target-policy Gaussian mean at state s"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior-policy Gaussian mean at state s"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual projection for batch element b"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "target-to-behavior Gaussian action importance sampling ratio"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "policy mean gap between target and behavior policies"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "sampled target-action residual a - m_pi"
+    },
+    {
+      "symbol": "a_{n,b}",
+      "base_root": "a",
+      "meaning": "behavior-sampled action"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standard Gaussian exploration innovation"
+    },
+    {
+      "symbol": "r_{n,b}",
+      "base_root": "r",
+      "meaning": "one-step reward"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "sampled state"
+    },
+    {
+      "symbol": "s_{n,b}^{\\prime}",
+      "base_root": "s",
+      "meaning": "next sampled state"
+    },
+    {
+      "symbol": "\\phi(s_{n,b})",
+      "base_root": "phi",
+      "meaning": "state feature vector of dimension N"
+    },
+    {
+      "symbol": "\\psi(s_{n,b})",
+      "base_root": "psi",
+      "meaning": "action feature vector of dimension M"
+    },
+    {
+      "symbol": "f^{*}(s_{n,b})",
+      "base_root": "f",
+      "meaning": "current-policy analytical discounted occupancy ratio d_pi_gamma / q_mu"
+    },
+    {
+      "symbol": "\\sigma_{\\pi}",
+      "base_root": "sigma",
+      "meaning": "target-policy action standard deviation"
+    },
+    {
+      "symbol": "\\sigma_{\\mu}",
+      "base_root": "sigma",
+      "meaning": "behavior-policy action standard deviation"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update (w_{n+1})",
+      "latex": "w_{n+1} = w_n + \\frac{\\eta_w}{B \\sqrt{N}} \\sum_{b=1}^{B} f^{*}(s_{n,b}) \\, \\rho_{n,b} \\, \\Delta_{n,b} \\, \\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update (\\theta_{n+1}^{\\pi})",
+      "latex": "\\theta_{n+1}^{\\pi} = \\theta_n^{\\pi} + \\frac{\\eta_{\\pi}}{B \\sqrt{M}} \\sum_{b=1}^{B} 1 \\cdot \\rho_{n,b} \\, \\Delta_{n,b} \\, \\frac{R_{n,b}}{\\sigma_{\\pi}^{2}} \\, \\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update (\\theta_{n+1}^{\\mu})",
+      "latex": "\\theta_{n+1}^{\\mu} = \\theta_n^{\\mu}, \\qquad \\eta_{\\mu} = 0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "One-step high-dimensional TD residual projection (\\Delta_{n,b})",
+      "latex": "\\Delta_{n,b} = r_{n,b} + \\gamma \\frac{w_n^\\top \\phi(s_{n,b}^{\\prime})}{\\sqrt{N}} - \\frac{w_n^\\top \\phi(s_{n,b})}{\\sqrt{N}}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "Policy mean gap (\\tau_{n,b}) and sampled target action residual (R_{n,b})",
+      "latex": "\\tau_{n,b} = m_{\\pi,n}(s_{n,b}) - m_{\\mu,n}(s_{n,b}), \\qquad R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b}) = \\sigma_{\\mu} \\xi_{n,b} - \\tau_{n,b}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "Off-policy action importance sampling ratio (\\rho_{n,b})",
+      "latex": "\\rho_{n,b} = \\frac{\\sigma_{\\mu}}{\\sigma_{\\pi}} \\exp\\left( -\\frac{R_{n,b}^{2}}{2 \\sigma_{\\pi}^{2}} + \\frac{\\xi_{n,b}^{2}}{2} \\right)"
+    }
+  ]
+}

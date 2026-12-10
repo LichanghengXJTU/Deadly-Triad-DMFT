@@ -1,0 +1,244 @@
+=== [1/3] Coq Compiler Version ===
+The Coq Proof Assistant, version 8.20.1
+compiled with OCaml 4.14.2
+
+=== [2/3] Static Audit & Step-by-Step Compilation (V0038) ===
+PASS: 0 Admitted, 0 admit, 0 custom Axiom/Parameter across 11 Coq modules.
+[coqc] Compiled Step01.v
+[coqc] Compiled Step02.v
+[coqc] Compiled Step03.v
+[coqc] Compiled Step04.v
+[coqc] Compiled Step05.v
+[coqc] Compiled Step06.v
+[coqc] Compiled Step07.v
+[coqc] Compiled Step08.v
+[coqc] Compiled Step09.v
+[coqc] Compiled Step10.v
+[coqc] Compiled MasterChain_V0038_DMFT.v
+v0038_step01_fgf_and_rho_identity
+     : forall (Omega : Type) (E : NormExpectation Omega) 
+         (L N M : nat) (X_traj : Omega -> nat -> Param3)
+         (m_pi m_mu sig_pi sig_mu xi : R) (nS : nat) 
+         (p_cur : nat -> R) (p_mu : nat -> nat -> R),
+       0 < sig_pi ->
+       0 < sig_mu ->
+       (forall s : nat,
+        (s < nS)%nat -> sumN nS (fun sp : nat => p_mu s sp) = 1) ->
+       FGF_Z E L N M X_traj zero_sources = {| re_part := 1; im_part := 0 |} /\
+       rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+       rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi /\
+       sumN nS (fun sp : nat => sumN nS (fun s : nat => p_cur s * p_mu s sp)) =
+       sumN nS p_cur
+v0038_step02_dirac_embedding_and_td_decomp
+     : forall (Y1 Y2 : Type) (t1 : Y1) (t2 : Y1 -> Y2) 
+         (G : Y1 -> Y2 -> R) (N B Mdim : nat) (gamma : R) 
+         (phi : nat -> Vec) (w w_R : Vec) (s s_next : nat)
+         (kw c_w c_eta rho Delta phiS psiNext etav psiState i fnext e : R),
+       0 < INR N ->
+       e = etav * psiState / sqrt (INR Mdim) ->
+       kw = sqrt (INR B) * c_w ->
+       dirac_eval t1
+         (fun y1 : Y1 => dirac_eval (t2 y1) (fun y2 : Y2 => G y1 y2)) =
+       G t1 (t2 t1) /\
+       proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
+       / sqrt (INR N) *
+       (dot N (fun j : nat => w_R j - w j) (phi s) +
+        gamma * dot N w (phi s_next)) /\
+       kw * rho * Delta * phiS + sqrt (INR B) * c_w * rho * Delta * phiS * e +
+       sqrt (INR B) * c_eta * (i + gamma * rho * (1 + e) - fnext) * psiNext =
+       sqrt (INR B) * c_w * rho * Delta * phiS * (1 + e) +
+       (sqrt (INR B) * c_eta * (i - fnext) * psiNext +
+        sqrt (INR B) * c_eta * gamma * rho * (1 + e) * psiNext)
+v0038_step03_multi_iteration_fourier_split
+     : forall (L N M B : nat) (gamma b_mu cw cpi cmu : R)
+         (phi psi : nat -> nat -> Vec) (w_R : Vec)
+         (X_path Xhat_path J_path : nat -> Param3)
+         (aux_path : nat -> AuxFieldsB) (s_of s_next_of : nat -> nat -> nat),
+       sumN L
+         (fun n : nat =>
+          S_fourier_step_LHS N M B gamma b_mu cw cpi cmu 
+            (phi n) (psi n) w_R (X_path n) (X_path (S n)) 
+            (Xhat_path n) (J_path n) (aux_path n) 
+            (s_of n) (s_next_of n)) =
+       sumN L
+         (fun n : nat =>
+          S_kin_src_aux_step N M B b_mu (X_path n) 
+            (X_path (S n)) (Xhat_path n) (J_path n) 
+            (aux_path n)) +
+       sumN L
+         (fun n : nat =>
+          S_feature_linear_step N M B gamma cw cpi cmu 
+            (phi n) (psi n) w_R (X_path n) (Xhat_path n) 
+            (aux_path n) (s_of n) (s_next_of n))
+v0038_step04_gaussian_bilinear_expansion
+     : forall
+         K11 K12 K13 K14 K22 K23 K24 K33 K34 K44 J1 J2 J3 J4 Kvar Jcurr : R,
+       exp
+         (/ 2 * Kvar * Jcurr ^ 2 -
+          / 2 *
+          (J1 * (K11 * J1 + K12 * J2 + K13 * J3 + K14 * J4) +
+           J2 * (K12 * J1 + K22 * J2 + K23 * J3 + K24 * J4) +
+           J3 * (K13 * J1 + K23 * J2 + K33 * J3 + K34 * J4) +
+           J4 * (K14 * J1 + K24 * J2 + K34 * J3 + K44 * J4))) =
+       exp
+         (/ 2 * Kvar * Jcurr ^ 2 -
+          / 2 *
+          (K11 * J1 ^ 2 + K22 * J2 ^ 2 + K33 * J3 ^ 2 + K44 * J4 ^ 2 +
+           2 * K12 * J1 * J2 + 2 * K13 * J1 * J3 + 
+           2 * K14 * J1 * J4 + 2 * K23 * J2 * J3 + 
+           2 * K24 * J2 * J4 + 2 * K34 * J3 * J4))
+v0038_step05_grouped_order_parameters
+     : forall
+         d1 d2 t1 t2 g1 g2 p1 p2 e1 e2 kc ka epsf Gw1 Gw2 Gpi1 Gpi2 Geta1
+          Geta2 eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s
+          f_sp gamma : R,
+       sig_pi2 <> 0 ->
+       - (1 / 2) *
+       ((d1 + t1 + g1 + p1 + e1) ^ 2 + (d2 + t2 + g2 + p2 + e2) ^ 2) =
+       - (1 / 2) *
+       (d1 ^ 2 + d2 ^ 2 + 2 * (d1 * t1 + d2 * t2) + (t1 ^ 2 + t2 ^ 2) +
+        2 * (g1 * d1 + g2 * d2) + 2 * (p1 * d1 + p2 * d2) +
+        2 * (e1 * d1 + e2 * d2) + 2 * (g1 * t1 + g2 * t2) +
+        2 * (p1 * t1 + p2 * t2) + 2 * (e1 * t1 + e2 * t2) + 
+        (g1 ^ 2 + g2 ^ 2) + (p1 ^ 2 + p2 ^ 2) + (e1 ^ 2 + e2 ^ 2) +
+        2 * (g1 * p1 + g2 * p2) + 2 * (g1 * e1 + g2 * e2) +
+        2 * (p1 * e1 + p2 * e2)) /\
+       (kc * Gw1) ^ 2 + (kc * Gw2) ^ 2 + ((ka * Gpi1) ^ 2 + (ka * Gpi2) ^ 2) +
+       ((epsf * Geta1) ^ 2 + (epsf * Geta2) ^ 2) +
+       2 * (kc * Gw1 * (ka * Gpi1) + kc * Gw2 * (ka * Gpi2)) +
+       2 * (kc * Gw1 * (epsf * Geta1) + kc * Gw2 * (epsf * Geta2)) +
+       2 * (ka * Gpi1 * (epsf * Geta1) + ka * Gpi2 * (epsf * Geta2)) =
+       kc ^ 2 * (Gw1 ^ 2 + Gw2 ^ 2) + ka ^ 2 * (Gpi1 ^ 2 + Gpi2 ^ 2) +
+       epsf ^ 2 * (Geta1 ^ 2 + Geta2 ^ 2) +
+       2 * kc * ka * (Gw1 * Gpi1 + Gw2 * Gpi2) +
+       2 * kc * epsf * (Gw1 * Geta1 + Gw2 * Geta2) +
+       2 * ka * epsf * (Gpi1 * Geta1 + Gpi2 * Geta2) /\
+       (eta_f * (i_sp - f_sp + gamma * rho * f_s)) ^ 2 =
+       eta_f ^ 2 *
+       ((i_sp - f_sp) ^ 2 + 2 * gamma * rho * f_s * (i_sp - f_sp) +
+        gamma ^ 2 * rho ^ 2 * f_s ^ 2) /\
+       eta_w * kc_v * rho * delta *
+       (eta_f * (i_sp - f_sp + gamma * rho * f_s)) =
+       eta_w * eta_f *
+       (kc_v * rho * delta * (i_sp - f_sp) +
+        gamma * kc_v * rho ^ 2 * delta * f_s) /\
+       eta_pi / sig_pi2 * ka_v * rho * delta * R_act *
+       (eta_f * (i_sp - f_sp + gamma * rho * f_s)) =
+       eta_pi * eta_f / sig_pi2 *
+       (ka_v * rho * delta * R_act * (i_sp - f_sp) +
+        gamma * ka_v * rho ^ 2 * delta * R_act * f_s)
+v0038_step06_macro_action_three_part_split
+     : forall BQ BQEmp Olag OempLag Source : R,
+       S_pair Olag + S_AC BQ OempLag Source + S_traj BQ BQEmp Olag OempLag =
+       S_GA BQEmp Source
+v0038_step07_causal_saddle_reduction
+     : forall
+         B LH LQ LU U H Q dLH dLU dLQ h r Fsq p11 p12 p21 p22 cw1 cw2 N s : R,
+       (LH = 0 -> LQ = 0 -> U = 0 -> S_collective_pair B LH LQ U H Q LU = 0) /\
+       S_t_derivative_at_zero B dLH dLU dLQ H U Q h r Fsq =
+       self_consistency_variation B dLH dLU dLQ H U Q h r Fsq /\
+       (H = h ->
+        U = r ->
+        Q = Fsq -> self_consistency_variation B dLH dLU dLQ H U Q h r Fsq = 0) /\
+       (N <> 0 ->
+        s <> 0 ->
+        s * s = N ->
+        kernel_lhs p11 p12 p21 p22 cw1 cw2 s =
+        kernel_rhs p11 p12 p21 p22 cw1 cw2 N)
+v0038_step08_dual_hst_and_langevin_grouping
+     : forall
+         Hdd Hdt Htt uD utau xhw xhpi xhmu xheta xnextw xnextpi xnextmu
+          xnexteta xnw xnpi xnmu xneta driftw driftpi driftmu drifteta zetaw
+          zetapi zetamu zetaeta : R,
+       Hdd * Htt - Hdt ^ 2 <> 0 ->
+       uD * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) +
+       utau * ((- Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) =
+       (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2) /
+       (Hdd * Htt - Hdt ^ 2) /\
+       xhw * (xnextw - xnw) + xhpi * (xnextpi - xnpi) +
+       xhmu * (xnextmu - xnmu) + xheta * (xnexteta - xneta) -
+       (xhw * driftw + xhpi * driftpi + xhmu * driftmu + xheta * drifteta) -
+       (xhw * zetaw + xhpi * zetapi + xhmu * zetamu + xheta * zetaeta) =
+       xhw * (xnextw - (xnw + driftw + zetaw)) +
+       xhpi * (xnextpi - (xnpi + driftpi + zetapi)) +
+       xhmu * (xnextmu - (xnmu + driftmu + zetamu)) +
+       xheta * (xnexteta - (xneta + drifteta + zetaeta))
+v0038_step09_tilted_gaussian_and_wick_moments
+     : forall sig_pi sig_mu h tau xi mD mtau Cdd Cdt Ctt vcrit : R,
+       sig_pi <> 0 ->
+       sig_pi ^ 2 <> 0 ->
+       2 * sig_pi ^ 2 <> 0 ->
+       sig_mu <> 0 ->
+       sig_mu ^ 2 <> 0 ->
+       h <> 0 ->
+       h = 2 * sig_mu ^ 2 - sig_pi ^ 2 ->
+       vcrit = h / 2 ->
+       h - 2 * Ctt <> 0 ->
+       - (xi ^ 2 / 2) +
+       (- ((tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2)) + xi ^ 2 / 2) =
+       - (1 / 2) * (sig_mu / sig_pi * (xi + tau / sig_mu)) ^ 2 /\
+       - (xi ^ 2 / 2) +
+       2 * (- ((tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2)) + xi ^ 2 / 2) =
+       - (h / (2 * sig_pi ^ 2)) * (xi + 2 * sig_mu / h * tau) ^ 2 +
+       tau ^ 2 / h /\
+       vcrit = sig_mu ^ 2 - sig_pi ^ 2 / 2 /\
+       (mD ^ 2 + Cdd) * (mtau ^ 2 + Ctt) + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2 =
+       mD ^ 2 * mtau ^ 2 + mD ^ 2 * Ctt + Cdd * mtau ^ 2 + Cdd * Ctt +
+       4 * mD * mtau * Cdt + 2 * Cdt ^ 2 /\
+       (h - 2 * Ctt) * (Cdd + 2 * Cdt ^ 2 / (h - 2 * Ctt)) =
+       (h - 2 * Ctt) * Cdd + 2 * Cdt ^ 2 /\
+       (h - 2 * Ctt) * (h * Cdt / (h - 2 * Ctt)) = h * Cdt /\
+       (h - 2 * Ctt) * (h * Ctt / (h - 2 * Ctt)) = h * Ctt
+v0038_step10_closed_macro_evolution_and_symmetry
+     : forall
+         Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 p0 p1 m0 m1
+          W0 W1 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R,
+       Bc <> 0 ->
+       p0 + p1 = 1 ->
+       p12 = p21 ->
+       q12 = q21 ->
+       (v38_pnext1_11 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2 =
+        v38_pnext2_11 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2 /\
+        v38_pnext1_12 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2 =
+        v38_pnext2_12 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2 /\
+        v38_pnext1_21 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2 =
+        v38_pnext2_21 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2 /\
+        v38_pnext1_22 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2 =
+        v38_pnext2_22 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1
+          b2) /\
+       v38_pnext2_12 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 =
+       v38_pnext2_21 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 /\
+       p0 * (W0 + (m0 - (p0 * m0 + p1 * m1)) ^ 2) +
+       p1 * (W1 + (m1 - (p0 * m0 + p1 * m1)) ^ 2) =
+       p0 * (W0 + m0 ^ 2) + p1 * (W1 + m1 ^ 2) - (p0 * m0 + p1 * m1) ^ 2 /\
+       v38_gram_lhs f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 =
+       v38_gram_rhs f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
+
+=== [3/3] Independent Kernel Verification (`coqchk -silent -o`) ===
+CONTEXT SUMMARY
+===============
+
+* Theory: Set is predicative
+  
+* Theory: Rewrite rules are not allowed
+  
+* Axioms:
+    Coq.Logic.FunctionalExtensionality.functional_extensionality_dep
+    Coq.Reals.ClassicalDedekindReals.sig_not_dec
+    Coq.Reals.ClassicalDedekindReals.sig_forall_dec
+    Coq.Logic.Classical_Prop.classic
+  
+* Constants/Inductives relying on type-in-type: <none>
+  
+* Constants/Inductives relying on unsafe (co)fixpoints: <none>
+  
+* Inductives whose positivity is assumed: <none>
+
+=== COQ 8.20 FORMAL VERIFICATION PASSED (0 Admitted, All Equalities Certified) ===

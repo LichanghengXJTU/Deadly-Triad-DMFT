@@ -1,0 +1,15 @@
+Xvec = {{JD}, {Jt}, {Qw}, {Qp}, {Qe}};
+Kmat = {{HDD, HDt, UwD, UpD, UeD}, {HDt, Htt, UwT, UpT, UeT}, {UwD, UwT, Qww, Qwp, Qwe}, {UpD, UpT, Qwp, Qpp, Qpe}, {UeD, UeT, Qwe, Qpe, Qee}};
+Scompact = -(1/2)*Dot[Transpose[Xvec], Kmat, Xvec][[1, 1]];
+Sgrouped = -(1/2)*(HDD*JD^2 + Htt*Jt^2 + Qww*Qw^2 + Qpp*Qp^2 + Qee*Qe^2 + 2*HDt*JD*Jt + 2*UwD*JD*Qw + 2*UpD*JD*Qp + 2*UeD*JD*Qe + 2*UwT*Jt*Qw + 2*UpT*Jt*Qp + 2*UeT*Jt*Qe + 2*Qwp*Qw*Qp + 2*Qwe*Qw*Qe + 2*Qpe*Qp*Qe);
+AssertZero["step05_op_grouping_identity", Expand[Scompact - Sgrouped]];
+Snoise = Fw^2 + Fpi^2 + Feta^2 + 2*Fw*Fpi + 2*Fw*Feta + 2*Fpi*Feta;
+Ssub = Snoise /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> epsf};
+QwwBlock = kc^2;
+QppBlock = ka^2;
+QwpBlock = kc*ka;
+QweBlock = kc*epsf;
+QpeBlock = ka*epsf;
+QeeBlock = epsf^2;
+Sscaled = QwwBlock*Gw^2 + QppBlock*Gpi^2 + QeeBlock + 2*QwpBlock*Gw*Gpi + 2*QweBlock*Gw + 2*QpeBlock*Gpi;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[Ssub - Sscaled]];

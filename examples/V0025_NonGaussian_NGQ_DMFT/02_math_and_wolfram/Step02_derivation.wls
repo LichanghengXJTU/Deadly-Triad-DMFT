@@ -1,0 +1,17 @@
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi2;
+kzero = 1 + x/2;
+kact = Fcur;
+FwLhs = kzero*Gw;
+FwRhs = rho*Delta + (x*rho*Delta)/2;
+FpiLhs = kact*Gpi;
+FpiRhs = Fcur*rho*Delta*Ract/sigpi2;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[(FwLhs - FwRhs) + (FpiLhs - FpiRhs)]];
+inext = inn;
+gamm = gg;
+rhoK = rk;
+FcurK = fk;
+Fnext = inext + gamm*rhoK*FcurK;
+kestenLhs = Fnext^2;
+kestenRhs = inext^2 + 2*gamm*inext*rhoK*FcurK + gamm^2*rhoK^2*FcurK^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[kestenLhs - kestenRhs]];

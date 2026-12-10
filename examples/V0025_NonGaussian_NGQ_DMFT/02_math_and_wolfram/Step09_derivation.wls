@@ -1,0 +1,14 @@
+DeclarePositive["sigmu", "sigpi"];
+Deltasig = sigmu^2 - sigpi^2;
+logconst = Log[sigmu/sigpi];
+logrhoLhs = logconst + (1/2)*xi^2 - (sigmu*xi + tau)^2/(2*sigpi^2);
+logrhoRhs = logconst + tau^2/(2*Deltasig) - Deltasig/(2*sigpi^2)*(xi + sigmu*tau/Deltasig)^2;
+AssertZero["ngq_step09_general_log_rho_square", Simplify[Together[logrhoLhs - logrhoRhs]]];
+logrhoSup = logconst + Btau^2/(2*Deltasig);
+gapLhs = logrhoSup - logrhoLhs;
+gapRhs = Deltasig/(2*sigpi^2)*(xi + sigmu*tau/Deltasig)^2 + (Btau^2 - tau^2)/(2*Deltasig);
+AssertZero["ngq_step09_uniform_bound_decomposition", Simplify[Together[gapLhs - gapRhs]]];
+canonLhs = (1/2)*xi^2 - (25/32)*(xi + tau)^2;
+canonRhs = -(9/32)*(xi + (25/9)*tau)^2 + (25/18)*tau^2;
+canonDiff = Expand[canonLhs - canonRhs];
+AssertZero["ngq_step09_canonical_9_32_identity", Simplify[canonDiff]];

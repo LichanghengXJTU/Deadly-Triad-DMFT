@@ -1,0 +1,14 @@
+DeclarePositive["gamma", "rho", "Ftr", "Fnext", "inext", "Fhat", "Deltahat", "Dcur", "rr", "ww", "wwhat", "phiCur", "phiNext", "tauhat", "taucur", "bpi", "bmu", "thetaPiCur", "thetaMuCur", "psiCur", "thetaPiHat", "thetaMuHat", "wNext", "wCur", "thetaPiNext", "thetaMuNext", "etaW", "etaPi", "Bbatch", "Ndim", "Mdim", "fstar", "sigpi", "Ract"];
+cw = etaW/(Bbatch*Sqrt[Ndim]);
+cp = etaPi/(Bbatch*Sqrt[Mdim]);
+J1 = Deltahat*ww;
+J2 = -cw*fstar*rho*Dcur*wwhat;
+J3 = -gamma*Deltahat*ww;
+J4 = -tauhat*thetaPiCur/Sqrt[Mdim];
+J5 = tauhat*thetaMuCur/Sqrt[Mdim];
+J6 = -cp*Ftr*rho*Dcur*Ract*thetaPiHat/sigpi^2;
+Jrow6 = {{J1, J2, J3, J4, J5, J6}};
+Kmat6 = {{K11, K12, K13, K14, K15, K16}, {K12, K22, K23, K24, K25, K26}, {K13, K23, K33, K34, K35, K36}, {K14, K24, K34, K44, K45, K46}, {K15, K25, K35, K45, K55, K56}, {K16, K26, K36, K46, K56, K66}};
+ScompactNG = (1/2)*Tr[Dot[Jrow6, Kmat6, Transpose[Jrow6]]];
+SexplicitNG = (1/2)*(J1*(K11*J1 + K12*J2 + K13*J3 + K14*J4 + K15*J5 + K16*J6) + J2*(K12*J1 + K22*J2 + K23*J3 + K24*J4 + K25*J5 + K26*J6) + J3*(K13*J1 + K23*J2 + K33*J3 + K34*J4 + K35*J5 + K36*J6) + J4*(K14*J1 + K24*J2 + K34*J3 + K44*J4 + K45*J5 + K46*J6) + J5*(K15*J1 + K25*J2 + K35*J3 + K45*J4 + K55*J5 + K56*J6) + J6*(K16*J1 + K26*J2 + K36*J3 + K46*J4 + K56*J5 + K66*J6));
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

@@ -1,0 +1,18 @@
+DeclarePositive["lam", "c1", "c2", "c3"];
+cram1 = Exp[lam*c1];
+cram2 = Exp[lam*c2];
+cram3 = Exp[lam*c3];
+cramDen = cram1 + cram2 + cram3;
+w1 = cram1/cramDen;
+w2 = cram2/cramDen;
+w3 = cram3/cramDen;
+AssertZero["ngq_step11_cramer_weight_norm", Simplify[w1 + w2 + w3 - 1]];
+Kphi = {{k11, k12}, {k21, k22}};
+Kpsi = {{p11, p12}, {p21, p22}};
+M1 = {{m11, m12}, {m21, m22}};
+M2 = {{n11, n12}, {n21, n22}};
+P1 = Dot[Kphi, M1];
+P2 = Dot[M2, Transpose[Kpsi]];
+LHSgram = Tr[Dot[P1, Transpose[P2]]];
+RHSgram = Tr[Dot[Kphi, M1, Kpsi, Transpose[M2]]];
+AssertZero["ngq_step11_rect_gram_frobenius_isometry", Simplify[LHSgram - RHSgram]];

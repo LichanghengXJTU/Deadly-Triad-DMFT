@@ -1,0 +1,13 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+quadInv = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+quadExpected = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["step08_2x2_hst_completion", Simplify[quadInv - quadExpected]];
+Xhat = {{Xhatw}, {Xhatpi}, {Xhatmu}, {Xhateta}};
+Xnext = {{Xnextw}, {Xnextpi}, {Xnextmu}, {Xnexteta}};
+Xnow = {{Xnoww}, {Xnowpi}, {Xnowmu}, {Xnoweta}};
+Bdrift = {{Bdriftw}, {Bdriftpi}, {Bdriftmu}, {Bdrifteta}};
+Zeta = {{Zetaw}, {Zetapi}, {Zetamu}, {Zetaeta}};
+LHSphase = (Dot[Transpose[Xhat], Xnext - Xnow] - Dot[Transpose[Xhat], Bdrift] - Dot[Transpose[Xhat], Zeta])[[1, 1]];
+RHSphase = (Dot[Transpose[Xhat], Xnext - (Xnow + Bdrift + Zeta)])[[1, 1]];
+AssertZero["step08_langevin_phase_grouping", Simplify[LHSphase - RHSphase]];

@@ -1,0 +1,15 @@
+Bbatch = Bsym;
+kw = kwsym;
+kpi = kpisym;
+kmu = kmusym;
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+cmu = kmu/Sqrt[Bbatch];
+Bord = Hww*Jw^2 + 2*Hwp*Jw*Jp + 2*Hwm*Jw*Jm + Hpp*Jp^2 + 2*Hpm*Jp*Jm + Hmm*Jm^2 + 2*(Uw*Jw*Gw + Up*Jp*Gp + Um*Jm*Gm) + Qww*Gw^2 + 2*Qwp*Gw*Gp + 2*Qwm*Gw*Gm + Qpp*Gp^2 + 2*Qpm*Gp*Gm + Qmm*Gm^2;
+Bmic = Hwwm*Jw^2 + 2*Hwpm*Jw*Jp + 2*Hwmm*Jw*Jm + Hppm*Jp^2 + 2*Hpmm*Jp*Jm + Hmmm*Jm^2 + 2*(Uwm*Jw*Gw + Upm*Jp*Gp + Umm*Jm*Gm) + Qwwm*Gw^2 + 2*Qwpm*Gw*Gp + 2*Qwmm*Gw*Gm + Qppm*Gp^2 + 2*Qpmm*Gp*Gm + Qmmm*Gm^2;
+Lag = cw*Hhatw*(Hww - Hwwm) + cw*Hhatwp*(Hwp - Hwpm) + cw*Hhatwm*(Hwm - Hwmm) + cpi*Hhatp*(Hpp - Hppm) + cpi*Hhatpm*(Hpm - Hpmm) + cmu*Hhatm*(Hmm - Hmmm) + cw*Uhatw*(Uw - Uwm) + cpi*Uhatp*(Up - Upm) + cmu*Uhatm*(Um - Umm) + cw^2*Qhatww*(Qww - Qwwm) + cw*cpi*Qhatwp*(Qwp - Qwpm) + cw*cmu*Qhatwm*(Qwm - Qwmm) + cpi^2*Qhatpp*(Qpp - Qppm) + cpi*cmu*Qhatpm*(Qpm - Qpmm) + cmu^2*Qhatmm*(Qmm - Qmmm);
+Spair = Bord + Lag/2;
+SAC = -Bord + Bmic - Lag;
+StrajSum = Szero + Lag/2;
+SGAsum = Szero + Bmic;
+AssertZero["step06_macro_three_part_cancellation", Simplify[Expand[(Spair + SAC + StrajSum) - SGAsum]]];

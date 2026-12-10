@@ -1,0 +1,554 @@
+
+════════════════════════════════════════════════════════════════════════════════════════════════════════
+  CONSTRAINED ZERO-MEMORY MULTI-AGENT DMFT DERIVATION, FORMAL PROOF & ASYNC-GPU MATRIX ENGINE (v3.2)
+════════════════════════════════════════════════════════════════════════════════════════════════════════
+  Target RL Config  : V0036  Tuple=(Obj=J, Solver=TD, Behav=A, Sample=M, kc=trace, ka=learned)
+  DMFT Route        : NGQ_11_STEP (Single-Site Functional Quenched Cramér DMFT)  |  Steps=11  |  Micro Eqs=9
+  Active Flags      : EmphaticTrace=True  |  AuxVector_y=False  |  LearnedMultiplier_eta=True
+  Agent Isolation   : 37 Stateless HTTPS Agents  |  shared_history_messages=0  |  max_parallel_workers=4
+  LLM Routing       : Primary=deepseek-flash  |  Escalation=deepseek-flash  |  Aux/Code=deepseek-flash  |  thinking=enabled(effort=max)
+  GPU Matrix Grid   : ENABLED (104 Conditions | Post-Stage1 Async Micro-MC + Stage4 Macro-Merge | cell_workers=2)
+  Suite Breakdown   : S1=16 | S2=20 | S3=12 | S4=14 | S5=16 | S6=12 | S7=14
+  Output Directory  : examples/V0036_NonGaussian_NGQ_DMFT
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+[14:00:29.056 +   0.0s] [DERIVE] [AUTO-ROUTE] Parsed `V0036` -> `V0036` | Emphatic trace detected (kc=trace, ka=learned) => `V0036_NonGaussian_NGQ_DMFT` -> examples/V0036_NonGaussian_NGQ_DMFT
+[14:00:29.066 +   0.0s] [DERIVE] [TOOLCHAINS] Verified gatekeepers (allow_locked_fallback=False): SymbolRegistry | DMFTStructuralAudit | Wolfram(AntiTautology+3ptSpot) | Lean4(AntiVacuity) | Coq8.20(coqc+coqchk+AntiVacuity) | PyTorch-FP64(5-Layer) | pdflatex
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 1 / 6] Initial Microscopic RL Equation System (V0036 -> 9 Equations, Sectors=w,theta_pi,theta_mu,eta)
+┃     Gatekeeper: MasterSymbolRegistry + DMFTStructuralValidator (Zero Pre-Baked Equation Blueprint)
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[14:00:29.067 +   0.0s] [DERIVE]   → [DISPATCH] Agent00_MicroRLSystem_V0036              model=deepseek-flash (try 1/5) in_sha=58e550dc5d ctx=isolated(0-hist)
+[14:02:28.452 + 119.4s] [DERIVE]   ✓ [CERTIFIED] Agent00_MicroRLSystem_V0036              119.38s | tries=1 | 3321+25164 tok | out_sha=512c340d01 | Symbol Registry + Stage-1 Microscopic Structural Audit passed (9 ...
+[14:02:28.455 + 119.4s] [DERIVE] [STAGE-1 DIGEST] Certified 9 1-to-1 Initial Microscopic RL Equations:
+[14:02:28.455 + 119.4s] [DERIVE]     • M1   Critic parameter vector batch update :: w_{n+1}=w_n+\frac{\eta_w}{B\sqrt{N}}\sum_{b=1}^{B}F_{n,b}\rho_{n,b}\D...
+[14:02:28.455 + 119.4s] [DERIVE]     • M2   Target actor parameter vector batch update :: \theta_{n+1}^{\pi}=\theta_n^{\pi}+\frac{\eta_{\pi}}{B\sqrt{M}}\sum_{b...
+[14:02:28.455 + 119.4s] [DERIVE]     • M3   Behavior policy parameter vector update :: \theta_{n+1}^{\mu}=\theta_n^{\mu},\quad \eta_{\mu}=0
+[14:02:28.455 + 119.4s] [DERIVE]     • M4   Emphatic followon trace scalar recursion :: F_{n,b+1}=i(s'_{n,b})+\gamma\rho_{n,b}F_{n,b}
+[14:02:28.455 + 119.4s] [DERIVE]     • M5   Learned emphatic state-multiplier parameter update :: \eta_{n+1}=\eta_n+\frac{\eta_f}{B\sqrt{M}}\sum_{b=1}^{B}\left(i(s'_{n...
+[14:02:28.455 + 119.4s] [DERIVE]     • M6   One-step high-dimensional TD residual projection :: \Delta_{n,b}=r_{n,b}+\gamma\frac{w_n^{\top}\phi(s'_{n,b})}{\sqrt{N}}-...
+[14:02:28.455 + 119.4s] [DERIVE]     • M7   Policy mean gap and sampled target action residual :: \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad a_{n,b}=m_{\mu...
+[14:02:28.455 + 119.4s] [DERIVE]     • M8   Off-policy action importance sampling ratio :: \rho_{n,b}=\frac{\sigma_{\mu}}{\sigma_{\pi}}\exp\left(-\frac{R_{n,b}^...
+[14:02:28.455 + 119.4s] [DERIVE]     • M9   Objective-induced state interest and trajectory transition law :: i(s)=\frac{(1-\gamma)p_0(s)}{q_{\mu}(s)},\quad p_0(s)=\frac{1}{S},\qu...
+[14:02:28.456 + 119.4s] [DERIVE] [STAGE 1 PASS ✓] Certified 9 microscopic equations in 119.39s.
+[14:02:28.456 + 119.4s] [DERIVE] [ASYNC-MC LAUNCH] Stage-1 equations certified -> spawning `[BG-MC ]` background pipeline (`Agent_Code_MicroMC_V0036` + remote 104-condition 10k-trajectory GPU Monte Carlo, cell_workers=2) while Stages 2-3 derive locally!
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 2 / 6] Sequential Causal DMFT Derivation Chain (Step 01 -> ... -> Step 11) & Wolfram Verification
+┃     Route: NGQ_11_STEP | Gatekeeper: SymbolRegistry + DMFTStructuralValidator + Wolfram Anti-Tautology & 3-Point Numerical Spot-Check
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[14:02:28.458 + 119.4s] [DERIVE]   → [DISPATCH] Agent01_MathWolfram_Step01_V0036         model=deepseek-flash (try 1/5) in_sha=5bdbc05b62 ctx=isolated(0-hist)
+[14:02:28.458 + 119.4s] [BG-MC ]   → [DISPATCH] Agent_Code_MicroMC_V0036                 model=deepseek-flash (try 1/5) in_sha=47ab7e5005 ctx=isolated(0-hist)
+[14:03:57.330 + 208.3s] [BG-MC ]   ✓ [CERTIFIED] Agent_Code_MicroMC_V0036                 88.87s | tries=1 | 3965+21640 tok | out_sha=8bdd6c29be | [MicroSemantic] Physics & active-sector AST invariants verified. ...
+[14:03:57.331 + 208.3s] [BG-MC ] [BG-MC | SMOKE-OK] Local 4-Env FP64 Micro Smoke Test passed in 88.87s: SMOKE_MICRO_4ENV_OK D=384 0.07493 0.025055
+[14:03:57.332 + 208.3s] [BG-MC ] [BG-MC | GPU-LEASE] Claimed `<SERVERNAME>:gpu2` (NVIDIA A100-PCIE-40GB, 39GB, slot=primary#0, CUDA_VISIBLE_DEVICES=2) for V0036 [micro-only] (waited 0.00s)
+[14:03:57.341 + 208.3s] [BG-MC ] [BG-MC | SSH-UP] Packaged `micro-only` bundle (27.4 KB, card=<SERVERNAME>:gpu2, workers=2) -> <SERVERNAME> [GPU#2] (/root/dmft_constrained_agents_runs/V0036)
+[14:03:59.097 + 210.0s] [BG-MC ] [BG-MC | GPU-HW] Device: NVIDIA A100-PCIE-40GB | PyTorch 2.8.0+cu128 | Total Conditions=104 | Suites=7 | CellWorkers=2 | TorchThreads=5 (full per-cell log -> async_micro_mc_stream.log)
+[14:04:03.378 + 214.3s] [BG-MC ] [BG-MC | PROGRESS] 001/104 (  1.0%) | Suite S1_EnvFeature_4x4 (1 cells) | cell=S1_EF_E1_G (6.0s elapsed)
+[14:04:19.573 + 230.5s] [BG-MC ] [BG-MC | SUITE-DONE] 016/104 ( 15.4%) | Finished S1_EnvFeature_4x4 (16 cells, last=S1_EF_E3m_S) -> starting S2_CrossEnv_TriadArchetypes_4x5 (22.2s elapsed)
+[14:05:06.758 + 277.7s] [DERIVE]   ✓ [CERTIFIED] Agent01_MathWolfram_Step01_V0036         158.30s | tries=1 | 4713+31726 tok | out_sha=b171db0feb | SymbolRegistry + DMFTStructuralAudit + WolframKernel (2 non-tauto...
+[14:05:06.759 + 277.7s] [DERIVE]   → [DISPATCH] Agent02_MathWolfram_Step02_V0036         model=deepseek-flash (try 1/5) in_sha=52bc28a49d ctx=isolated(0-hist)
+[14:05:29.984 + 300.9s] [BG-MC ] [BG-MC | SUITE-DONE] 036/104 ( 34.6%) | Finished S2_CrossEnv_TriadArchetypes_4x5 (20 cells, last=S2_ET_A5_E3m) -> starting S3_CrossFeature_PhaseBoundary_4x3 (92.7s elapsed)
+[14:05:49.520 + 320.5s] [BG-MC ] [BG-MC | SUITE-DONE] 048/104 ( 46.2%) | Finished S3_CrossFeature_PhaseBoundary_4x3 (12 cells, last=S3_FT_P3_E2_S) -> starting S4_Gamma_And_Batch_Sweeps (112.2s elapsed)
+[14:06:23.645 + 354.6s] [DERIVE]   ✓ [CERTIFIED] Agent02_MathWolfram_Step02_V0036         76.89s | tries=1 | 5373+16936 tok | out_sha=05c058394a | SymbolRegistry + DMFTStructuralAudit + WolframKernel (2 non-tauto...
+[14:06:23.646 + 354.6s] [DERIVE]   → [DISPATCH] Agent03_MathWolfram_Step03_V0036         model=deepseek-flash (try 1/5) in_sha=07686ced95 ctx=isolated(0-hist)
+[14:06:32.548 + 363.5s] [BG-MC ] [BG-MC | SUITE-DONE] 062/104 ( 59.6%) | Finished S4_Gamma_And_Batch_Sweeps (14 cells, last=S4_BAT_06_B50) -> starting S5_BehaviorMismatch_Mean_And_Sigma (155.2s elapsed)
+[14:06:58.998 + 389.9s] [BG-MC ] [BG-MC | SUITE-DONE] 078/104 ( 75.0%) | Finished S5_BehaviorMismatch_Mean_And_Sigma (16 cells, last=S5_SIG_09_sp160_DeepPole) -> starting S6_StepSize_And_Timescale_Imbalance (181.7s elapsed)
+[14:07:39.217 + 430.2s] [BG-MC ] [BG-MC | SUITE-DONE] 090/104 ( 86.5%) | Finished S6_StepSize_And_Timescale_Imbalance (12 cells, last=S6_LR_05_ew055) -> starting S7_LowDim_Scaling_And_RankCollapse (221.9s elapsed)
+[14:08:23.032 + 474.0s] [BG-MC ] [BG-MC | PROGRESS] 104/104 (100.0%) | Suite S7_LowDim_Scaling_And_RankCollapse (14 cells) | cell=S7_RNK_07_E3p_H_N128 (265.7s elapsed)
+[14:08:25.800 + 476.7s] [BG-MC ] [BG-MC | CACHE-READY ✓] [V0036] MICRO-ONLY CACHE READY: 104/104 CONDITIONS SAVED TO /root/dmft_constrained_agents_runs/V0036/cache/micro_104_cache.pt IN 264.449s
+[14:08:44.023 + 495.0s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent03_MathWolfram_Step03_V0036 (attempt 1/5 on deepseek-flash)
+[14:08:44.023 + 495.0s] [DERIVE]       ↳ reason: [Step03] Step 3 must introduce Fourier conjugate fields (`\hat{w}_n`, `\hat{\theta}_n^\pi`, `\hat{\Delta}_{n,b}`, `\hat{\t...
+[14:08:44.024 + 495.0s] [DERIVE]   → [DISPATCH] Agent03_MathWolfram_Step03_V0036         model=deepseek-flash (try 2/5) in_sha=07686ced95 ctx=isolated(0-hist)
+[14:10:44.200 + 615.1s] [DERIVE]   ✓ [CERTIFIED] Agent03_MathWolfram_Step03_V0036         260.55s | tries=2 | 12896+60405 tok | out_sha=9f519a0d0f | SymbolRegistry + DMFTStructuralAudit + WolframKernel (1 non-tauto...
+[14:10:44.201 + 615.1s] [DERIVE]   → [DISPATCH] Agent04_MathWolfram_Step04_V0036         model=deepseek-flash (try 1/5) in_sha=94b7c1148e ctx=isolated(0-hist)
+[14:13:51.170 + 802.1s] [DERIVE]   ✓ [CERTIFIED] Agent04_MathWolfram_Step04_V0036         186.97s | tries=1 | 5992+38379 tok | out_sha=0048bb4016 | SymbolRegistry + DMFTStructuralAudit + WolframKernel (1 non-tauto...
+[14:13:51.170 + 802.1s] [DERIVE]   → [DISPATCH] Agent05_MathWolfram_Step05_V0036         model=deepseek-flash (try 1/5) in_sha=1641dec291 ctx=isolated(0-hist)
+[14:16:41.702 + 972.6s] [DERIVE]   ✓ [CERTIFIED] Agent05_MathWolfram_Step05_V0036         170.53s | tries=1 | 5617+35294 tok | out_sha=f9c10756b3 | SymbolRegistry + DMFTStructuralAudit + WolframKernel (1 non-tauto...
+[14:16:41.702 + 972.6s] [DERIVE]   → [DISPATCH] Agent06_MathWolfram_Step06_V0036         model=deepseek-flash (try 1/5) in_sha=01169202e6 ctx=isolated(0-hist)
+[14:19:59.465 +1170.4s] [DERIVE]   ✓ [CERTIFIED] Agent06_MathWolfram_Step06_V0036         197.76s | tries=1 | 5838+39377 tok | out_sha=461e3f9946 | SymbolRegistry + DMFTStructuralAudit + WolframKernel (1 non-tauto...
+[14:19:59.467 +1170.4s] [DERIVE]   → [DISPATCH] Agent07_MathWolfram_Step07_V0036         model=deepseek-flash (try 1/5) in_sha=3453082947 ctx=isolated(0-hist)
+[14:21:40.879 +1271.8s] [DERIVE]   ✓ [CERTIFIED] Agent07_MathWolfram_Step07_V0036         101.41s | tries=1 | 5463+22041 tok | out_sha=425d79fa78 | SymbolRegistry + DMFTStructuralAudit + WolframKernel (1 non-tauto...
+[14:21:40.880 +1271.8s] [DERIVE]   → [DISPATCH] Agent08_MathWolfram_Step08_V0036         model=deepseek-flash (try 1/5) in_sha=a9312e4fb6 ctx=isolated(0-hist)
+[14:24:05.067 +1416.0s] [DERIVE]   ✓ [CERTIFIED] Agent08_MathWolfram_Step08_V0036         144.19s | tries=1 | 5074+31232 tok | out_sha=07cd2f27b3 | SymbolRegistry + DMFTStructuralAudit + WolframKernel (2 non-tauto...
+[14:24:05.067 +1416.0s] [DERIVE]   → [DISPATCH] Agent09_MathWolfram_Step09_V0036         model=deepseek-flash (try 1/5) in_sha=9b52ac008d ctx=isolated(0-hist)
+[14:25:22.401 +1493.3s] [DERIVE]   ✓ [CERTIFIED] Agent09_MathWolfram_Step09_V0036         77.33s | tries=1 | 5454+17004 tok | out_sha=343225615f | SymbolRegistry + DMFTStructuralAudit + WolframKernel (2 non-tauto...
+[14:25:22.402 +1493.3s] [DERIVE]   → [DISPATCH] Agent10_MathWolfram_Step10_V0036         model=deepseek-flash (try 1/5) in_sha=e28f4d1a1d ctx=isolated(0-hist)
+[14:27:38.171 +1629.1s] [DERIVE]   ✓ [CERTIFIED] Agent10_MathWolfram_Step10_V0036         135.77s | tries=1 | 5394+27972 tok | out_sha=c8a1766e3e | SymbolRegistry + DMFTStructuralAudit + WolframKernel (2 non-tauto...
+[14:27:38.171 +1629.1s] [DERIVE]   → [DISPATCH] Agent11_MathWolfram_Step11_V0036         model=deepseek-flash (try 1/5) in_sha=b0cb8a3b8a ctx=isolated(0-hist)
+[14:29:46.827 +1757.8s] [DERIVE]   ✓ [CERTIFIED] Agent11_MathWolfram_Step11_V0036         128.65s | tries=1 | 5829+31357 tok | out_sha=c0ed73db5f | SymbolRegistry + DMFTStructuralAudit + WolframKernel (2 non-tauto...
+[14:29:46.827 +1757.8s] [DERIVE] [STAGE-2 DIGEST] Certified 11 DMFT Derivation Steps & 17 Wolfram Symbolic AssertZero Identities:
+[14:29:46.827 +1757.8s] [DERIVE]     • Step01  Step 1: Continuing Markov + Emphati... [WLS 2/2 PASS: ngq_step01_markov_mass_conservation, ngq_step01_fgf_zero_norm]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: Z[J] &= \int \mathcal{D}\Phi\,\mathcal{P}_{\mathrm{traj...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step02  Step 2: Multi-Constraint Dirac Delt... [WLS 2/2 PASS: ngq_step02_trace_force_factorization, ngq_step02_kesten_recursion_step]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: \mathcal{P}_{\mathrm{traj}} &= p_0(s_{1,1})\prod_{n,b}P...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step03  Step 3: Multi-Step Fourier Split wi... [WLS 1/1 PASS: ngq_step03_fourier_trace_split]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: \mathcal{P}_{\mathrm{traj}}^{\mathrm{NGQ}} &= p_0(s_{1,...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step04  Step 4: Conditional Disorder/Featur... [WLS 1/1 PASS: ngq_step04_trace_modulated_36terms]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: & \mathbb{E}_{\Phi,\Psi\mid\{F_{n,b}\}}\!\left[\exp\!\l...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step05  Step 5: Trace-Modulated Collective ... [WLS 1/1 PASS: ngq_step05_trace_Q_order_params]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: & a_{n,b}=F_{n,b}\rho_{n,b}\Delta_{n,b},\quad b_{n,b}=f...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step06  Step 6: Weighted Three-Part Macrosc... [WLS 1/1 PASS: ngq_step06_weighted_three_part_split]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: &\mathcal{S}_{\mathrm{pair},n}=-\frac{1}{2}\Lambda_n^{\...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step07  Step 7: Causal MSRJD Stationarity &... [WLS 1/1 PASS: ngq_step07_kernel_span_projection]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: \mathcal{S}_{\mathrm{pair}}^{*}&=0,\qquad Q_n\Lambda_n^...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step08  Step 8: Conditional HST & Non-Gauss... [WLS 2/2 PASS: ngq_step08_conditional_hst, ngq_step08_functional_pushforward_mass]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: \nu_{n+1}&=\mathcal{T}_{B}^{*}\nu_n,\qquad \mathcal{T}_...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step09  Step 9: Compact-Support Log-Importa... [WLS 2/2 PASS: ngq_step09_general_log_rho_square, ngq_step09_canonical_9_32_identity]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: \delta_{\sigma}&=\sigma_{\mu}^{2}-\sigma_{\pi}^{2}>0,\q...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step10  Step 10: Non-Gaussian Fréchet Funct... [WLS 2/2 PASS: ngq_step10_frechet_mean_evolution, ngq_step10_frechet_cov_evolution]
+[14:29:46.827 +1757.8s] [DERIVE]         └─ formula: z_{n}&=(w_{n},\theta_{\pi,n},\theta_{\mu,n},\eta_{n},F_...
+[14:29:46.827 +1757.8s] [DERIVE]     • Step11  Step 11: Cramér Quenched Extreme-Va... [WLS 2/2 PASS: ngq_step11_cramer_weight_norm, ngq_step11_rect_gram_frobenius_isometry]
+[14:29:46.828 +1757.8s] [DERIVE]         └─ formula: w_{n,q}^{(R)}&=\frac{\exp[-T_{\max}(R)I(v_{n,q})]}{\sum...
+[14:29:46.828 +1757.8s] [DERIVE] [STAGE 2 PASS ✓] All 11 sequential causal DMFT steps, structural checks & 17 Wolfram AssertZero identities verified in 1638.35s.
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 3A / 6] Lean 4.15.0 + Mathlib Step-by-Step Formal Proofs (11 Isolated Agents, Zero Pre-Solved Modules)
+┃     Gatekeeper: Anti-Vacuity Audit + Read-Only Lean 4 Compiler per module + Multi-Sector `MasterChain` + `#print axioms` (0 sorry, 0 custom axiom)
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[14:29:46.828 +1757.8s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step01_V0036                 model=deepseek-flash (try 1/5) in_sha=e2465bea8f ctx=isolated(0-hist)
+[14:29:46.828 +1757.8s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step02_V0036                 model=deepseek-flash (try 1/5) in_sha=e5d2578392 ctx=isolated(0-hist)
+[14:29:46.829 +1757.8s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step03_V0036                 model=deepseek-flash (try 1/5) in_sha=95766a6ce0 ctx=isolated(0-hist)
+[14:29:46.829 +1757.8s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step04_V0036                 model=deepseek-flash (try 1/5) in_sha=d715c467da ctx=isolated(0-hist)
+[14:30:33.482 +1804.4s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step01_V0036                 46.65s | tries=1 | 2536+10483 tok | out_sha=6d832054d0 | Step01 compiled cleanly (1 theorem(s)).
+[14:30:33.483 +1804.4s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step05_V0036                 model=deepseek-flash (try 1/5) in_sha=0873e1f078 ctx=isolated(0-hist)
+[14:31:00.749 +1831.7s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step02_V0036                 73.92s | tries=1 | 2797+14936 tok | out_sha=819344931d | Step02 compiled cleanly (1 theorem(s)).
+[14:31:00.749 +1831.7s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step06_V0036                 model=deepseek-flash (try 1/5) in_sha=5dc0f17d18 ctx=isolated(0-hist)
+[14:31:04.780 +1835.7s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step04_V0036                 77.95s | tries=1 | 2944+16121 tok | out_sha=407bcc8433 | Step04 compiled cleanly (1 theorem(s)).
+[14:31:04.780 +1835.7s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step07_V0036                 model=deepseek-flash (try 1/5) in_sha=ccddedc597 ctx=isolated(0-hist)
+[14:31:18.774 +1849.7s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step03_V0036                 91.94s | tries=1 | 3238+23752 tok | out_sha=5330d4d8c9 | Step03 compiled cleanly (1 theorem(s)).
+[14:31:18.775 +1849.7s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step08_V0036                 model=deepseek-flash (try 1/5) in_sha=503f357e08 ctx=isolated(0-hist)
+[14:31:43.104 +1874.0s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step05_V0036                 69.62s | tries=1 | 3053+17083 tok | out_sha=d6f878baf1 | Step05 compiled cleanly (1 theorem(s)).
+[14:31:43.104 +1874.0s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step09_V0036                 model=deepseek-flash (try 1/5) in_sha=eff442c3d1 ctx=isolated(0-hist)
+[14:31:53.650 +1884.6s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step07_V0036                 48.87s | tries=1 | 2278+10420 tok | out_sha=7c67e67a41 | Step07 compiled cleanly (1 theorem(s)).
+[14:31:53.650 +1884.6s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step10_V0036                 model=deepseek-flash (try 1/5) in_sha=188d36622f ctx=isolated(0-hist)
+[14:32:20.208 +1911.1s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step08_V0036                 61.43s | tries=1 | 2561+14131 tok | out_sha=966403ba3c | Step08 compiled cleanly (3 theorem(s)).
+[14:32:20.209 +1911.1s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step11_V0036                 model=deepseek-flash (try 1/5) in_sha=67ce77143e ctx=isolated(0-hist)
+[14:32:38.807 +1929.7s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step06_V0036                 98.06s | tries=1 | 2550+23948 tok | out_sha=3f9cb1b164 | Step06 compiled cleanly (1 theorem(s)).
+[14:34:03.034 +2014.0s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step10_V0036                 129.38s | tries=1 | 2842+30207 tok | out_sha=17674fb727 | Step10 compiled cleanly (1 theorem(s)).
+[14:34:05.792 +2016.7s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Lean4_Step09_V0036 (attempt 1/5 on deepseek-flash)
+[14:34:05.792 +2016.7s] [DERIVE]       ↳ reason: Lean 4 typechecker failed on Step09:
+[14:34:05.792 +2016.7s] [DERIVE]       ↳         ... (2 intermediate lines) ...
+[14:34:05.792 +2016.7s] [DERIVE]       ↳         argument
+[14:34:05.792 +2016.7s] [DERIVE]       ↳         hle1
+[14:34:05.792 +2016.7s] [DERIVE]       ↳         has type
+[14:34:05.792 +2016.7s] [DERIVE]       ↳         -B_tau ≤ tau : Prop
+[14:34:05.792 +2016.7s] [DERIVE]       ↳         but is expected to have type
+[14:34:05.792 +2016.7s] [DERIVE]       ↳         0 ≤ tau : Prop
+[14:34:05.792 +2016.7s] [DERIVE]   → [DISPATCH] Agent_Lean4_Step09_V0036                 model=deepseek-flash (try 2/5) in_sha=eff442c3d1 ctx=isolated(0-hist)
+[14:34:39.666 +2050.6s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step11_V0036                 139.46s | tries=1 | 2904+29782 tok | out_sha=b19dcb275f | Step11 compiled cleanly (1 theorem(s)).
+[14:35:45.065 +2116.0s] [DERIVE]   ✓ [CERTIFIED] Agent_Lean4_Step09_V0036                 241.96s | tries=2 | 8197+57403 tok | out_sha=198d76f8f0 | Step09 compiled cleanly (1 theorem(s)).
+[14:36:15.670 +2146.6s] [DERIVE] [LEAN 4.15 DIGEST] All 11 Step Theorems + MasterChain Kernel-Checked (0 sorry | 0 custom axiom | Anti-Vacuity PASS | #print axioms PASS):
+[14:36:15.670 +2146.6s] [DERIVE]     • Step01  theorem v0036_ngq_step01_markov_trace_fgf                KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step02  theorem v0036_ngq_step02_dirac_and_kesten_step           KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step03  theorem v0036_ngq_step03_fourier_trace_split             KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step04  theorem v0036_ngq_step04_trace_36_term_expansion         KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step05  theorem v0036_ngq_step05_trace_Q_parameters              KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step06  theorem v0036_ngq_step06_weighted_macro_split            KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step07  theorem v0036_ngq_step07_kernel_span_projection          KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step08  theorem v0036_ngq_step08_functional_measure_pushforward  KERNEL OK (+2 helper lemmas)
+[14:36:15.670 +2146.6s] [DERIVE]     • Step09  theorem v0036_ngq_step09_compact_measure_pole_elimination KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step10  theorem v0036_ngq_step10_frechet_covariance_evolution    KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     • Step11  theorem v0036_ngq_step11_cramer_quenched_and_gram_isometry KERNEL OK 
+[14:36:15.670 +2146.6s] [DERIVE]     ★ Master Chain : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/MasterChain_V0036_DMFT.lean
+[14:36:15.670 +2146.6s] [DERIVE]     ★ Audit Log    : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/verification_log.txt
+[14:36:15.671 +2146.6s] [DERIVE] [STAGE 3A PASS ✓] Lean 4 MasterChain & kernel axiom audit certified in 388.84s.
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 3B / 6] Coq 8.20.1 Step-by-Step Formal Proofs & Kernel Checker (11 Isolated Agents, Zero Pre-Solved Modules)
+┃     Gatekeeper: Anti-Vacuity Audit + `coqc` compilation + Multi-Sector `MasterChain` + standalone `coqchk -silent -o` (0 Admitted, 0 custom Axiom)
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[14:36:15.671 +2146.6s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step01_V0036                model=deepseek-flash (try 1/5) in_sha=456727f625 ctx=isolated(0-hist)
+[14:36:15.671 +2146.6s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step02_V0036                model=deepseek-flash (try 1/5) in_sha=d12901582b ctx=isolated(0-hist)
+[14:36:15.672 +2146.6s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step04_V0036                model=deepseek-flash (try 1/5) in_sha=5e30923e5e ctx=isolated(0-hist)
+[14:36:15.672 +2146.6s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step03_V0036                model=deepseek-flash (try 1/5) in_sha=43c47f0e93 ctx=isolated(0-hist)
+[14:36:59.382 +2190.3s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step01_V0036                43.71s | tries=1 | 3710+9447 tok | out_sha=7be74c9830 | Step01.v compiled cleanly (1 theorem(s)).
+[14:36:59.383 +2190.3s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step05_V0036                model=deepseek-flash (try 1/5) in_sha=7cbf452067 ctx=isolated(0-hist)
+[14:37:19.874 +2210.8s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step02_V0036                64.20s | tries=1 | 3882+12261 tok | out_sha=267fdc507b | Step02.v compiled cleanly (1 theorem(s)).
+[14:37:19.874 +2210.8s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step06_V0036                model=deepseek-flash (try 1/5) in_sha=79f027031d ctx=isolated(0-hist)
+[14:37:59.776 +2250.7s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step03_V0036                104.10s | tries=1 | 4323+22324 tok | out_sha=ae5be46eed | Step03.v compiled cleanly (1 theorem(s)).
+[14:37:59.776 +2250.7s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step07_V0036                model=deepseek-flash (try 1/5) in_sha=3597bbf921 ctx=isolated(0-hist)
+[14:38:06.307 +2257.2s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step05_V0036                66.92s | tries=1 | 4192+13048 tok | out_sha=c04862b185 | Step05.v compiled cleanly (1 theorem(s)).
+[14:38:06.307 +2257.2s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step08_V0036                model=deepseek-flash (try 1/5) in_sha=de9bff124f ctx=isolated(0-hist)
+[14:38:20.952 +2271.9s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step04_V0036                125.28s | tries=1 | 4038+26969 tok | out_sha=4d24c574b8 | Step04.v compiled cleanly (1 theorem(s)).
+[14:38:20.952 +2271.9s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step09_V0036                model=deepseek-flash (try 1/5) in_sha=2d04dc60f8 ctx=isolated(0-hist)
+[14:39:06.070 +2317.0s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step08_V0036                59.76s | tries=1 | 3704+11726 tok | out_sha=f9da2aa446 | Step08.v compiled cleanly (1 theorem(s)).
+[14:39:06.070 +2317.0s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step10_V0036                model=deepseek-flash (try 1/5) in_sha=b5679adfe5 ctx=isolated(0-hist)
+[14:39:27.405 +2338.3s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step06_V0036                127.53s | tries=1 | 3706+23538 tok | out_sha=47807f2cd7 | Step06.v compiled cleanly (1 theorem(s)).
+[14:39:27.405 +2338.3s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step11_V0036                model=deepseek-flash (try 1/5) in_sha=acecff9c03 ctx=isolated(0-hist)
+[14:39:46.669 +2357.6s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step07_V0036                106.89s | tries=1 | 3371+22461 tok | out_sha=c269e839f1 | Step07.v compiled cleanly (1 theorem(s)).
+[14:40:10.484 +2381.4s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step10_V0036                64.41s | tries=1 | 3981+13682 tok | out_sha=d728cc7f0b | Step10.v compiled cleanly (2 theorem(s)).
+[14:41:03.236 +2434.2s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step11_V0036 (attempt 1/5 on deepseek-flash)
+[14:41:03.236 +2434.2s] [DERIVE]       ↳ reason: coqc failed on Step11.v:
+[14:41:03.236 +2434.2s] [DERIVE]       ↳         File "/var/folders/vp/4yv7_0g97fbcrhd9n__vw2f40000gn/T/coq_step_9l010wmg/Step11.v", line 37, characters 12-19:
+[14:41:03.236 +2434.2s] [DERIVE]       ↳         Error: The variable exp_neg was not found in the current environment.
+[14:41:03.236 +2434.2s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step11_V0036                model=deepseek-flash (try 2/5) in_sha=acecff9c03 ctx=isolated(0-hist)
+[14:41:14.946 +2445.9s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step09_V0036 (attempt 1/5 on deepseek-flash)
+[14:41:14.946 +2445.9s] [DERIVE]       ↳ reason: coqc failed on Step09.v:
+[14:41:14.946 +2445.9s] [DERIVE]       ↳         File "/var/folders/vp/4yv7_0g97fbcrhd9n__vw2f40000gn/T/coq_step_26ibjzpj/Step09.v", line 68, characters 8-11:
+[14:41:14.946 +2445.9s] [DERIVE]       ↳         Error: No applicable tactic.
+[14:41:14.946 +2445.9s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step09_V0036                model=deepseek-flash (try 2/5) in_sha=2d04dc60f8 ctx=isolated(0-hist)
+[14:42:56.456 +2547.4s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step11_V0036                209.05s | tries=2 | 9175+43789 tok | out_sha=60a881fe91 | Step11.v compiled cleanly (1 theorem(s)).
+[14:44:54.831 +2665.7s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step09_V0036 (attempt 2/5 on deepseek-flash)
+[14:44:54.832 +2665.7s] [DERIVE]       ↳ reason: coqc failed on Step09.v:
+[14:44:54.832 +2665.7s] [DERIVE]       ↳         ... (13 intermediate lines) ...
+[14:44:54.832 +2665.7s] [DERIVE]       ↳         (xi + sigmu * tau / (sigmu ^ 2 - sigpi ^ 2)) ^ 2 +
+[14:44:54.832 +2665.7s] [DERIVE]       ↳         tau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)) =
+[14:44:54.832 +2665.7s] [DERIVE]       ↳         ln (sigmu / sigpi) - (tau + sigmu * xi) ^ 2 / (2 * sigpi ^ 2) + xi ^ 2 / 2
+[14:44:54.832 +2665.7s] [DERIVE]       ↳         Hnonneg : 0 <= tau
+[14:44:54.832 +2665.7s] [DERIVE]       ↳         The term "Hnonneg" has type "0 <= tau" while it is expected to have type
+[14:44:54.832 +2665.7s] [DERIVE]       ↳         "tau >= 0".
+[14:44:54.832 +2665.7s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step09_V0036                model=deepseek-flash (try 3/5) in_sha=2d04dc60f8 ctx=isolated(0-hist)
+[14:47:57.074 +2848.0s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step09_V0036 (attempt 3/5 on deepseek-flash)
+[14:47:57.074 +2848.0s] [DERIVE]       ↳ reason: coqc failed on Step09.v:
+[14:47:57.074 +2848.0s] [DERIVE]       ↳         ... (19 intermediate lines) ...
+[14:47:57.074 +2848.0s] [DERIVE]       ↳         Hprod :
+[14:47:57.074 +2848.0s] [DERIVE]       ↳         0 <=
+[14:47:57.074 +2848.0s] [DERIVE]       ↳         (sigmu ^ 2 - sigpi ^ 2) / (2 * sigpi ^ 2) *
+[14:47:57.074 +2848.0s] [DERIVE]       ↳         (xi + sigmu * tau / (sigmu ^ 2 - sigpi ^ 2)) ^ 2
+[14:47:57.074 +2848.0s] [DERIVE]       ↳         Unable to unify "?M1898 + 0 = ?M1898" with
+[14:47:57.074 +2848.0s] [DERIVE]       ↳         "ln (sigmu / sigpi) = ln (sigmu / sigpi) + 0".
+[14:47:57.075 +2848.0s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step09_V0036                model=deepseek-flash (try 4/5) in_sha=2d04dc60f8 ctx=isolated(0-hist)
+
+════════════════════════════════════════════════════════════════════════════════════════════════════════
+  CONSTRAINED ZERO-MEMORY MULTI-AGENT DMFT DERIVATION, FORMAL PROOF & ASYNC-GPU MATRIX ENGINE (v3.2)
+════════════════════════════════════════════════════════════════════════════════════════════════════════
+  Target RL Config  : V0036  Tuple=(Obj=J, Solver=TD, Behav=A, Sample=M, kc=trace, ka=learned)
+  DMFT Route        : NGQ_11_STEP (Single-Site Functional Quenched Cramér DMFT)  |  Steps=11  |  Micro Eqs=9
+  Active Flags      : EmphaticTrace=True  |  AuxVector_y=False  |  LearnedMultiplier_eta=True
+  Agent Isolation   : 37 Stateless HTTPS Agents  |  shared_history_messages=0  |  max_parallel_workers=4
+  LLM Routing       : Primary=deepseek-flash  |  Escalation=deepseek-flash  |  Aux/Code=deepseek-flash  |  thinking=enabled(effort=max)
+  GPU Matrix Grid   : ENABLED (104 Conditions | Stage4 Full Synchronous | cell_workers=2)
+  Suite Breakdown   : S1=16 | S2=20 | S3=12 | S4=14 | S5=16 | S6=12 | S7=14
+  Output Directory  : examples/V0036_NonGaussian_NGQ_DMFT
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+[15:47:32.652 +   0.0s] [DERIVE] [VERIFIED-RESUME] Exclusive process lock acquired (`.workflow.lock`) | Resuming at `--from-stage 3` after deterministic compiler & gatekeeper re-verification of all prior stages.
+[15:47:32.652 +   0.0s] [DERIVE] [AUTO-ROUTE] Parsed `V0036` -> `V0036` | Emphatic trace detected (kc=trace, ka=learned) => `V0036_NonGaussian_NGQ_DMFT` -> examples/V0036_NonGaussian_NGQ_DMFT
+[15:47:32.663 +   0.0s] [DERIVE] [TOOLCHAINS] Verified gatekeepers (allow_locked_fallback=False): SymbolRegistry | DMFTStructuralAudit | Wolfram(AntiTautology+3ptSpot) | Lean4(AntiVacuity) | Coq8.20(coqc+coqchk+AntiVacuity) | PyTorch-FP64(5-Layer) | pdflatex
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 1 / 6] Initial Microscopic RL Equation System (V0036 -> 9 Equations, Sectors=w,theta_pi,theta_mu,eta)
+┃     Gatekeeper: MasterSymbolRegistry + DMFTStructuralValidator (Zero Pre-Baked Equation Blueprint)
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[15:47:32.664 +   0.0s] [DERIVE] [STAGE-1 DIGEST] Certified 9 1-to-1 Initial Microscopic RL Equations:
+[15:47:32.664 +   0.0s] [DERIVE]     • M1   Critic parameter vector batch update :: w_{n+1}=w_n+\frac{\eta_w}{B\sqrt{N}}\sum_{b=1}^{B}F_{n,b}\rho_{n,b}\D...
+[15:47:32.665 +   0.0s] [DERIVE]     • M2   Target actor parameter vector batch update :: \theta_{n+1}^{\pi}=\theta_n^{\pi}+\frac{\eta_{\pi}}{B\sqrt{M}}\sum_{b...
+[15:47:32.665 +   0.0s] [DERIVE]     • M3   Behavior policy parameter vector update :: \theta_{n+1}^{\mu}=\theta_n^{\mu},\quad \eta_{\mu}=0
+[15:47:32.665 +   0.0s] [DERIVE]     • M4   Emphatic followon trace scalar recursion :: F_{n,b+1}=i(s'_{n,b})+\gamma\rho_{n,b}F_{n,b}
+[15:47:32.665 +   0.0s] [DERIVE]     • M5   Learned emphatic state-multiplier parameter update :: \eta_{n+1}=\eta_n+\frac{\eta_f}{B\sqrt{M}}\sum_{b=1}^{B}\left(i(s'_{n...
+[15:47:32.665 +   0.0s] [DERIVE]     • M6   One-step high-dimensional TD residual projection :: \Delta_{n,b}=r_{n,b}+\gamma\frac{w_n^{\top}\phi(s'_{n,b})}{\sqrt{N}}-...
+[15:47:32.665 +   0.0s] [DERIVE]     • M7   Policy mean gap and sampled target action residual :: \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad a_{n,b}=m_{\mu...
+[15:47:32.666 +   0.0s] [DERIVE]     • M8   Off-policy action importance sampling ratio :: \rho_{n,b}=\frac{\sigma_{\mu}}{\sigma_{\pi}}\exp\left(-\frac{R_{n,b}^...
+[15:47:32.666 +   0.0s] [DERIVE]     • M9   Objective-induced state interest and trajectory transition law :: i(s)=\frac{(1-\gamma)p_0(s)}{q_{\mu}(s)},\quad p_0(s)=\frac{1}{S},\qu...
+[15:47:32.666 +   0.0s] [DERIVE] [STAGE 1 PASS ✓] Certified 9 microscopic equations in 0.00s.
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 2 / 6] Sequential Causal DMFT Derivation Chain (Step 01 -> ... -> Step 11) & Wolfram Verification
+┃     Route: NGQ_11_STEP | Gatekeeper: SymbolRegistry + DMFTStructuralValidator + Wolfram Anti-Tautology & 3-Point Numerical Spot-Check
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[15:47:35.971 +   3.3s] [DERIVE] [STAGE-2 DIGEST] Certified 11 DMFT Derivation Steps & 17 Wolfram Symbolic AssertZero Identities:
+[15:47:35.972 +   3.3s] [DERIVE]     • Step01  Step 1: Continuing Markov + Emphati... [WLS 2/2 PASS: ngq_step01_markov_mass_conservation, ngq_step01_fgf_zero_norm]
+[15:47:35.972 +   3.3s] [DERIVE]         └─ formula: Z[J] &= \int \mathcal{D}\Phi\,\mathcal{P}_{\mathrm{traj...
+[15:47:35.972 +   3.3s] [DERIVE]     • Step02  Step 2: Multi-Constraint Dirac Delt... [WLS 2/2 PASS: ngq_step02_trace_force_factorization, ngq_step02_kesten_recursion_step]
+[15:47:35.972 +   3.3s] [DERIVE]         └─ formula: \mathcal{P}_{\mathrm{traj}} &= p_0(s_{1,1})\prod_{n,b}P...
+[15:47:35.972 +   3.3s] [DERIVE]     • Step03  Step 3: Multi-Step Fourier Split wi... [WLS 1/1 PASS: ngq_step03_fourier_trace_split]
+[15:47:35.972 +   3.3s] [DERIVE]         └─ formula: \mathcal{P}_{\mathrm{traj}}^{\mathrm{NGQ}} &= p_0(s_{1,...
+[15:47:35.973 +   3.3s] [DERIVE]     • Step04  Step 4: Conditional Disorder/Featur... [WLS 1/1 PASS: ngq_step04_trace_modulated_36terms]
+[15:47:35.973 +   3.3s] [DERIVE]         └─ formula: & \mathbb{E}_{\Phi,\Psi\mid\{F_{n,b}\}}\!\left[\exp\!\l...
+[15:47:35.973 +   3.3s] [DERIVE]     • Step05  Step 5: Trace-Modulated Collective ... [WLS 1/1 PASS: ngq_step05_trace_Q_order_params]
+[15:47:35.973 +   3.3s] [DERIVE]         └─ formula: & a_{n,b}=F_{n,b}\rho_{n,b}\Delta_{n,b},\quad b_{n,b}=f...
+[15:47:35.973 +   3.3s] [DERIVE]     • Step06  Step 6: Weighted Three-Part Macrosc... [WLS 1/1 PASS: ngq_step06_weighted_three_part_split]
+[15:47:35.974 +   3.3s] [DERIVE]         └─ formula: &\mathcal{S}_{\mathrm{pair},n}=-\frac{1}{2}\Lambda_n^{\...
+[15:47:35.974 +   3.3s] [DERIVE]     • Step07  Step 7: Causal MSRJD Stationarity &... [WLS 1/1 PASS: ngq_step07_kernel_span_projection]
+[15:47:35.974 +   3.3s] [DERIVE]         └─ formula: \mathcal{S}_{\mathrm{pair}}^{*}&=0,\qquad Q_n\Lambda_n^...
+[15:47:35.974 +   3.3s] [DERIVE]     • Step08  Step 8: Conditional HST & Non-Gauss... [WLS 2/2 PASS: ngq_step08_conditional_hst, ngq_step08_functional_pushforward_mass]
+[15:47:35.974 +   3.3s] [DERIVE]         └─ formula: \nu_{n+1}&=\mathcal{T}_{B}^{*}\nu_n,\qquad \mathcal{T}_...
+[15:47:35.975 +   3.3s] [DERIVE]     • Step09  Step 9: Compact-Support Log-Importa... [WLS 2/2 PASS: ngq_step09_general_log_rho_square, ngq_step09_canonical_9_32_identity]
+[15:47:35.975 +   3.3s] [DERIVE]         └─ formula: \delta_{\sigma}&=\sigma_{\mu}^{2}-\sigma_{\pi}^{2}>0,\q...
+[15:47:35.975 +   3.3s] [DERIVE]     • Step10  Step 10: Non-Gaussian Fréchet Funct... [WLS 2/2 PASS: ngq_step10_frechet_mean_evolution, ngq_step10_frechet_cov_evolution]
+[15:47:35.975 +   3.3s] [DERIVE]         └─ formula: z_{n}&=(w_{n},\theta_{\pi,n},\theta_{\mu,n},\eta_{n},F_...
+[15:47:35.975 +   3.3s] [DERIVE]     • Step11  Step 11: Cramér Quenched Extreme-Va... [WLS 2/2 PASS: ngq_step11_cramer_weight_norm, ngq_step11_rect_gram_frobenius_isometry]
+[15:47:35.976 +   3.3s] [DERIVE]         └─ formula: w_{n,q}^{(R)}&=\frac{\exp[-T_{\max}(R)I(v_{n,q})]}{\sum...
+[15:47:35.976 +   3.3s] [DERIVE] [STAGE 2 PASS ✓] All 11 sequential causal DMFT steps, structural checks & 17 Wolfram AssertZero identities verified in 3.31s.
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 3A / 6] Lean 4.15.0 + Mathlib Step-by-Step Formal Proofs (11 Isolated Agents, Zero Pre-Solved Modules)
+┃     Gatekeeper: Anti-Vacuity Audit + Read-Only Lean 4 Compiler per module + Multi-Sector `MasterChain` + `#print axioms` (0 sorry, 0 custom axiom)
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[15:48:14.657 +  42.0s] [DERIVE] [STAGE 3A REUSE] Deterministically re-verified fresh Lean 4.15 MasterChain checkpoint for V0036.
+[15:48:14.658 +  42.0s] [DERIVE] [LEAN 4.15 DIGEST] All 11 Step Theorems + MasterChain Kernel-Checked (0 sorry | 0 custom axiom | Anti-Vacuity PASS | #print axioms PASS):
+[15:48:14.658 +  42.0s] [DERIVE]     • Step01  theorem v0036_ngq_step01_markov_trace_fgf                KERNEL OK 
+[15:48:14.659 +  42.0s] [DERIVE]     • Step02  theorem v0036_ngq_step02_dirac_and_kesten_step           KERNEL OK 
+[15:48:14.659 +  42.0s] [DERIVE]     • Step03  theorem v0036_ngq_step03_fourier_trace_split             KERNEL OK 
+[15:48:14.659 +  42.0s] [DERIVE]     • Step04  theorem v0036_ngq_step04_trace_36_term_expansion         KERNEL OK 
+[15:48:14.659 +  42.0s] [DERIVE]     • Step05  theorem v0036_ngq_step05_trace_Q_parameters              KERNEL OK 
+[15:48:14.659 +  42.0s] [DERIVE]     • Step06  theorem v0036_ngq_step06_weighted_macro_split            KERNEL OK 
+[15:48:14.659 +  42.0s] [DERIVE]     • Step07  theorem v0036_ngq_step07_kernel_span_projection          KERNEL OK 
+[15:48:14.660 +  42.0s] [DERIVE]     • Step08  theorem v0036_ngq_step08_functional_measure_pushforward  KERNEL OK (+2 helper lemmas)
+[15:48:14.660 +  42.0s] [DERIVE]     • Step09  theorem v0036_ngq_step09_compact_measure_pole_elimination KERNEL OK 
+[15:48:14.660 +  42.0s] [DERIVE]     • Step10  theorem v0036_ngq_step10_frechet_covariance_evolution    KERNEL OK 
+[15:48:14.660 +  42.0s] [DERIVE]     • Step11  theorem v0036_ngq_step11_cramer_quenched_and_gram_isometry KERNEL OK 
+[15:48:14.660 +  42.0s] [DERIVE]     ★ Master Chain : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/MasterChain_V0036_DMFT.lean
+[15:48:14.660 +  42.0s] [DERIVE]     ★ Audit Log    : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/verification_log.txt
+[15:48:14.661 +  42.0s] [DERIVE] [STAGE 3A PASS ✓] Lean 4 MasterChain & kernel axiom audit certified in 38.68s.
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 3B / 6] Coq 8.20.1 Step-by-Step Formal Proofs & Kernel Checker (11 Isolated Agents, Zero Pre-Solved Modules)
+┃     Gatekeeper: Anti-Vacuity Audit + `coqc` compilation + Multi-Sector `MasterChain` + standalone `coqchk -silent -o` (0 Admitted, 0 custom Axiom)
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[15:48:14.662 +  42.0s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step03_V0036                model=deepseek-flash (try 1/5) in_sha=43c47f0e93 ctx=isolated(0-hist)
+[15:48:14.662 +  42.0s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step02_V0036                model=deepseek-flash (try 1/5) in_sha=d12901582b ctx=isolated(0-hist)
+[15:48:14.663 +  42.0s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step01_V0036                model=deepseek-flash (try 1/5) in_sha=456727f625 ctx=isolated(0-hist)
+[15:48:14.663 +  42.0s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step04_V0036                model=deepseek-flash (try 1/5) in_sha=5e30923e5e ctx=isolated(0-hist)
+[15:49:16.561 + 103.9s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step04_V0036                61.90s | tries=1 | 4674+12871 tok | out_sha=de626a59bf | Step04.v compiled cleanly (1 theorem(s)).
+[15:49:16.561 + 103.9s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step05_V0036                model=deepseek-flash (try 1/5) in_sha=7cbf452067 ctx=isolated(0-hist)
+[15:49:26.374 + 113.7s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step01_V0036                71.71s | tries=1 | 4346+14589 tok | out_sha=9c80c69f6f | Step01.v compiled cleanly (1 theorem(s)).
+[15:49:26.375 + 113.7s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step06_V0036                model=deepseek-flash (try 1/5) in_sha=79f027031d ctx=isolated(0-hist)
+[15:50:03.879 + 151.2s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step02_V0036                109.22s | tries=1 | 4518+20590 tok | out_sha=3f97580b9e | Step02.v compiled cleanly (1 theorem(s)).
+[15:50:03.880 + 151.2s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step07_V0036                model=deepseek-flash (try 1/5) in_sha=3597bbf921 ctx=isolated(0-hist)
+[15:51:09.063 + 216.4s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step05_V0036                112.50s | tries=1 | 4828+26694 tok | out_sha=8f8bce2e5f | Step05.v compiled cleanly (1 theorem(s)).
+[15:51:09.064 + 216.4s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step08_V0036                model=deepseek-flash (try 1/5) in_sha=de9bff124f ctx=isolated(0-hist)
+[15:51:19.994 + 227.3s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step03_V0036 (attempt 1/5 on deepseek-flash)
+[15:51:19.995 + 227.3s] [DERIVE]       ↳ reason: coqc failed on Step03.v:
+[15:51:19.995 + 227.3s] [DERIVE]       ↳         File "/var/folders/vp/4yv7_0g97fbcrhd9n__vw2f40000gn/T/coq_step_tpz7szrt/Step03.v", line 55, characters 2-6:
+[15:51:19.995 + 227.3s] [DERIVE]       ↳         Error: Tactic failure: not a valid ring equation.
+[15:51:19.996 + 227.3s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step03_V0036                model=deepseek-flash (try 2/5) in_sha=43c47f0e93 ctx=isolated(0-hist)
+[15:51:49.105 + 256.5s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step06_V0036                142.73s | tries=1 | 4342+27162 tok | out_sha=ac3f179c25 | Step06.v compiled cleanly (1 theorem(s)).
+[15:51:49.106 + 256.5s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step09_V0036                model=deepseek-flash (try 1/5) in_sha=2d04dc60f8 ctx=isolated(0-hist)
+[15:51:52.688 + 260.0s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step08_V0036                43.62s | tries=1 | 4340+8071 tok | out_sha=a1e729d3e2 | Step08.v compiled cleanly (1 theorem(s)).
+[15:51:52.689 + 260.0s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step10_V0036                model=deepseek-flash (try 1/5) in_sha=b5679adfe5 ctx=isolated(0-hist)
+[15:51:56.902 + 264.2s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step07_V0036 (attempt 1/5 on deepseek-flash)
+[15:51:56.902 + 264.2s] [DERIVE]       ↳ reason: coqc failed on Step07.v:
+[15:51:56.902 + 264.2s] [DERIVE]       ↳         File "/var/folders/vp/4yv7_0g97fbcrhd9n__vw2f40000gn/T/coq_step_aimq0k0f/Step07.v", line 24, characters 40-41:
+[15:51:56.903 + 264.2s] [DERIVE]       ↳         Error:
+[15:51:56.903 + 264.2s] [DERIVE]       ↳         In environment
+[15:51:56.903 + 264.2s] [DERIVE]       ↳         f : nat -> R
+[15:51:56.903 + 264.2s] [DERIVE]       ↳         The term "0" has type "R" while it is expected to have type "nat".
+[15:51:56.903 + 264.3s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step07_V0036                model=deepseek-flash (try 2/5) in_sha=3597bbf921 ctx=isolated(0-hist)
+[15:52:38.899 + 306.2s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step07_V0036                155.02s | tries=2 | 9010+31888 tok | out_sha=4e9c8e5d22 | Step07.v compiled cleanly (1 theorem(s)).
+[15:52:38.899 + 306.2s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step11_V0036                model=deepseek-flash (try 1/5) in_sha=acecff9c03 ctx=isolated(0-hist)
+[15:52:50.943 + 318.3s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step10_V0036                58.25s | tries=1 | 4617+11152 tok | out_sha=9ac061355d | Step10.v compiled cleanly (1 theorem(s)).
+[15:54:35.290 + 422.6s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step09_V0036                166.18s | tries=1 | 4214+33365 tok | out_sha=5f6f804419 | Step09.v compiled cleanly (1 theorem(s)).
+[15:55:16.880 + 464.2s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step11_V0036                157.98s | tries=1 | 4745+32434 tok | out_sha=12e4bbd90b | Step11.v compiled cleanly (1 theorem(s)).
+[16:02:31.600 + 898.9s] [DERIVE] [NET-RETRY ⚠] Agent_Coq820_Step03_V0036 network/stream error on try 1/6 (deepseek-flash): API returned empty/whitespace JSON content (finish_reason=stop, completion_tokens=12691); backing off 2.4s
+[16:06:15.283 +1122.6s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step03_V0036 (attempt 2/5 on deepseek-flash)
+[16:06:15.283 +1122.6s] [DERIVE]       ↳ reason: coqc failed on Step03.v:
+[16:06:15.283 +1122.6s] [DERIVE]       ↳         File "/var/folders/vp/4yv7_0g97fbcrhd9n__vw2f40000gn/T/coq_step_qkr6vtjx/Step03.v", line 55, characters 2-7:
+[16:06:15.283 +1122.6s] [DERIVE]       ↳         Error: Tactic failure: not a valid field equation.
+[16:06:15.283 +1122.6s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step03_V0036                model=deepseek-flash (try 3/5) in_sha=43c47f0e93 ctx=isolated(0-hist)
+[16:08:01.405 +1228.7s] [DERIVE]   ✗ [GATEKEEPER REJECT] Agent_Coq820_Step03_V0036 (attempt 3/5 on deepseek-flash)
+[16:08:01.406 +1228.7s] [DERIVE]       ↳ reason: coqc failed on Step03.v:
+[16:08:01.406 +1228.7s] [DERIVE]       ↳         File "/var/folders/vp/4yv7_0g97fbcrhd9n__vw2f40000gn/T/coq_step_p1nescc7/Step03.v", line 46, characters 64-65:
+[16:08:01.406 +1228.7s] [DERIVE]       ↳         Error:
+[16:08:01.406 +1228.7s] [DERIVE]       ↳         Syntax error: '|' or ',' or ')' expected after [term level 200] (in [term]).
+[16:08:01.406 +1228.7s] [DERIVE]   → [DISPATCH] Agent_Coq820_Step03_V0036                model=deepseek-flash (try 4/5) in_sha=43c47f0e93 ctx=isolated(0-hist)
+[16:10:03.713 +1351.0s] [DERIVE]   ✓ [CERTIFIED] Agent_Coq820_Step03_V0036                1309.04s | tries=4 | 23629+104936 tok | out_sha=1993fc8ad2 | Step03.v compiled cleanly (1 theorem(s)).
+[16:10:21.153 +1368.5s] [DERIVE] [COQ 8.20 DIGEST] All 11 Step Theorems + MasterChain Kernel-Checked (0 Admitted | 0 custom Axiom | Anti-Vacuity PASS | coqchk -silent -o PASS):
+[16:10:21.153 +1368.5s] [DERIVE]     • Step01  theorem v0036_ngq_step01_markov_trace_fgf                KERNEL OK 
+[16:10:21.153 +1368.5s] [DERIVE]     • Step02  theorem v0036_ngq_step02_dirac_and_kesten_step           KERNEL OK 
+[16:10:21.153 +1368.5s] [DERIVE]     • Step03  theorem v0036_ngq_step03_fourier_trace_split             KERNEL OK 
+[16:10:21.153 +1368.5s] [DERIVE]     • Step04  theorem v0036_ngq_step04_trace_36_term_expansion         KERNEL OK 
+[16:10:21.154 +1368.5s] [DERIVE]     • Step05  theorem v0036_ngq_step05_trace_Q_parameters              KERNEL OK 
+[16:10:21.154 +1368.5s] [DERIVE]     • Step06  theorem v0036_ngq_step06_weighted_macro_split            KERNEL OK 
+[16:10:21.154 +1368.5s] [DERIVE]     • Step07  theorem v0036_ngq_step07_kernel_span_projection          KERNEL OK 
+[16:10:21.154 +1368.5s] [DERIVE]     • Step08  theorem v0036_ngq_step08_functional_measure_pushforward  KERNEL OK 
+[16:10:21.154 +1368.5s] [DERIVE]     • Step09  theorem v0036_ngq_step09_compact_measure_pole_elimination KERNEL OK 
+[16:10:21.154 +1368.5s] [DERIVE]     • Step10  theorem v0036_ngq_step10_frechet_covariance_evolution    KERNEL OK 
+[16:10:21.155 +1368.5s] [DERIVE]     • Step11  theorem v0036_ngq_step11_cramer_quenched_and_gram_isometry KERNEL OK 
+[16:10:21.155 +1368.5s] [DERIVE]     ★ Master Chain : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/coq/MasterChain_V0036_DMFT.v
+[16:10:21.155 +1368.5s] [DERIVE]     ★ Audit Log    : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/coq/verification_log.txt
+[16:10:21.155 +1368.5s] [DERIVE] [STAGE 3B PASS ✓] Coq 8.20 MasterChain & standalone coqchk kernel audit certified in 1326.48s.
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 4 / 6] Isolated Macro DMFT Synthesis, Pre-SSH E1/E2 Consistency Gate & 104-Condition GPU Macro-Merge
+┃     Gatekeeper: AST Lock + Physics Invariant Audit + 4-Env FP64 Smoke + Pre-SSH E1/E2 Consistency -> GPU Macro+Cache Merge
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[16:10:21.947 +1369.3s] [DERIVE]   → [DISPATCH] Agent_Code_MacroDMFT_V0036               model=deepseek-flash (try 1/5) in_sha=66f733f09c ctx=isolated(0-hist)
+[16:12:53.423 +1520.8s] [DERIVE]   ✓ [CERTIFIED] Agent_Code_MacroDMFT_V0036               151.47s | tries=1 | 5399+38727 tok | out_sha=1b3a7ac6e1 | [MacroSemantic] Non-Gaussian Quenched Cramér functional operator ...
+[16:12:53.424 +1520.8s] [DERIVE] [ASYNC MICRO-MC CACHE DIGEST ✓] REMOTE GPU CACHE VERIFIED & READY FOR MACRO-MERGE
+[16:12:53.424 +1520.8s] [DERIVE]     • Micro Code Synthesis : 88.87s  |  Remote 104-Cond 10k-MC Wall = 264.45s  |  Stage-4 Join Wait = 0.00s
+[16:12:53.425 +1520.8s] [DERIVE]     • Overlapped Savings   : ~353.32s of GPU Monte Carlo hidden behind Stages 2 & 3  |  micro_sha256=858b41678176
+[16:12:53.425 +1520.8s] [DERIVE]     • Full BG-MC Stream Log: examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/async_micro_mc_stream.log
+[16:12:53.425 +1520.8s] [DERIVE] [SMOKE-MICRO] Local 4-Env FP64 Micro Smoke Test: SMOKE_MICRO_4ENV_OK D=384 0.07493 0.025055
+[16:12:53.425 +1520.8s] [DERIVE] [SMOKE-MACRO] Local 4-Env FP64 Macro Smoke Test: SMOKE_MACRO_4ENV_OK QUENCHED_CRAMER_FUNCTIONAL_NGQ_11_STEP D=384 0.05169
+[16:12:53.425 +1520.8s] [DERIVE] [PRE-SSH-GATE] Cross-Module Statistical Consistency: PRE_SSH_CONSISTENCY E1(dyn=1.12%,noise=8.20%) E2(dyn=2.68%,noise=5.31%) E3+(dyn=2.86%,noise=3.01%) backend=QUENCHED_CRAMER_FUNCTIONAL_NGQ_11_STEP
+[16:12:53.426 +1520.8s] [DERIVE] [STAGE 4-LOCAL PASS ✓] Both isolated compute modules passed all 5 local gatekeepers in 152.27s.
+[16:12:53.426 +1520.8s] [DERIVE] [STAGE 4-GPU] Leasing GPU slot (preferred_host=<SERVERNAME>) for `macro-and-merge` across 104 conditions...
+[16:12:53.427 +1520.8s] [DERIVE] [GPU-POOL-LEASE] Claimed `<SERVERNAME>:gpu0` (NVIDIA A100-PCIE-40GB, 39GB, slot=primary#1, CUDA_VISIBLE_DEVICES=0) for V0036 [macro-and-merge] (waited 0.00s)
+[16:12:53.447 +1520.8s] [DERIVE] [SSH-UPLOAD] Packaged `macro-and-merge` bundle (56.7 KB, card=<SERVERNAME>:gpu0, workers=4) -> <SERVERNAME> [GPU#0] (/root/dmft_constrained_agents_runs/V0036)
+[16:12:54.358 +1521.7s] [DERIVE]   [GPU] manpath: can't set the locale; make sure $LC_* and $LANG are correct
+[16:12:55.777 +1523.1s] [DERIVE]   [GPU-SERVER] === [V0036] GPU MACRO-DMFT + CACHED 10k-MC MERGE VERIFICATION ===
+[16:12:55.779 +1523.1s] [DERIVE]   [GPU-HW] Device: NVIDIA A100-PCIE-40GB | PyTorch 2.8.0+cu128 | Total Conditions=104 | Suites=7 | Contrast Lines=16 | Mode=macro-and-merge | CellWorkers=4 | TorchThreads=4
+[16:12:56.733 +1524.1s] [DERIVE]   [GPU-HW] Micro-MC Cache: VERIFIED (104/104 cells, sha256=858b41678176, precompute_wall=264.449s)
+[16:13:23.229 +1550.6s] [DERIVE]   --- [Suite S1_EnvFeature_4x4: 4 Environments x 4 Feature Families Global-C2 Baseline Matrix] ---
+[16:13:23.313 +1550.6s] [DERIVE]     [001/104] S1_EF_E1_G | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=379.0 | DynErr=0.7872% | NoiseErr=5.2435% | RetErr=0.0238% (macro=24.87s+cache)
+[16:13:23.371 +1550.7s] [DERIVE]     [002/104] S1_EF_E1_K | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=379.0 | DynErr=0.7789% | NoiseErr=4.4589% | RetErr=0.1021% (macro=24.73s+cache)
+[16:13:23.423 +1550.8s] [DERIVE]     [003/104] S1_EF_E1_H | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=329.0 | DynErr=0.9195% | NoiseErr=5.2602% | RetErr=0.0181% (macro=24.60s+cache)
+[16:13:23.468 +1550.8s] [DERIVE]     [004/104] S1_EF_E1_S | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=169.0 | DynErr=0.6672% | NoiseErr=3.5351% | RetErr=0.1357% (macro=24.45s+cache)
+[16:13:48.560 +1575.9s] [DERIVE]     [005/104] S1_EF_E2_G | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=1.157% | NoiseErr=3.5019% | RetErr=0.0266% (macro=25.21s+cache)
+[16:13:48.563 +1575.9s] [DERIVE]     [006/104] S1_EF_E2_K | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=1.1743% | NoiseErr=4.1811% | RetErr=0.0471% (macro=25.42s+cache)
+[16:13:48.589 +1575.9s] [DERIVE]     [007/104] S1_EF_E2_H | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=1.7268% | NoiseErr=10.1503% | RetErr=0.0426% (macro=25.41s+cache)
+[16:13:48.631 +1576.0s] [DERIVE]     [008/104] S1_EF_E2_S | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=1.8056% | NoiseErr=3.9845% | RetErr=0.0325% (macro=25.34s+cache)
+[16:14:11.702 +1599.0s] [DERIVE]     [009/104] S1_EF_E3p_G | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=2.191% | NoiseErr=3.5089% | RetErr=0.0114% (macro=23.18s+cache)
+[16:14:11.730 +1599.1s] [DERIVE]     [010/104] S1_EF_E3p_K | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=2.1284% | NoiseErr=3.1733% | RetErr=0.04% (macro=23.24s+cache)
+[16:14:11.776 +1599.1s] [DERIVE]     [011/104] S1_EF_E3p_H | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=1.2963% | NoiseErr=3.3752% | RetErr=0.0454% (macro=23.33s+cache)
+[16:14:11.822 +1599.2s] [DERIVE]     [012/104] S1_EF_E3p_S | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=4.454% | NoiseErr=7.4705% | RetErr=0.0271% (macro=23.14s+cache)
+[16:14:35.284 +1622.6s] [DERIVE]     [013/104] S1_EF_E3m_G | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=1.3566% | NoiseErr=2.7592% | RetErr=0.0668% (macro=23.57s+cache)
+[16:14:35.345 +1622.7s] [DERIVE]     [014/104] S1_EF_E3m_K | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=1.376% | NoiseErr=2.8243% | RetErr=0.0185% (macro=23.68s+cache)
+[16:14:35.528 +1622.9s] [DERIVE]     [015/104] S1_EF_E3m_H | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=2.9183% | NoiseErr=4.091% | RetErr=0.0753% (macro=23.70s+cache)
+[16:14:35.571 +1622.9s] [DERIVE]     [016/104] S1_EF_E3m_S | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=1.4535% | NoiseErr=13.8366% | RetErr=0.0564% (macro=23.31s+cache)
+[16:14:56.918 +1644.3s] [DERIVE]   --- [Suite S2_CrossEnv_TriadArchetypes_4x5: Cross-Environment x Canonical Deadly-Triad Base Archetypes (4x5)] ---
+[16:14:56.950 +1644.3s] [DERIVE]     [017/104] S2_ET_A1_E1 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=474.0 | DynErr=0.9069% | NoiseErr=4.4416% | RetErr=0.0413% (macro=21.66s+cache)
+[16:14:58.633 +1646.0s] [DERIVE]     [018/104] S2_ET_A1_E2 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=1.1398% | NoiseErr=5.514% | RetErr=0.0592% (macro=23.29s+cache)
+[16:14:58.647 +1646.0s] [DERIVE]     [019/104] S2_ET_A1_E3p | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=1.7317% | NoiseErr=2.3166% | RetErr=0.1449% (macro=23.10s+cache)
+[16:14:58.692 +1646.0s] [DERIVE]     [020/104] S2_ET_A1_E3m | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=1.7311% | NoiseErr=5.2087% | RetErr=0.0414% (macro=23.22s+cache)
+[16:15:17.637 +1665.0s] [DERIVE]     [021/104] S2_ET_A2_E1 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=224.0 | DynErr=5.5923% | NoiseErr=3.8088% | RetErr=0.0168% (macro=20.68s+cache)
+[16:15:19.675 +1667.0s] [DERIVE]     [022/104] S2_ET_A2_E2 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=374.0 | DynErr=8.0237% | NoiseErr=6.0835% | RetErr=0.2144% (macro=21.05s+cache)
+[16:15:20.095 +1667.4s] [DERIVE]     [023/104] S2_ET_A2_E3p | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=614.0 | DynErr=9.3821% | NoiseErr=8.2779% | RetErr=0.0839% (macro=21.50s+cache)
+[16:15:20.138 +1667.5s] [DERIVE]     [024/104] S2_ET_A2_E3m | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=634.0 | DynErr=13.7809% | NoiseErr=16.1752% | RetErr=0.2618% (macro=21.59s+cache)
+[16:15:36.642 +1684.0s] [DERIVE]     [025/104] S2_ET_A3_E1 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=184.0 | DynErr=1.2146% | NoiseErr=5.9544% | RetErr=0.036% (macro=18.91s+cache)
+[16:15:40.099 +1687.4s] [DERIVE]     [026/104] S2_ET_A3_E2 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=1.7201% | NoiseErr=4.7014% | RetErr=0.0195% (macro=20.43s+cache)
+[16:15:40.587 +1687.9s] [DERIVE]     [027/104] S2_ET_A3_E3p | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=2.4083% | NoiseErr=18.2144% | RetErr=0.0612% (macro=20.42s+cache)
+[16:15:40.589 +1687.9s] [DERIVE]     [028/104] S2_ET_A3_E3m | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=None | DynErr=3.0092% | NoiseErr=5.1056% | RetErr=0.0135% (macro=20.32s+cache)
+[16:15:55.502 +1702.8s] [DERIVE]     [029/104] S2_ET_A4_E1 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=3.1044% | NoiseErr=3.9596% | RetErr=0.0% (macro=18.94s+cache)
+[16:15:59.125 +1706.5s] [DERIVE]     [030/104] S2_ET_A4_E2 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=14.9177% | NoiseErr=4.0205% | RetErr=0.0% (macro=18.99s+cache)
+[16:15:59.547 +1706.9s] [DERIVE]     [031/104] S2_ET_A4_E3p | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=20.4529% | NoiseErr=9.219% | RetErr=0.0% (macro=18.87s+cache)
+[16:15:59.549 +1706.9s] [DERIVE]     [032/104] S2_ET_A4_E3m | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=24.6344% | NoiseErr=4.8135% | RetErr=0.0% (macro=19.03s+cache)
+[16:16:59.559 +1766.9s] [DERIVE] [GPU-HEARTBEAT] Remote GPU `<SERVERNAME>:gpu0` active for V0036 [macro-and-merge] (246.1s elapsed, 38 stream lines)...
+[16:17:59.874 +1827.2s] [DERIVE] [GPU-HEARTBEAT] Remote GPU `<SERVERNAME>:gpu0` active for V0036 [macro-and-merge] (306.4s elapsed, 38 stream lines)...
+[16:18:06.405 +1833.7s] [DERIVE]     [033/104] S2_ET_A5_E1 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=22.39 | DynErr=8.0825% | NoiseErr=4.1902% | RetErr=0.0% (macro=130.85s+cache)
+[16:18:09.682 +1837.0s] [DERIVE]     [034/104] S2_ET_A5_E2 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=22.39 | DynErr=71.2788% | NoiseErr=5.4601% | RetErr=0.0% (macro=130.45s+cache)
+[16:18:09.683 +1837.0s] [DERIVE]     [035/104] S2_ET_A5_E3p | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=22.39 | DynErr=66.2875% | NoiseErr=7.5694% | RetErr=0.0% (macro=129.54s+cache)
+[16:18:09.738 +1837.1s] [DERIVE]     [036/104] S2_ET_A5_E3m | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=22.39 | DynErr=61.8288% | NoiseErr=9.0663% | RetErr=0.0% (macro=128.78s+cache)
+[16:18:26.350 +1853.7s] [DERIVE]   --- [Suite S3_CrossFeature_PhaseBoundary_4x3: Feature-Family Universality Across C2 Phase Transition in Bimodal E2] ---
+[16:18:26.381 +1853.7s] [DERIVE]     [037/104] S3_FT_P1_E2_G | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=614.0 | DynErr=1.3426% | NoiseErr=6.5423% | RetErr=0.0305% (macro=20.00s+cache)
+[16:18:29.726 +1857.1s] [DERIVE]     [038/104] S3_FT_P1_E2_K | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=604.0 | DynErr=2.3586% | NoiseErr=6.3492% | RetErr=0.0081% (macro=20.11s+cache)
+[16:18:29.767 +1857.1s] [DERIVE]     [039/104] S3_FT_P1_E2_H | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=60.0 | DynErr=3.1822% | NoiseErr=7.0462% | RetErr=0.0249% (macro=18.85s+cache)
+[16:18:29.811 +1857.1s] [DERIVE]     [040/104] S3_FT_P1_E2_S | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=414.0 | DynErr=1.722% | NoiseErr=3.5137% | RetErr=0.0479% (macro=19.66s+cache)
+[16:18:44.391 +1871.7s] [DERIVE]     [041/104] S3_FT_P2_E2_G | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=3.8888% | NoiseErr=8.926% | RetErr=0.0% (macro=18.00s+cache)
+[16:18:47.810 +1875.1s] [DERIVE]     [042/104] S3_FT_P2_E2_K | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=4.1101% | NoiseErr=7.3766% | RetErr=0.0% (macro=18.07s+cache)
+[16:18:47.844 +1875.2s] [DERIVE]     [043/104] S3_FT_P2_E2_H | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=3.2461% | NoiseErr=4.5534% | RetErr=0.0% (macro=17.83s+cache)
+[16:18:47.878 +1875.2s] [DERIVE]     [044/104] S3_FT_P2_E2_S | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=1.6428% | NoiseErr=3.4591% | RetErr=0.0% (macro=18.10s+cache)
+[16:19:02.833 +1890.2s] [DERIVE]     [045/104] S3_FT_P3_E2_G | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=14.5783% | NoiseErr=4.0566% | RetErr=0.0% (macro=18.43s+cache)
+[16:19:06.397 +1893.7s] [DERIVE]     [046/104] S3_FT_P3_E2_K | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=13.7751% | NoiseErr=6.9251% | RetErr=0.0% (macro=18.37s+cache)
+[16:19:06.399 +1893.7s] [DERIVE]     [047/104] S3_FT_P3_E2_H | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=24.9689% | NoiseErr=4.6322% | RetErr=0.0% (macro=18.24s+cache)
+[16:19:06.399 +1893.7s] [DERIVE]     [048/104] S3_FT_P3_E2_S | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=4.8448% | NoiseErr=3.1395% | RetErr=0.0% (macro=18.11s+cache)
+[16:19:22.181 +1909.5s] [DERIVE]   --- [Suite S4_Gamma_And_Batch_Sweeps: Controlled Single-Knob Bootstrapping gamma & Batch-Noise B Sweeps] ---
+[16:19:22.183 +1909.5s] [DERIVE]     [049/104] S4_GAM_01_g075 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=724.0 | DynErr=0.539% | NoiseErr=6.7507% | RetErr=0.0604% (macro=19.15s+cache)
+[16:19:24.916 +1912.2s] [DERIVE]     [050/104] S4_GAM_02_g085 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=364.0 | DynErr=0.7273% | NoiseErr=5.3878% | RetErr=0.0213% (macro=18.70s+cache)
+[16:19:24.949 +1912.3s] [DERIVE]     [051/104] S4_GAM_03_g090 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=184.0 | DynErr=1.259% | NoiseErr=5.766% | RetErr=0.0424% (macro=18.46s+cache)
+[16:19:24.982 +1912.3s] [DERIVE]     [052/104] S4_GAM_04_g092 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=114.0 | DynErr=1.6131% | NoiseErr=4.9041% | RetErr=0.0116% (macro=18.25s+cache)
+[16:19:40.052 +1927.4s] [DERIVE]     [053/104] S4_GAM_05_g0934 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=54.0 | DynErr=1.7878% | NoiseErr=5.1977% | RetErr=0.0% (macro=18.05s+cache)
+[16:19:42.765 +1930.1s] [DERIVE]     [054/104] S4_GAM_06_g095 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=3.0346% | NoiseErr=4.6763% | RetErr=0.0% (macro=17.84s+cache)
+[16:19:42.793 +1930.1s] [DERIVE]     [055/104] S4_GAM_07_g0975 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=3.3121% | NoiseErr=3.7913% | RetErr=0.0% (macro=18.20s+cache)
+[16:19:42.821 +1930.2s] [DERIVE]     [056/104] S4_GAM_08_g0995 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=43.96 | DynErr=3.4492% | NoiseErr=3.4724% | RetErr=0.0% (macro=18.28s+cache)
+[16:20:43.212 +1990.5s] [DERIVE] [GPU-HEARTBEAT] Remote GPU `<SERVERNAME>:gpu0` active for V0036 [macro-and-merge] (469.8s elapsed, 64 stream lines)...
+[16:21:43.543 +2050.9s] [DERIVE] [GPU-HEARTBEAT] Remote GPU `<SERVERNAME>:gpu0` active for V0036 [macro-and-merge] (530.1s elapsed, 64 stream lines)...
+[16:21:47.095 +2054.4s] [DERIVE]     [057/104] S4_BAT_01_B1 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=56.06 | DynErr=8.3142% | NoiseErr=3.9166% | RetErr=0.0% (macro=127.00s+cache)
+[16:21:47.129 +2054.5s] [DERIVE]     [058/104] S4_BAT_02_B2 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=56.06 | DynErr=11.4136% | NoiseErr=6.0497% | RetErr=0.0% (macro=63.08s+cache)
+[16:21:47.159 +2054.5s] [DERIVE]     [059/104] S4_BAT_03_B5 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=56.06 | DynErr=3.7137% | NoiseErr=4.3999% | RetErr=0.0232% (macro=28.14s+cache)
+[16:21:47.181 +2054.5s] [DERIVE]     [060/104] S4_BAT_04_B10 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=56.06 | DynErr=1.8546% | NoiseErr=4.8146% | RetErr=0.0% (macro=16.52s+cache)
+[16:22:00.452 +2067.8s] [DERIVE]     [061/104] S4_BAT_05_B25 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=56.06 | DynErr=1.0002% | NoiseErr=8.1894% | RetErr=0.0% (macro=13.36s+cache)
+[16:22:00.481 +2067.8s] [DERIVE]     [062/104] S4_BAT_06_B50 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=56.06 | DynErr=1.6362% | NoiseErr=12.8439% | RetErr=0.0029% (macro=9.29s+cache)
+[16:22:00.493 +2067.8s] [DERIVE]   --- [Suite S5_BehaviorMismatch_Mean_And_Sigma: Behavior Policy Mismatch: Wide Mean Shift & Bidirectional Variance Ratio (Including Narrow-mu Pole)] ---
+[16:22:00.513 +2067.8s] [DERIVE]     [063/104] S5_DM_01_dm000 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=366.0 | DynErr=2.2248% | NoiseErr=4.0304% | RetErr=0.0173% (macro=18.85s+cache)
+[16:22:00.549 +2067.9s] [DERIVE]     [064/104] S5_DM_02_dm010 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=245.0 | DynErr=2.0762% | NoiseErr=4.3698% | RetErr=0.0048% (macro=18.64s+cache)
+[16:22:23.432 +2090.8s] [DERIVE]     [065/104] S5_DM_03_dm020 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=109.0 | DynErr=1.7746% | NoiseErr=4.5603% | RetErr=0.0104% (macro=22.77s+cache)
+[16:22:23.434 +2090.8s] [DERIVE]     [066/104] S5_DM_04_dm035 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=42.27 | DynErr=1.7633% | NoiseErr=5.5789% | RetErr=0.0% (macro=19.53s+cache)
+[16:22:23.435 +2090.8s] [DERIVE]     [067/104] S5_DM_05_dm050 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=24.62 | DynErr=2.6839% | NoiseErr=9.1445% | RetErr=0.0% (macro=18.92s+cache)
+[16:22:23.436 +2090.8s] [DERIVE]     [068/104] S5_DM_06_dm070 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=13.78 | DynErr=2.4484% | NoiseErr=30.1568% | RetErr=0.0% (macro=18.81s+cache)
+[16:22:45.262 +2112.6s] [DERIVE]     [069/104] S5_DM_07_dm090 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=8.69 | DynErr=7.3168% | NoiseErr=39.0719% | RetErr=0.0% (macro=21.94s+cache)
+[16:22:45.264 +2112.6s] [DERIVE]     [070/104] S5_SIG_01_sp055 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=19.72 | DynErr=2.4243% | NoiseErr=8.9213% | RetErr=0.0% (macro=22.88s+cache)
+[16:22:45.266 +2112.6s] [DERIVE]     [071/104] S5_SIG_02_sp070 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=37.64 | DynErr=2.7533% | NoiseErr=5.3551% | RetErr=0.0% (macro=18.94s+cache)
+[16:22:45.280 +2112.6s] [DERIVE]     [072/104] S5_SIG_03_sp085 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=277.0 | DynErr=0.9476% | NoiseErr=9.76% | RetErr=0.0514% (macro=18.84s+cache)
+[16:23:06.415 +2133.7s] [DERIVE]     [073/104] S5_SIG_04_sp100 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=484.0 | DynErr=0.8554% | NoiseErr=11.0241% | RetErr=0.0124% (macro=21.21s+cache)
+[16:23:06.436 +2133.8s] [DERIVE]     [074/104] S5_SIG_05_sp112_NarrowMu | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=207.0 | DynErr=1.1052% | NoiseErr=6.3785% | RetErr=0.0051% (macro=22.32s+cache)
+[16:23:06.466 +2133.8s] [DERIVE]     [075/104] S5_SIG_06_sp125_NarrowMu | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=10.42 | DynErr=2.0332% | NoiseErr=34.8384% | RetErr=0.0% (macro=21.44s+cache)
+[16:23:06.496 +2133.8s] [DERIVE]     [076/104] S5_SIG_07_sp138_NearSqrt2 | REGIME=TRACE_SUPERCRIT_FINITE_TMAX | N=10000 | T_max=0.71 | DynErr=3.0008% | NoiseErr=63.5018% | RetErr=0.0% (macro=19.20s+cache)
+[16:23:27.999 +2155.3s] [DERIVE]     [077/104] S5_SIG_08_sp145_InnatePole | REGIME=INNATE_NARROW_MU_POLE | N=10000 | T_max=0.0 | DynErr=134.3251% | NoiseErr=98.5802% | RetErr=0.025% (macro=21.58s+cache)
+[16:23:28.028 +2155.4s] [DERIVE]     [078/104] S5_SIG_09_sp160_DeepPole | REGIME=INNATE_NARROW_MU_POLE | N=10000 | T_max=0.0 | DynErr=110.9039% | NoiseErr=83.6624% | RetErr=0.0263% (macro=22.76s+cache)
+[16:23:28.039 +2155.4s] [DERIVE]   --- [Suite S6_StepSize_And_Timescale_Imbalance: Actor-Critic Two-Timescale Imbalance (eta_pi / eta_w) & Joint Step-Size Ceiling] ---
+[16:23:28.062 +2155.4s] [DERIVE]     [079/104] S6_TS_01_ratio002 | REGIME=STEPSIZE_TIMESCALE_STRESS | N=10000 | T_max=None | DynErr=0.7089% | NoiseErr=6.6602% | RetErr=0.0018% (macro=24.87s+cache)
+[16:23:28.098 +2155.4s] [DERIVE]     [080/104] S6_TS_02_ratio010 | REGIME=STEPSIZE_TIMESCALE_STRESS | N=10000 | T_max=559.0 | DynErr=0.8821% | NoiseErr=17.5431% | RetErr=0.0225% (macro=23.50s+cache)
+[16:23:48.627 +2176.0s] [DERIVE]     [081/104] S6_TS_03_ratio030 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=239.0 | DynErr=1.5546% | NoiseErr=5.0632% | RetErr=0.022% (macro=20.61s+cache)
+[16:23:48.657 +2176.0s] [DERIVE]     [082/104] S6_TS_04_ratio053 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=169.0 | DynErr=1.3848% | NoiseErr=5.8481% | RetErr=0.0573% (macro=21.93s+cache)
+[16:23:48.688 +2176.0s] [DERIVE]     [083/104] S6_TS_05_ratio100 | REGIME=STEPSIZE_TIMESCALE_STRESS | N=10000 | T_max=119.0 | DynErr=1.9598% | NoiseErr=3.6699% | RetErr=0.0107% (macro=22.42s+cache)
+[16:23:48.719 +2176.0s] [DERIVE]     [084/104] S6_TS_06_ratio200 | REGIME=STEPSIZE_TIMESCALE_STRESS | N=10000 | T_max=99.0 | DynErr=2.8258% | NoiseErr=6.0451% | RetErr=0.0967% (macro=22.43s+cache)
+[16:24:07.470 +2194.8s] [DERIVE]     [085/104] S6_TS_07_ratio333 | REGIME=STEPSIZE_TIMESCALE_STRESS | N=10000 | T_max=89.0 | DynErr=2.7768% | NoiseErr=4.0417% | RetErr=0.0% (macro=18.81s+cache)
+[16:24:07.476 +2194.8s] [DERIVE]     [086/104] S6_LR_01_ew003 | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=1.6358% | NoiseErr=7.1943% | RetErr=0.0101% (macro=22.75s+cache)
+[16:24:07.511 +2194.8s] [DERIVE]     [087/104] S6_LR_02_ew008 | REGIME=HIGH_N_GLOBAL_C2 | N=10000 | T_max=None | DynErr=1.1085% | NoiseErr=7.4696% | RetErr=0.0321% (macro=24.53s+cache)
+[16:24:07.539 +2194.9s] [DERIVE]     [088/104] S6_LR_03_ew016 | REGIME=DYNAMIC_GAUSS_POLE | N=10000 | T_max=759.0 | DynErr=2.5432% | NoiseErr=24.5592% | RetErr=0.0328% (macro=24.24s+cache)
+[16:24:25.903 +2213.2s] [DERIVE]     [089/104] S6_LR_04_ew032 | REGIME=STEPSIZE_TIMESCALE_STRESS | N=10000 | T_max=329.0 | DynErr=2.5085% | NoiseErr=5.1149% | RetErr=0.0435% (macro=18.45s+cache)
+[16:24:25.934 +2213.3s] [DERIVE]     [090/104] S6_LR_05_ew055 | REGIME=STEPSIZE_TIMESCALE_STRESS | N=10000 | T_max=179.0 | DynErr=3.017% | NoiseErr=5.5429% | RetErr=0.0528% (macro=21.82s+cache)
+[16:24:25.943 +2213.3s] [DERIVE]   --- [Suite S7_LowDim_Scaling_And_RankCollapse: Low-Dimensional Rank Collapse (N < S=128) & Finite-Width 1/sqrt(N) Convergence to Asymptotic DMFT] ---
+[16:24:25.948 +2213.3s] [DERIVE]     [091/104] S7_INF_01_N16 | REGIME=LOW_DIM_FINITE_N | N=16 | T_max=379.0 | DynErr=2.2807% | NoiseErr=6.4172% | RetErr=0.0351% (macro=21.17s+cache)
+[16:24:25.962 +2213.3s] [DERIVE]     [092/104] S7_INF_02_N32 | REGIME=LOW_DIM_FINITE_N | N=32 | T_max=379.0 | DynErr=1.7244% | NoiseErr=4.6114% | RetErr=0.1011% (macro=22.17s+cache)
+[16:24:42.750 +2230.1s] [DERIVE]     [093/104] S7_INF_03_N64 | REGIME=LOW_DIM_FINITE_N | N=64 | T_max=379.0 | DynErr=1.1694% | NoiseErr=4.9205% | RetErr=0.0409% (macro=16.85s+cache)
+[16:24:42.763 +2230.1s] [DERIVE]     [094/104] S7_INF_04_N128 | REGIME=LOW_DIM_FINITE_N | N=128 | T_max=379.0 | DynErr=0.8511% | NoiseErr=2.6476% | RetErr=0.0268% (macro=20.46s+cache)
+[16:24:42.775 +2230.1s] [DERIVE]     [095/104] S7_INF_05_N512 | REGIME=LOW_DIM_FINITE_N | N=512 | T_max=379.0 | DynErr=0.5567% | NoiseErr=1.4539% | RetErr=0.0648% (macro=21.69s+cache)
+[16:24:42.786 +2230.1s] [DERIVE]     [096/104] S7_INF_06_N2048 | REGIME=LOW_DIM_FINITE_N | N=2048 | T_max=379.0 | DynErr=0.6587% | NoiseErr=1.0989% | RetErr=0.0571% (macro=21.16s+cache)
+[16:24:59.047 +2246.4s] [DERIVE]     [097/104] S7_INF_07_N10000 | REGIME=LOW_DIM_FINITE_N | N=10000 | T_max=389.0 | DynErr=0.6571% | NoiseErr=3.6911% | RetErr=0.0788% (macro=16.29s+cache)
+[16:24:59.078 +2246.4s] [DERIVE]     [098/104] S7_RNK_01_E2_N8 | REGIME=LOW_DIM_FINITE_N | N=8 | T_max=56.06 | DynErr=3.1034% | NoiseErr=6.656% | RetErr=0.0% (macro=18.45s+cache)
+[16:24:59.103 +2246.4s] [DERIVE]     [099/104] S7_RNK_02_E2_N16 | REGIME=LOW_DIM_FINITE_N | N=16 | T_max=56.06 | DynErr=3.0574% | NoiseErr=5.6701% | RetErr=0.0% (macro=20.72s+cache)
+[16:24:59.130 +2246.5s] [DERIVE]     [100/104] S7_RNK_03_E2_N32 | REGIME=LOW_DIM_FINITE_N | N=32 | T_max=56.06 | DynErr=3.7982% | NoiseErr=7.0994% | RetErr=0.0% (macro=21.20s+cache)
+[16:25:15.606 +2262.9s] [DERIVE]     [101/104] S7_RNK_04_E2_N64 | REGIME=LOW_DIM_FINITE_N | N=64 | T_max=56.06 | DynErr=3.4768% | NoiseErr=5.6911% | RetErr=0.0% (macro=16.51s+cache)
+[16:25:15.634 +2263.0s] [DERIVE]     [102/104] S7_RNK_05_E2_N128 | REGIME=LOW_DIM_FINITE_N | N=128 | T_max=56.06 | DynErr=2.3903% | NoiseErr=6.5975% | RetErr=0.0% (macro=17.78s+cache)
+[16:25:15.663 +2263.0s] [DERIVE]     [103/104] S7_RNK_06_E3p_H_N16 | REGIME=LOW_DIM_FINITE_N | N=16 | T_max=56.06 | DynErr=4.494% | NoiseErr=8.3072% | RetErr=0.0% (macro=19.12s+cache)
+[16:25:15.691 +2263.0s] [DERIVE]     [104/104] S7_RNK_07_E3p_H_N128 | REGIME=LOW_DIM_FINITE_N | N=128 | T_max=56.06 | DynErr=4.5375% | NoiseErr=6.383% | RetErr=0.0% (macro=20.45s+cache)
+[16:25:16.206 +2263.5s] [DERIVE]     ◆ [CL01_Env_Under_Subcrit_Triad] 4 curves | axis=env | median_dyn_err=1.2568%
+[16:25:16.209 +2263.5s] [DERIVE]     ◆ [CL02_Env_Under_Supercrit_Triad] 4 curves | axis=env | median_dyn_err=17.6853%
+[16:25:16.210 +2263.5s] [DERIVE]     ◆ [CL03_Triad_Archetypes_In_E1] 5 curves | axis=triad_archetype | median_dyn_err=3.1044%
+[16:25:16.211 +2263.5s] [DERIVE]     ◆ [CL04_Triad_Archetypes_In_Bimodal_E2] 5 curves | axis=triad_archetype | median_dyn_err=8.0237%
+[16:25:16.211 +2263.5s] [DERIVE]     ◆ [CL05_Feature_Universality_Across_C2_Phase] 4 curves | axis=feature | median_dyn_err=14.1767%
+[16:25:16.212 +2263.5s] [DERIVE]     ◆ [CL06_Gamma_C2_Phase_Transition] 8 curves | axis=gamma | median_dyn_err=1.7005%
+[16:25:16.212 +2263.5s] [DERIVE]     ◆ [CL07_Batch_Size_Noise_Fan_Scaling] 6 curves | axis=batch_B | median_dyn_err=2.7841%
+[16:25:16.213 +2263.5s] [DERIVE]     ◆ [CL08_Behavior_Mean_Shift_Sweep] 7 curves | axis=delta_m | median_dyn_err=2.2248%
+[16:25:16.213 +2263.5s] [DERIVE]     ◆ [CL09_Bidirectional_Sigma_And_NarrowMu_Pole] 9 curves | axis=sigma_pi | median_dyn_err=2.4243%
+[16:25:16.214 +2263.5s] [DERIVE]     ◆ [CL10_Actor_Critic_Timescale_Ratio] 7 curves | axis=eta_pi_over_eta_w | median_dyn_err=1.5546%
+[16:25:16.214 +2263.5s] [DERIVE]     ◆ [CL11_Joint_Learning_Rate_Ceiling] 5 curves | axis=eta_w | median_dyn_err=2.5085%
+[16:25:16.215 +2263.5s] [DERIVE]     ◆ [CL12_LowDim_FiniteN_Thermodynamic_Convergence] 7 curves | axis=feature_dim_N | median_dyn_err=0.8511%
+[16:25:16.215 +2263.5s] [DERIVE]     ◆ [CL13_Underparam_Rank_Bottleneck_In_E2] 5 curves | axis=effective_gram_rank | median_dyn_err=3.1034%
+[16:25:16.215 +2263.5s] [DERIVE]     ◆ [CL14_Mirror_Asymmetry_E3p_vs_E3m_Across_Triad] 6 curves | axis=mirror_env_x_triad | median_dyn_err=2.7088%
+[16:25:16.216 +2263.5s] [DERIVE]     ◆ [CL15_NonGaussian_Gamma4_C2_Phase_Crossing] 3 curves | axis=gamma | median_dyn_err=4.1101%
+[16:25:16.217 +2263.5s] [DERIVE]     ◆ [CL16_LocalHat_LowRank_vs_Overparam_Asymmetric] 3 curves | axis=feature_dim_N | median_dyn_err=4.494%
+[16:25:20.669 +2268.0s] [DERIVE]   [GPU-SERVER] === [V0036] ALL 104 GPU CONDITIONS & 16 CONTRAST LINES COMPLETED IN 739.472s ===
+[16:25:25.741 +2273.1s] [DERIVE] [SSH-DOWNLOAD ✓] Unpacked remote GPU archive from `<SERVERNAME>:gpu0` (4.26 MB, mode=macro-and-merge) in 752.30s -> examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/results
+[16:25:25.743 +2273.1s] [DERIVE] [STAGE 4-GPU PASS ✓] Completed 104 conditions on NVIDIA A100-PCIE-40GB (mode=macro-and-merge) in 752.31s (All Global-C2 Medians < 10.0%): S1 4x4 Dyn L2 = 1.3663%, Noise Matrix Frob = 4.0377%.
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  [STAGE 5 / 6] Locked Formula-Slot LaTeX Assembly & Local `pdflatex` Compilation (12 Formula Slots)
+┃     Gatekeeper: Exact Slot Completeness + DMFTStructuralValidator (Final Macro Eqs) + MasterSymbolRegistry + Zero-Prose PDF Build
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+[16:25:25.744 +2273.1s] [DERIVE]   → [DISPATCH] Agent_LatexPdfSlotFiller_V0036           model=deepseek-flash (try 1/5) in_sha=66fbb1ade2 ctx=isolated(0-hist)
+[16:26:55.073 +2362.4s] [DERIVE]   ✓ [CERTIFIED] Agent_LatexPdfSlotFiller_V0036           89.33s | tries=1 | 8550+25960 tok | out_sha=b4b1a3a481 | Compiled V0036_DMFT_Derivation_Conclusions.pdf (218993 bytes) cle...
+[16:26:55.074 +2362.4s] [DERIVE] [STAGE 5 PASS ✓] Compiled derivation PDF (213.9 KB) in 89.33s -> examples/V0036_NonGaussian_NGQ_DMFT/05_pdf_derivation/V0036_DMFT_Derivation_Conclusions.pdf
+
+════════════════════════════════════════════════════════════════════════════════════════════════════════
+  ✓ END-TO-END WORKFLOW CERTIFIED FOR V0036 IN 2362.45s  (ALL 6 HARD GATEKEEPERS PASSED)
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+  • Stateless Agents Certified : 37 independent agents (zero_memory_sharing=True, tokens=198,041 prompt + 1,035,232 completion)
+  • Async Micro-MC Pipelining  : Micro-MC GPU=264.449s + Macro-Merge GPU=752.31s (saved ~353.319s behind Stages 2-3)
+  • GPU Matrix Grid Summary    : 104 conditions on NVIDIA A100-PCIE-40GB (mode=macro-and-merge, stage4_gpu=739.472s)
+      ├─ S1 4x4 Global-C2 Medians : Dyn L2 = 1.3663% | Noise Matrix Frob = 4.0377% | Return L2 = 0.0413%
+      ├─ High-N Global-C2 (12 cells): Full-T1000 Dyn L2 = 1.6837% | Noise Frob = 4.1361%
+      ├─ Supercrit/Pole   (71 cells): Pre-Tmax Dyn L2 = 2.3586% | Quenched Full-T Field Dyn L2 = 25.121%
+      └─ Low-Dim / Scale  (14 cells): Matched-Rank Dyn L2 = 45.4884% | Contrast Lines Exported = 16
+  • Certified Deliverables     :
+      ├─ microscopic_equations_json  : examples/V0036_NonGaussian_NGQ_DMFT/01_microscopic_equations/V0036_microscopic_equations.json
+      ├─ wolfram_wls_dir             : examples/V0036_NonGaussian_NGQ_DMFT/02_math_and_wolfram
+      ├─ lean4_master_chain          : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/MasterChain_V0036_DMFT.lean
+      ├─ lean4_verification_log      : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/verification_log.txt
+      ├─ coq_master_chain            : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/coq/MasterChain_V0036_DMFT.v
+      ├─ coq_verification_log        : examples/V0036_NonGaussian_NGQ_DMFT/03_formal_verification/coq/verification_log.txt
+      ├─ micro_mc_code               : examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/micro_mc_impl.py
+      ├─ macro_dmft_code             : examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/macro_dmft_impl.py
+      ├─ async_micro_mc_stream_log   : examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/async_micro_mc_stream.log
+      ├─ gpu_compute_summary         : examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/results/V0036_master_compute_summary.json
+      ├─ gpu_all_conditions_csv      : examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/results/V0036_grid_all_conditions_metrics.csv
+      ├─ gpu_contrast_lines_json     : examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/results/V0036_contrast_lines_index.json
+      ├─ gpu_contrast_lines_plot     : examples/V0036_NonGaussian_NGQ_DMFT/04_compute_and_curves/results/V0036_contrast_lines_panels.png
+      ├─ derivation_pdf              : examples/V0036_NonGaussian_NGQ_DMFT/05_pdf_derivation/V0036_DMFT_Derivation_Conclusions.pdf
+      ├─ agent_isolation_manifest    : examples/V0036_NonGaussian_NGQ_DMFT/00_audit/agent_isolation_manifest.json
+      ├─ workflow_console_log        : examples/V0036_NonGaussian_NGQ_DMFT/00_audit/workflow_console.log
+════════════════════════════════════════════════════════════════════════════════════════════════════════
+

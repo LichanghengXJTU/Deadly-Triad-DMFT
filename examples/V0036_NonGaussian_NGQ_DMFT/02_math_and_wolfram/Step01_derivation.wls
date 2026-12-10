@@ -1,0 +1,11 @@
+DeclarePositive["p0", "p1", "p00", "p11"];
+pNext0 = p0*p00 + p1*(1 - p11);
+pNext1 = p0*(1 - p00) + p1*p11;
+AssertZero["ngq_step01_markov_mass_conservation", Simplify[(pNext0 + pNext1) - (p0 + p1)]];
+sourceExp = Exp[Jw*wn + Jpi*thpin + Jmu*thmun + Jeta*etan];
+sourceExpZero = sourceExp /. {Jw -> 0, Jpi -> 0, Jmu -> 0, Jeta -> 0};
+pathMass = pNext0 + pNext1;
+initialMass = p0 + p1;
+pathNorm = pathMass/initialMass;
+Z0 = sourceExpZero*pathNorm;
+AssertZero["ngq_step01_fgf_zero_norm", Simplify[Z0 - 1]];

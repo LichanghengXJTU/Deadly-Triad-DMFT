@@ -1,0 +1,11 @@
+DeclarePositive["Qww", "Qpp", "Qee"];
+Qmat = {{Qww, Qwp, Qwe}, {Qwp, Qpp, 0}, {Qwe, 0, Qee}};
+Lvec = {{Lw}, {Lp}, {Le}};
+Hbarvec = {{Hbw}, {Hbp}, {Hbe}};
+Dvec = Dot[Qmat, Lvec];
+Hvec = Hbarvec + Dvec;
+Spair = -(1/2)*Tr[Dot[Transpose[Lvec], Qmat, Lvec]];
+SAC = -Tr[Dot[Transpose[Lvec], Hbarvec]];
+Straj = Tr[Dot[Transpose[Lvec], Hvec]];
+SGA = (1/2)*Tr[Dot[Transpose[Dvec], Lvec]];
+AssertZero["ngq_step06_weighted_three_part_split", Expand[(Spair + SAC + Straj) - SGA]];

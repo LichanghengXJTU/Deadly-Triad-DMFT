@@ -1,0 +1,13 @@
+DeclarePositive["qww", "qpp", "Pmu"];
+Qmat = {{qww, qwp}, {qwp, qpp}};
+Qd = {{qww, 0}, {0, qpp}};
+Qac = {{0, qwp}, {qwp, 0}};
+hvec = {{hw}, {hp}};
+jvec = {{jw}, {jp}};
+Qinvh = Dot[Inverse[Qmat], hvec];
+Lamvec = jvec - Qinvh;
+Spair = (Pmu/2)*Dot[Transpose[Lamvec], Qd, Lamvec][[1, 1]];
+SAC = (Pmu/2)*Dot[Transpose[Lamvec], Qac, Lamvec][[1, 1]];
+Straj = -(Pmu/2)*Dot[Transpose[hvec], Inverse[Qmat], hvec][[1, 1]];
+SGA = (Pmu/2)*Dot[Transpose[jvec], Qmat, jvec][[1, 1]] - Pmu*Dot[Transpose[hvec], jvec][[1, 1]];
+AssertZero["ngq_step06_weighted_three_part_split", FullSimplify[Spair + SAC + Straj - SGA]];

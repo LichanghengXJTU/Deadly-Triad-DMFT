@@ -1,0 +1,15 @@
+Gmat = {{Gww, Gweta}, {Getaw, Getaeta}};
+qrow = {{q1, q2}};
+qcol = {{q1}, {q2}};
+quadForm = Dot[qrow, Inverse[Gmat], qcol];
+hstLHS = Expand[Det[Gmat]*quadForm[[1, 1]]];
+hstRHS = Expand[Getaeta*q1^2 + Gww*q2^2 - Gweta*q1*q2 - Getaw*q1*q2];
+AssertZero["ngq_step08_conditional_hst", Simplify[hstLHS - hstRHS]];
+wnext1 = w1*T11 + w2*T21 + w3*T31;
+wnext2 = w1*T12 + w2*T22 + w3*T32;
+wnext3 = w1*T13 + w2*T23 + w3*T33;
+massNext = wnext1 + wnext2 + wnext3;
+massPrev = w1 + w2 + w3;
+massNextReduced = Expand[massNext /. {T13 -> 1 - T11 - T12, T23 -> 1 - T21 - T22, T33 -> 1 - T31 - T32}];
+massPrevReduced = Expand[massPrev];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massNextReduced - massPrevReduced]];

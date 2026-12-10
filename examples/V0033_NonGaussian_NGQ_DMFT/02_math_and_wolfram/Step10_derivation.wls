@@ -1,0 +1,15 @@
+DeclarePositive["p1", "p2", "p3"];
+pweight = p1 + p2 + p3;
+zbarNext = (p1*(zprev1 + dz1) + p2*(zprev2 + dz2) + p3*(zprev3 + dz3))/pweight;
+zbarSplit = (p1*zprev1 + p2*zprev2 + p3*zprev3)/pweight + (p1*dz1 + p2*dz2 + p3*dz3)/pweight;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[zbarNext - zbarSplit]];
+Zmat = {{z11, z12}, {z21, z22}};
+Dmat = {{d11, d12}, {d21, d22}};
+SigZZ = Dot[Zmat, Transpose[Zmat]];
+Cng = Dot[Zmat, Transpose[Dmat]];
+CngT = Transpose[Cng];
+SigDD = Dot[Dmat, Transpose[Dmat]];
+MnextLHS = Dot[Zmat + Dmat, Transpose[Zmat + Dmat]];
+MnextRHS = SigZZ + Cng + CngT + SigDD;
+DiffMat = MnextLHS - MnextRHS;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[Dot[Transpose[DiffMat], DiffMat]]]];

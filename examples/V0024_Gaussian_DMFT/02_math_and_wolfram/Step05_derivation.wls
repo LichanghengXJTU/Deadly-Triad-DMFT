@@ -1,0 +1,18 @@
+DeclarePositive["kc", "ka"];
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Dvec = {{D1}, {Dt}};
+Umat = {{UwD, Uwt}, {UpiD, Upit}, {UmuD, Umut}};
+Xvec = {{Xw}, {Xpi}, {Xmu}};
+Qmat = {{Qww, Qwp, Qwmu}, {Qwp, Qpp, Qpimu}, {Qwmu, Qpimu, Qmumu}};
+Scompact = -(1/2)*(Dot[Transpose[Dvec], Dot[Hmat, Dvec]][[1, 1]] - 2*Dot[Transpose[Xvec], Dot[Umat, Dvec]][[1, 1]] + Dot[Transpose[Xvec], Dot[Qmat, Xvec]][[1, 1]]);
+Sgrouped = -(1/2)*(HDD*D1^2 + 2*HDt*D1*Dt + Htt*Dt^2 + Qww*Xw^2 + 2*Qwp*Xw*Xpi + 2*Qwmu*Xw*Xmu + Qpp*Xpi^2 + 2*Qpimu*Xpi*Xmu + Qmumu*Xmu^2 - 2*UwD*Xw*D1 - 2*Uwt*Xw*Dt - 2*UpiD*Xpi*D1 - 2*Upit*Xpi*Dt - 2*UmuD*Xmu*D1 - 2*Umut*Xmu*Dt);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Kmat = {{Kww, Kwp, Kwmu}, {Kwp, Kpp, Kpimu}, {Kwmu, Kpimu, Kmumu}};
+Fvec = {{Fw}, {Fpi}, {Fmu}};
+Qquad = Dot[Transpose[Fvec], Dot[Kmat, Fvec]][[1, 1]];
+Qsub = Qquad /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Fmu -> 0};
+QwwBlock = Kww*Gw^2;
+QwpBlock = 2*Kwp*Gw*Gpi;
+QppBlock = Kpp*Gpi^2;
+Qgroup = kc^2*QwwBlock + kc*ka*QwpBlock + ka^2*QppBlock;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsub - Qgroup]];

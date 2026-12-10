@@ -1,0 +1,18 @@
+Bbatch = 2;
+HDD = (hD1^2 + hD2^2)/Bbatch;
+HDt = (hD1*ht1 + hD2*ht2)/Bbatch;
+Htt = (ht1^2 + ht2^2)/Bbatch;
+UwD = (gW1*hD1 + gW2*hD2)/Bbatch;
+UwT = (gW1*ht1 + gW2*ht2)/Bbatch;
+UpD = (gP1*hD1 + gP2*hD2)/Bbatch;
+UpT = (gP1*ht1 + gP2*ht2)/Bbatch;
+Qww = (gW1^2 + gW2^2)/Bbatch;
+Qpp = (gP1^2 + gP2^2)/Bbatch;
+Qwp = (gW1*gP1 + gW2*gP2)/Bbatch;
+Scompact = -(1/2)*((Acur*hD1 + Bcur*ht1 + gW1 + gP1)^2 + (Acur*hD2 + Bcur*ht2 + gW2 + gP2)^2);
+Sgrouped = -(Bbatch/2)*(Acur^2*HDD + 2*Acur*Bcur*HDt + Bcur^2*Htt + 2*Acur*UwD + 2*Acur*UpD + 2*Bcur*UwT + 2*Bcur*UpT + Qww + Qpp + 2*Qwp);
+AssertZero["step05_op_grouping_identity", Expand[Scompact - Sgrouped]];
+Qraw = Fw^2 + 2*Fw*Fpi + Fpi^2 + 2*Fw*Feta + 2*Fpi*Feta + Feta^2;
+Qscaled = Qraw /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> epsf*Geta};
+Qfact = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2 + 2*kc*epsf*Gw*Geta + 2*ka*epsf*Gpi*Geta + epsf^2*Geta^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[Qscaled - Qfact]];

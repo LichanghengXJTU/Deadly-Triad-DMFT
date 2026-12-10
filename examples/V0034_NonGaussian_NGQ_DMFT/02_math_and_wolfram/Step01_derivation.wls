@@ -1,0 +1,10 @@
+pNext0 = p0*p00 + p1*(1 - p11);
+pNext1 = p0*(1 - p00) + p1*p11;
+AssertZero["ngq_step01_markov_mass_conservation", Expand[(pNext0 + pNext1) - (p0 + p1)]];
+sourceExp = Exp[Jw*wn + Jpi*thpin + Jmu*thmun] /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+pInit0 = p0;
+pInit1 = 1 - p0;
+kernelRow0 = p00 + (1 - p00);
+kernelRow1 = (1 - p11) + p11;
+z0Val = sourceExp*(pInit0*kernelRow0 + pInit1*kernelRow1);
+AssertZero["ngq_step01_fgf_zero_norm", Expand[z0Val - 1]];

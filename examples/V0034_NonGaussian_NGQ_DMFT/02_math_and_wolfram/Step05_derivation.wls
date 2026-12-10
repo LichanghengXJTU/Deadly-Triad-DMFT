@@ -1,0 +1,11 @@
+qww = sw1*sw1 + sw2*sw2;
+qpp = sa1*sa1 + sa2*sa2;
+qwp = sw1*sa1 + sw2*sa2;
+QwwTrace = kc^2*qww;
+QppTrace = ka^2*qpp;
+QwpTrace = kc*ka*qwp;
+D1 = kc*sw1 + ka*sa1;
+D2 = kc*sw2 + ka*sa2;
+QDirect = D1*D1 + D2*D2;
+QGrouped = QwwTrace + 2*QwpTrace + QppTrace;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QDirect - QGrouped]];

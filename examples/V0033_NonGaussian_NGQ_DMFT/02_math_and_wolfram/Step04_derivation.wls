@@ -1,0 +1,13 @@
+DeclarePositive["etaW", "etaPi", "Bbatch", "Ndim", "Mdim", "sigpi", "gamma", "rho1", "rho2", "Ftr1", "Ftr2", "Delta1", "Delta2", "Ract1", "Ract2", "kzero1", "kzero2", "wHat1", "wHat2", "DeltaHat1", "DeltaHat2", "wNow1", "wNow2", "thetaPiHat1", "thetaPiHat2", "thetaMuHat", "thetaMuNext", "thetaMuNow"];
+q1 = -etaW/(Bbatch*Sqrt[Ndim])*wHat1*Ftr1*rho1*Delta1 + DeltaHat1*wNow1/Sqrt[Ndim];
+q2 = -gamma*DeltaHat1*wNow1/Sqrt[Ndim];
+q3 = -etaPi/(Bbatch*Sqrt[Mdim])*thetaPiHat1*kzero1*rho1*Delta1*Ract1/sigpi^2;
+q4 = -etaW/(Bbatch*Sqrt[Ndim])*wHat2*Ftr2*rho2*Delta2 + DeltaHat2*wNow2/Sqrt[Ndim];
+q5 = -gamma*DeltaHat2*wNow2/Sqrt[Ndim];
+q6 = -etaPi/(Bbatch*Sqrt[Mdim])*thetaPiHat2*kzero2*rho2*Delta2*Ract2/sigpi^2;
+JmuFrozen = thetaMuHat*(thetaMuNext - thetaMuNow);
+Kmat = {{K11, K12, K13, K14, K15, K16}, {K21, K22, K23, K24, K25, K26}, {K31, K32, K33, K34, K35, K36}, {K41, K42, K43, K44, K45, K46}, {K51, K52, K53, K54, K55, K56}, {K61, K62, K63, K64, K65, K66}};
+qvec = {{q1}, {q2}, {q3}, {q4}, {q5}, {q6}};
+ScompactNG = -(1/2)*Tr[Dot[Transpose[qvec], Kmat, qvec]];
+SexplicitNG = -(1/2)*(q1*(K11*q1 + K12*q2 + K13*q3 + K14*q4 + K15*q5 + K16*q6) + q2*(K21*q1 + K22*q2 + K23*q3 + K24*q4 + K25*q5 + K26*q6) + q3*(K31*q1 + K32*q2 + K33*q3 + K34*q4 + K35*q5 + K36*q6) + q4*(K41*q1 + K42*q2 + K43*q3 + K44*q4 + K45*q5 + K46*q6) + q5*(K51*q1 + K52*q2 + K53*q3 + K54*q4 + K55*q5 + K56*q6) + q6*(K61*q1 + K62*q2 + K63*q3 + K64*q4 + K65*q5 + K66*q6));
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

@@ -1,0 +1,14 @@
+DeclarePositive["Kvar"];
+mgfInt = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
+mgfRhs = Exp[(1/2)*Kvar*Jcurr^2];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[mgfInt - mgfRhs]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+Ract = sigmu*xi - taun;
+J1 = XhatDelta*wn/Sqrt[Ndim] - cw*k0s*rho*Deltan*Xhatw;
+J2 = -gamm*XhatDelta*wn/Sqrt[Ndim];
+J3 = Xhattau*(tpin - tmun)/Sqrt[Mdim] - cpi*rho*Deltan*Ract*Xhatpi/sigpi^2;
+Skin = Xhatw*(wnext - wn) + Xhatpi*(tpinext - tpin) + Xhatmu*(tmunext - tmun) + XhatDelta*(Deltan - rstep) + Xhattau*taun;
+Scompact = -(1/2)*(K11*J1^2 + 2*K12*J1*J2 + 2*K13*J1*J3 + K22*J2^2 + 2*K23*J2*J3 + K33*J3^2);
+Sexplicit = -(1/2)*K11*J1^2 - K12*J1*J2 - K13*J1*J3 - (1/2)*K22*J2^2 - K23*J2*J3 - (1/2)*K33*J3^2;
+AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

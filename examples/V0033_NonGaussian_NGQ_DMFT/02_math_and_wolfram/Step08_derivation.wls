@@ -1,0 +1,14 @@
+qMat = {{q11, q12}, {q12, q22}};
+lamVec = {{l1}, {l2}};
+detQ = Det[qMat];
+adjQ = {{q22, -q12}, {-q12, q11}};
+invQ = adjQ/detQ;
+quadLHS = Dot[Transpose[lamVec], invQ, lamVec][[1, 1]];
+quadRHS = (q22*l1^2 - 2*q12*l1*l2 + q11*l2^2)/detQ;
+AssertZero["ngq_step08_conditional_hst", Simplify[quadLHS - quadRHS]];
+wVec = {{w1}, {w2}, {1 - w1 - w2}};
+Pmat = {{p11, p12, 1 - p11 - p12}, {p21, p22, 1 - p21 - p22}, {p31, p32, 1 - p31 - p32}};
+wNext = Dot[Transpose[Pmat], wVec];
+massLHS = wNext[[1, 1]] + wNext[[2, 1]] + wNext[[3, 1]];
+massRHS = wVec[[1, 1]] + wVec[[2, 1]] + wVec[[3, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Expand[massLHS - massRHS]];

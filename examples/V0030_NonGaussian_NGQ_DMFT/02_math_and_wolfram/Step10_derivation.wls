@@ -1,0 +1,18 @@
+wOne = alpha;
+wTwo = 1 - alpha;
+zPrev = {{z1}, {z2}};
+dzOne = {{d11}, {d12}};
+dzTwo = {{d21}, {d22}};
+meanLhs = wOne*(zPrev + dzOne) + wTwo*(zPrev + dzTwo);
+meanRhs = zPrev + wOne*dzOne + wTwo*dzTwo;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[Tr[Dot[meanLhs - meanRhs, Transpose[meanLhs - meanRhs]]]]];
+xOne = {{x11, x12}, {x21, x22}};
+yOne = {{y11, y12}, {y21, y22}};
+xPlusY = xOne + yOne;
+sigZZ = Dot[xOne, Transpose[xOne]];
+cNg = Dot[xOne, Transpose[yOne]];
+cNgT = Transpose[cNg];
+sigDD = Dot[yOne, Transpose[yOne]];
+covLhs = Dot[xPlusY, Transpose[xPlusY]];
+covRhs = sigZZ + cNg + cNgT + sigDD;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[Dot[covLhs - covRhs, Transpose[covLhs - covRhs]]]]];

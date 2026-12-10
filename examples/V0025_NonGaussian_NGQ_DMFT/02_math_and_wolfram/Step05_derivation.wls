@@ -1,0 +1,18 @@
+kc = kcv;
+ka = kav;
+rho1 = rr1;
+delta1 = dd1;
+ratio1 = qq1;
+rho2 = rr2;
+delta2 = dd2;
+ratio2 = qq2;
+gw1 = kc*rho1*delta1;
+gw2 = kc*rho2*delta2;
+gpi1 = ka*rho1*delta1*ratio1;
+gpi2 = ka*rho2*delta2*ratio2;
+Qww = (gw1^2 + gw2^2)/2;
+Qpp = (gpi1^2 + gpi2^2)/2;
+Qwp = (gw1*gpi1 + gw2*gpi2)/2;
+Qsum = Expand[Qww + 2*Qwp + Qpp];
+TraceSquare = Expand[((kc*rho1*delta1 + ka*rho1*delta1*ratio1)^2 + (kc*rho2*delta2 + ka*rho2*delta2*ratio2)^2)/2];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qsum - TraceSquare]];

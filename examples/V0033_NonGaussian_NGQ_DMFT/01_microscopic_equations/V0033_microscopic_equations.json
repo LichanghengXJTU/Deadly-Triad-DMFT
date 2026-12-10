@@ -1,0 +1,169 @@
+{
+  "config_id": "V0033",
+  "dmft_route": "NGQ_11_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 8,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "theta",
+      "meaning": "behavior policy parameter vector at outer step n"
+    },
+    {
+      "symbol": "F_{n,b}",
+      "base_root": "F",
+      "meaning": "emphatic followon trace scalar at batch index b"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual at batch index b"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "target-minus-behavior policy mean gap"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "sampled target action residual"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy target over behavior action density ratio"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standardized behavior action innovation"
+    },
+    {
+      "symbol": "m_{\\pi,n}",
+      "base_root": "m",
+      "meaning": "target policy mean"
+    },
+    {
+      "symbol": "m_{\\mu,n}",
+      "base_root": "m",
+      "meaning": "behavior policy mean"
+    },
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "frozen actor state weight 1 + 0.5 x_s"
+    },
+    {
+      "symbol": "i(s)",
+      "base_root": "i",
+      "meaning": "objective-induced state interest"
+    },
+    {
+      "symbol": "q_\\mu(s)",
+      "base_root": "q",
+      "meaning": "behavior state sampling distribution"
+    },
+    {
+      "symbol": "p_0(s)",
+      "base_root": "p",
+      "meaning": "deployment start state law"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "state at outer step n and batch index b"
+    },
+    {
+      "symbol": "s'_{n,b}",
+      "base_root": "s",
+      "meaning": "next state after transition"
+    },
+    {
+      "symbol": "a_{n,b}",
+      "base_root": "a",
+      "meaning": "sampled behavior action"
+    },
+    {
+      "symbol": "\\sigma_\\pi",
+      "base_root": "sigma",
+      "meaning": "target policy standard deviation"
+    },
+    {
+      "symbol": "\\sigma_\\mu",
+      "base_root": "sigma",
+      "meaning": "behavior policy standard deviation"
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "eta",
+      "meaning": "critic learning rate"
+    },
+    {
+      "symbol": "\\eta_\\pi",
+      "base_root": "eta",
+      "meaning": "target actor learning rate"
+    },
+    {
+      "symbol": "\\eta_\\mu",
+      "base_root": "eta",
+      "meaning": "behavior learning rate, zero for frozen behavior"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic_parameter_vector_batch_update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^{B}F_{n,b}\\rho_{n,b}\\Delta_{n,b}\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target_actor_parameter_vector_batch_update",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior_policy_parameter_vector_update_frozen",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu},\\qquad \\eta_\\mu=0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "emphatic_followon_trace_scalar_recursion",
+      "latex": "F_{n,b+1}=i(s'_{n,b})+\\gamma\\rho_{n,b}F_{n,b}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "one_step_high_dimensional_td_residual_projection",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma\\frac{w_n^\\top\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "policy_mean_gap_and_sampled_target_action_residual",
+      "latex": "\\begin{aligned}\\tau_{n,b}&=m_{\\pi,n}(s_{n,b})-m_{\\mu,n}(s_{n,b}),\\\\ R_{n,b}&=a_{n,b}-m_{\\pi,n}(s_{n,b})=\\sigma_\\mu\\xi_{n,b}-\\tau_{n,b},\\\\ a_{n,b}&=m_{\\mu,n}(s_{n,b})+\\sigma_\\mu\\xi_{n,b},\\quad \\xi_{n,b}\\sim\\mathcal{N}(0,1)\\end{aligned}"
+    },
+    {
+      "eq_id": "M7",
+      "role": "off_policy_action_importance_sampling_ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{\\xi_{n,b}^2}{2}\\right)"
+    },
+    {
+      "eq_id": "M8",
+      "role": "objective_induced_state_interest_and_trajectory_transition_law",
+      "latex": "\\begin{aligned}i(s)&=\\frac{(1-\\gamma)p_0(s)}{q_\\mu(s)},\\quad p_0(s)=\\frac{1}{S},\\quad S=128,\\\\ s_{n,b+1}&=s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b}),\\quad b=1,\\ldots,B,\\quad s_{n+1,1}=s_{n,B+1}\\end{aligned}"
+    }
+  ]
+}

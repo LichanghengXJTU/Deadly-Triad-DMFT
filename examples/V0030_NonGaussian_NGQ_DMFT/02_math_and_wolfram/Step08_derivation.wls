@@ -1,0 +1,17 @@
+DeclarePositive["q11", "q22"];
+qmat = {{q11, q12}, {q12, q22}};
+lamvec = {{l1}, {l2}};
+invq = Inverse[qmat];
+hstLhs = Dot[Transpose[lamvec], invq, lamvec][[1,1]];
+hstRhs = Expand[(q22*l1^2 - 2*q12*l1*l2 + q11*l2^2)/(q11*q22 - q12^2)];
+AssertZero["ngq_step08_conditional_hst", Simplify[hstLhs - hstRhs]];
+w3 = 1 - w1 - w2;
+K12 = 1 - K11 - K13;
+K22 = 1 - K21 - K23;
+K32 = 1 - K31 - K33;
+mnext1 = w1*K11 + w2*K21 + w3*K31;
+mnext2 = w1*K12 + w2*K22 + w3*K32;
+mnext3 = w1*K13 + w2*K23 + w3*K33;
+massNext = Expand[mnext1 + mnext2 + mnext3];
+massPrev = w1 + w2 + w3;
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massNext - massPrev]];

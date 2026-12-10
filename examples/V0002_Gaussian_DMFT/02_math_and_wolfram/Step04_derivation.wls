@@ -1,0 +1,14 @@
+DeclarePositive["Kvar"];
+gaussIntegral = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
+AssertZero["step04_gaussian_fourier_mgf", FullSimplify[gaussIntegral - Exp[(1/2)*Kvar*Jcurr^2]]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+J1 = -cw*rho*Delta*Xhatw + Dhat*w/Sqrt[Ndim];
+J2 = -gamma*Dhat*w/Sqrt[Ndim];
+J3 = -cpi*kzero*rho*Delta*Rres*Xhatpi/sigpi^2 - tauhat*(pi - mu)/Sqrt[Mdim];
+Jvec = {{J1}, {J2}, {J3}};
+Gram = {{K11, K12, 0}, {K21, K22, 0}, {0, 0, K33}};
+Smat = Dot[Transpose[Jvec], Gram, Jvec];
+Scompact = -(1/2)*Smat[[1, 1]];
+Sexplicit = -(1/2)*(K11*J1^2 + K22*J2^2 + K33*J3^2 + K12*J1*J2 + K21*J2*J1);
+AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

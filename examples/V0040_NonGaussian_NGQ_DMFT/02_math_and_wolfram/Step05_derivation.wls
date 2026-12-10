@@ -1,0 +1,14 @@
+kc1 = etaw/Bbatch*feta1*rho1*Dlt1;
+kc2 = etaw/Bbatch*feta2*rho2*Dlt2;
+ka1 = etapi/Bbatch*Ftr1*rho1*Dlt1*Ract1/sigpi^2;
+ka2 = etapi/Bbatch*Ftr2*rho2*Dlt2*Ract2/sigpi^2;
+H1 = kc1*h1;
+H2 = kc2*h2;
+U1 = ka1*u1;
+U2 = ka2*u2;
+Qww = (H1^2 + H2^2)/2;
+Qpp = (U1^2 + U2^2)/2;
+Qwp = (H1*U1 + H2*U2)/2;
+lhsQ = Qww*Qpp - Qwp^2;
+rhsQ = (H1*U2 - H2*U1)^2/4;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[lhsQ - rhsQ]];

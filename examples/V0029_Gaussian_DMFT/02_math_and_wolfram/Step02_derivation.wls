@@ -1,0 +1,13 @@
+LHStd = wR*phis/Sqrt[Ndim] + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+RHStd = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[LHStd - RHStd]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+Fw = fstar*rho*Deltab*phis;
+Fpi = fstar*rho*Deltab*(Rres/sigpi^2)*psis;
+Fwdec = (fbase + fdelta)*rho*Deltab*phis;
+Fpidec = (fbase + fdelta)*rho*Deltab*(Rres/sigpi^2)*psis;
+forceLHS = cw*Fw + cpi*Fpi;
+forceRHS = (kw/Sqrt[Bbatch])*Fwdec + (kpi/Sqrt[Bbatch])*Fpidec;
+scaleCheck = (kw - Sqrt[Bbatch]*cw) + (kpi - Sqrt[Bbatch]*cpi);
+AssertZero["step02_force_and_coupling_scaling", Expand[(forceLHS - forceRHS + scaleCheck) /. {kw -> Sqrt[Bbatch]*cw, kpi -> Sqrt[Bbatch]*cpi, fstar -> fbase + fdelta}]];

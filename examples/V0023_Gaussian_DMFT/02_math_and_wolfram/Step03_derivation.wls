@@ -1,0 +1,10 @@
+FwCoeff = kzero*rhon*Deltan;
+FpiCoeff = kzero*rhon*Deltan*(Ract/sigpi^2);
+Fmu = 0;
+SfourierLHS = Xhatw*(Wnext - Wn - cw*FwCoeff*phis) + Xhatpi*(Pinext - Pin - cpi*FpiCoeff*psis) + Xhatmu*(Munext - Mun - cmu*Fmu) + XhatDelta*(Deltan - rn - gam*Wn*phisp/Sqrt[Ndim] + Wn*phis/Sqrt[Ndim]) + Xhattau*(Taun - bpi + bmu - Pin*psis/Sqrt[Mdim] + Mun*psis/Sqrt[Mdim]) + Jw*Wn + Jpi*Pin + Jmu*Mun;
+Jphi = XhatDelta*Wn/Sqrt[Ndim] - cw*FwCoeff*Xhatw;
+Jphip = -gam*XhatDelta*Wn/Sqrt[Ndim];
+Jpsi = -cpi*FpiCoeff*Xhatpi + Xhattau*(Mun - Pin)/Sqrt[Mdim];
+Skin = Xhatw*(Wnext - Wn) + Xhatpi*(Pinext - Pin) + Xhatmu*(Munext - Mun) + XhatDelta*(Deltan - rn) + Xhattau*(Taun - bpi + bmu) + Jw*Wn + Jpi*Pin + Jmu*Mun;
+RHSsplit = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - RHSsplit]];

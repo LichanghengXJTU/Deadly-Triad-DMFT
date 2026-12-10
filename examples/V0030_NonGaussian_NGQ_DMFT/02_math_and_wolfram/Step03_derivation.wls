@@ -1,0 +1,10 @@
+DeclarePositive["gamma", "rho", "Ftr", "Fnext", "inext", "Fhat", "Deltahat", "Dcur", "rr", "ww", "wwhat", "phiCur", "phiNext", "tauhat", "taucur", "bpi", "bmu", "thetaPiCur", "thetaMuCur", "psiCur", "thetaPiHat", "thetaMuHat", "wNext", "wCur", "thetaPiNext", "thetaMuNext", "etaW", "etaPi", "Bbatch", "Ndim", "Mdim", "fstar", "sigpi", "Ract"];
+cw = etaW/(Bbatch*Sqrt[Ndim]);
+cp = etaPi/(Bbatch*Sqrt[Mdim]);
+Jphi = Deltahat*ww - wwhat*cw*fstar*rho*Dcur;
+JphiNext = -gamma*Deltahat*ww;
+Jpsi = -tauhat*(thetaPiCur - thetaMuCur)/Sqrt[Mdim] - thetaPiHat*cp*Ftr*rho*Dcur*Ract/sigpi^2;
+StotLHS = Fhat*(Fnext - inext - gamma*rho*Ftr) + Deltahat*(Dcur - rr - gamma*ww*phiNext + ww*phiCur) + tauhat*(taucur - (bpi + thetaPiCur*psiCur/Sqrt[Mdim]) + (bmu + thetaMuCur*psiCur/Sqrt[Mdim])) + wwhat*(wNext - wCur) - wwhat*cw*fstar*rho*Dcur*phiCur + thetaPiHat*(thetaPiNext - thetaPiCur) - thetaPiHat*cp*Ftr*rho*Dcur*Ract/sigpi^2*psiCur + thetaMuHat*(thetaMuNext - thetaMuCur);
+SkinNGQ = Fhat*(Fnext - inext - gamma*rho*Ftr) + Deltahat*(Dcur - rr) + tauhat*(taucur - bpi + bmu) + wwhat*(wNext - wCur) + thetaPiHat*(thetaPiNext - thetaPiCur) + thetaMuHat*(thetaMuNext - thetaMuCur);
+SfeatNGQ = Jphi*phiCur + JphiNext*phiNext + Jpsi*psiCur;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

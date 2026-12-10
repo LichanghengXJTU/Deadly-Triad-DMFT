@@ -1,0 +1,13 @@
+DeclarePositive["Bbatch", "Ndim", "Mdim", "etaw", "etapi", "sigpi", "sigmu", "gamma", "fstar", "rho", "qmuStart", "qmuNext", "Pmu"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+Fw = fstar*rho*Deltaw*phis;
+Fpi = rho*Deltaw*(sigmu*xi - tau)*psis/sigpi^2;
+MarkovBridge = qmuStart*Pmu/qmuNext;
+Smarkov = Log[qmuNext] + Log[MarkovBridge];
+SfourierLHS = Xhatw*(Xnextw - Xw - cw*Fw) + Xhatpi*(Xnextpi - Xpi - cpi*Fpi) + Xhatmu*(Xnextmu - Xmu) + Dhat*(Deltaw - r - gamma*Xw*phisp/Sqrt[Ndim] + Xw*phis/Sqrt[Ndim]) + tauhat*(tau - (Xpi - Xmu)*psis/Sqrt[Mdim]) + Smsrjd + Jsrc + Smarkov;
+Skin = Xhatw*(Xnextw - Xw) + Xhatpi*(Xnextpi - Xpi) + Xhatmu*(Xnextmu - Xmu) + Dhat*(Deltaw - r) + tauhat*tau + Smsrjd + Jsrc + Smarkov;
+Jphi = Dhat*Xw/Sqrt[Ndim] - cw*fstar*rho*Deltaw*Xhatw;
+Jphip = -gamma*Dhat*Xw/Sqrt[Ndim];
+Jpsi = -tauhat*(Xpi - Xmu)/Sqrt[Mdim] - cpi*rho*Deltaw*(sigmu*xi - tau)*Xhatpi/sigpi^2;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis)]];

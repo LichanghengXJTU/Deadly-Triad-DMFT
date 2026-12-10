@@ -1,0 +1,13 @@
+Jvec = {{Jw}, {Jp}, {Jm}, {Jeta}};
+Fvec = {{Fw}, {Fp}, {Fm}, {Feta}};
+Hmat = {{Hww, Hwp, Hwm, Hweta}, {Hwp, Hpp, Hpm, Hpeta}, {Hwm, Hpm, Hmm, Hmeta}, {Hweta, Hpeta, Hmeta, Hetaeta}};
+Umat = {{Uww, Uwp, Uwm, Uweta}, {Upw, Upp, Upm, Upeta}, {Umw, Ump, Umm, Umeta}, {Uetaw, Uetap, Uetam, Uetaeta}};
+Qmat = {{Qww, Qwp, Qwm, Qweta}, {Qwp, Qpp, Qpm, Qpeta}, {Qwm, Qpm, Qmm, Qmeta}, {Qweta, Qpeta, Qmeta, Qetaeta}};
+Smat = Dot[Transpose[Jvec], Hmat, Jvec] + 2*Dot[Transpose[Jvec], Umat, Fvec] + Dot[Transpose[Fvec], Qmat, Fvec];
+Sgrouped = -(1/2)*Smat[[1,1]];
+Scompact = -(1/2)*(Jw^2*Hww + Jp^2*Hpp + Jm^2*Hmm + Jeta^2*Hetaeta + 2*Jw*Jp*Hwp + 2*Jw*Jm*Hwm + 2*Jw*Jeta*Hweta + 2*Jp*Jm*Hpm + 2*Jp*Jeta*Hpeta + 2*Jm*Jeta*Hmeta + 2*(Jw*(Uww*Fw + Uwp*Fp + Uwm*Fm + Uweta*Feta) + Jp*(Upw*Fw + Upp*Fp + Upm*Fm + Upeta*Feta) + Jm*(Umw*Fw + Ump*Fp + Umm*Fm + Umeta*Feta) + Jeta*(Uetaw*Fw + Uetap*Fp + Uetam*Fm + Uetaeta*Feta)) + Qww*Fw^2 + Qpp*Fp^2 + Qmm*Fm^2 + Qetaeta*Feta^2 + 2*Qwp*Fw*Fp + 2*Qwm*Fw*Fm + 2*Qweta*Fw*Feta + 2*Qpm*Fp*Fm + 2*Qpeta*Fp*Feta + 2*Qmeta*Fm*Feta);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qform = qww*Fw^2 + 2*qwp*Fw*Fp + 2*qwm*Fw*Fm + 2*qweta*Fw*Feta + qpp*Fp^2 + 2*qpm*Fp*Fm + 2*qpeta*Fp*Feta + qmm*Fm^2 + 2*qmeta*Fm*Feta + qetaeta*Feta^2;
+Qsub = Qform /. {Fw -> kc*Gw, Fp -> ka*Gp, Fm -> Gm, Feta -> epsf*Geta};
+Qfactored = kc^2*qww*Gw^2 + 2*kc*ka*qwp*Gw*Gp + 2*kc*qwm*Gw*Gm + 2*kc*epsf*qweta*Gw*Geta + ka^2*qpp*Gp^2 + 2*ka*qpm*Gp*Gm + 2*ka*epsf*qpeta*Gp*Geta + qmm*Gm^2 + 2*epsf*qmeta*Gm*Geta + epsf^2*qetaeta*Geta^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsub - Qfactored]];

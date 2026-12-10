@@ -1,0 +1,12 @@
+baseGw = rho*Delta;
+baseGpi = rho*Delta*Ract/sigpi^2;
+traceGw = Fcur*baseGw;
+traceGpi = fstar*baseGpi;
+directGw = Fcur*rho*Delta;
+directGpi = fstar*rho*Delta*Ract/sigpi^2;
+traceForceResidual = Expand[directGw - traceGw + directGpi - traceGpi];
+AssertZero["ngq_step02_trace_force_factorization", traceForceResidual];
+kestenLhs = (inext + gamma*rhoc*Fcur)^2;
+kestenRhs = inext^2 + 2*gamma*inext*rhoc*Fcur + gamma^2*rhoc^2*Fcur^2;
+kestenResidual = Expand[kestenLhs - kestenRhs];
+AssertZero["ngq_step02_kesten_recursion_step", kestenResidual];

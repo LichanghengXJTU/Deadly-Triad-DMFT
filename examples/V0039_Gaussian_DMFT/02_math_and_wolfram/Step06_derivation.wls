@@ -1,0 +1,17 @@
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+cmu = kmu/Sqrt[Bbatch];
+ceta = keta/Sqrt[Bbatch];
+Qpair = (1/2)*(HDD*JD^2 + Htt*Jt^2 + 2*HDt*JD*Jt + 2*(UwD*Fw + UpiD*Fpi + UmuD*Fmu + UetaD*Feta)*JD + 2*(UwT*Fw + UpiT*Fpi + UmuT*Fmu + UetaT*Feta)*Jt + Vww*Fw^2 + Vpipi*Fpi^2 + Vmumu*Fmu^2 + Vetaeta*Feta^2 + 2*Vwpi*Fw*Fpi + 2*Vwmu*Fw*Fmu + 2*Vweta*Fw*Feta + 2*Vpimu*Fpi*Fmu + 2*Vpieta*Fpi*Feta + 2*Vmueta*Fmu*Feta);
+Qdiff = (1/2)*((Qww - Vww)*Fw^2 + (Qpipi - Vpipi)*Fpi^2 + (Qmumu - Vmumu)*Fmu^2 + (Qetaeta - Vetaeta)*Feta^2 + 2*(Qwpi - Vwpi)*Fw*Fpi + 2*(Qwmu - Vwmu)*Fw*Fmu + 2*(Qweta - Vweta)*Fw*Feta + 2*(Qpimu - Vpimu)*Fpi*Fmu + 2*(Qpieta - Vpieta)*Fpi*Feta + 2*(Qmueta - Vmueta)*Fmu*Feta);
+LagH = LH*(HDD - HhatDD) + LHt*(HDt - HhatDt) + LHtt*(Htt - HhatHtt);
+LagU = LUwD*(UwD - UhatwD) + LUwT*(UwT - UhatwT) + LUpiD*(UpiD - UhatpiD) + LUpiT*(UpiT - UhatpiT) + LUmuD*(UmuD - UhatmuD) + LUmuT*(UmuT - UhatmuT) + LUetaD*(UetaD - UhatetaD) + LUetaT*(UetaT - UhatetaT);
+LagQ = LQww*(Qww - Qhatww) + LQpipi*(Qpipi - Qhatpipi) + LQmumu*(Qmumu - Qhatmumu) + LQetaeta*(Qetaeta - Qhatetaeta) + LQwpi*(Qwpi - Qhatwpi) + LQwmu*(Qwmu - Qhatwmu) + LQweta*(Qweta - Qhatweta) + LQpimu*(Qpimu - Qhatpimu) + LQpieta*(Qpieta - Qhatpieta) + LQmueta*(Qmueta - Qhatmueta);
+LagSum = LagH + LagU + LagQ;
+Spair = -Qpair + LagSum;
+EtaSource = etan*Jeta + feta*Feta + Vweta*Fw*Feta + Vetaeta*Feta^2;
+Saux = Skin - EtaSource + cw*Fw*JD + cpi*Fpi*Jt + cmu*Fmu*Jt + ceta*Feta*Jeta;
+SAC = Saux - Qdiff - LagSum;
+StrajSum = Straj0 + cw*Fw*JD + cpi*Fpi*Jt + cmu*Fmu*Jt + ceta*Feta*Jeta;
+SGAsum = -Qpair - Qdiff + Saux + StrajSum;
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];
