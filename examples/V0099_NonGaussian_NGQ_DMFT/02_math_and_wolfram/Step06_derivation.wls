@@ -1,0 +1,13 @@
+Bbatch = 2;
+Um = 0;
+zm1 = 0;
+zm2 = 0;
+Spair = (Qww + Qpp)/2;
+SAC = Qwp - (Lamw*(zw1 + zw2 - Hw + Uw) + Lamp*(zp1 + zp2 - Hp + Up) + Lamm*(zm1 + zm2 - Hm + Um));
+Straj1 = L1 + Lamw*(zw1 + (Uw - Hw)/Bbatch) + Lamp*(zp1 + (Up - Hp)/Bbatch) + Lamm*(zm1 + (Um - Hm)/Bbatch);
+Straj2 = L2 + Lamw*(zw2 + (Uw - Hw)/Bbatch) + Lamp*(zp2 + (Up - Hp)/Bbatch) + Lamm*(zm2 + (Um - Hm)/Bbatch);
+Straj = Straj1 + Straj2;
+SGA1 = L1 + (Qww + Qpp + 2*Qwp)/(2*Bbatch);
+SGA2 = L2 + (Qww + Qpp + 2*Qwp)/(2*Bbatch);
+SGA = SGA1 + SGA2;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + Straj) - SGA]];

@@ -1,0 +1,109 @@
+{
+  "config_id": "V0113",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_{n+1}",
+      "base_root": "w",
+      "meaning": "critic parameter vector after outer step n"
+    },
+    {
+      "symbol": "\\theta_{n+1}^\\pi",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector after outer step n"
+    },
+    {
+      "symbol": "\\theta_{n+1}^\\mu",
+      "base_root": "theta",
+      "meaning": "behavior policy parameter vector after outer step n"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step off-policy TD residual projection"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior baseline mean field with offset b_mu"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "policy-baseline mean gap m_mu minus m_pi"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a minus m_pi"
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Gaussian likelihood ratio with variance prefactor"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "frozen critic state multiplier"
+    },
+    {
+      "symbol": "P_{\\mu_n}",
+      "base_root": "P",
+      "meaning": "action-marginalized behavior transition kernel"
+    },
+    {
+      "symbol": "q_{\\mu_n}",
+      "base_root": "q",
+      "meaning": "dynamic stationary state distribution of P_mu_n"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^B k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{\\phi(s_{n,b})}{\\sqrt{N}},\\quad k_0(s)=1+0.5x_s."
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update",
+      "latex": "\\theta_{n+1}^\\pi=\\theta_n^\\pi+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^B \\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\frac{\\psi(s_{n,b})}{\\sqrt{M}}."
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update and mixture",
+      "latex": "\\theta_{n+1}^\\mu=\\theta_n^\\mu,\\quad \\mu_n(a\\mid s)=(1-\\varepsilon)\\pi_n(a\\mid s)+\n\\varepsilon\\mu_0(a\\mid s),\\quad \\varepsilon=1/4,\\quad \\pi_n(a\\mid s)=\\mathcal{N}(a;m_{\\pi,n}(s),\\sigma_\\pi^2),\\quad \\mu_0(a\\mid s)=\\mathcal{N}(a;m_{\\mu,n}(s),\\sigma_\\mu^2),\\quad P_{\\mu_n},q_{\\mu_n}\\ \\mathrm{dyn}."
+    },
+    {
+      "eq_id": "M4",
+      "role": "One-step high-dimensional TD residual projection with episodic reset sampling",
+      "latex": "\\Delta_{n,b}=r_{n,b}+\\gamma w_n^\\top\\phi(s'_{n,b})/\\sqrt{N}\n-w_n^\\top\\phi(s_{n,b})/\\sqrt{N},\\quad s_{n,1}\\sim p_0(s)=1/S,\\quad s'_{n,b}\\sim P_{\\mu_n}(\\cdot\\mid s_{n,b}),\\quad P_{\\mu_n}(s'\\mid s)=\\sum_a\\mu_n(a\\mid s)P(s'\\mid s,a)."
+    },
+    {
+      "eq_id": "M5",
+      "role": "Policy mean fields, unique gap tau, and target action residual R",
+      "latex": "m_{\\pi,n}(s)=(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M},\\quad m_{\\mu,n}(s)=b_\\mu+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})\n-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b}),\\quad b_\\mu=0.3."
+    },
+    {
+      "eq_id": "M6",
+      "role": "Off-policy action importance sampling ratio with tight bound",
+      "latex": "L_{n,b}=(\\sigma_\\mu/\\sigma_\\pi)\\exp(-R_{n,b}^2/(2\\sigma_\\pi^2)\n+(R_{n,b}-\\tau_{n,b})^2/(2\\sigma_\\mu^2)),\\quad \\rho_{n,b}=L_{n,b}/((1-\\varepsilon)L_{n,b}+\\varepsilon)\\in(0,1/(1-\\varepsilon)]=(0,4/3]."
+    }
+  ]
+}

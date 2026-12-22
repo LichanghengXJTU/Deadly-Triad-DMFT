@@ -1,0 +1,17 @@
+DeclarePositive["Bbatch"];
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+Fw = cw*Gw;
+Fp = kapi*cpi*Gpi;
+Fm = 0;
+Hraw = Lw*(Kww*Lw + Kwp*Lp + Kwm*Lm) + Lp*(Kpw*Lw + Kpp*Lp + Kpm*Lm) + Lm*(Kmw*Lw + Kmp*Lp + Kmm*Lm);
+Uraw = Fw*(Kww*Lw + Kwp*Lp + Kwm*Lm) + Fp*(Kpw*Lw + Kpp*Lp + Kpm*Lm) + Fm*(Kmw*Lw + Kmp*Lp + Kmm*Lm);
+Qraw = Fw*(Kww*Fw + Kwp*Fp + Kwm*Fm) + Fp*(Kpw*Fw + Kpp*Fp + Kpm*Fm) + Fm*(Kmw*Fw + Kmp*Fp + Kmm*Fm);
+Hmicro = Hraw/Bbatch^2;
+Umicro = Uraw/Bbatch;
+Qmicro = Qraw;
+Spair = -(1/2)*(Bbatch^2*Hmacro - 2*Bbatch*Umacro + Qmacro) + LamH*Hmacro + LamU*Umacro + LamQ*Qmacro;
+SAC = -LamH*XH - LamU*XU - LamQ*XQ + HatXH*XH + HatXU*XU + HatXQ*XQ;
+StrajSum = Skin - HatXH*Hmicro - HatXU*Umicro - HatXQ*Qmicro;
+SGAsum = Skin - (1/2)*(Bbatch^2*Hmicro - 2*Bbatch*Umicro + Qmicro);
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum - SGAsum) /. {Hmacro -> Hmicro, Umacro -> Umicro, Qmacro -> Qmicro, XH -> Hmicro, XU -> Umicro, XQ -> Qmicro}]];

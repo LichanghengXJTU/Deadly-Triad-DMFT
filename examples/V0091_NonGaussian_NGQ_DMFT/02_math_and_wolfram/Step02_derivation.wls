@@ -1,0 +1,12 @@
+DeclarePositive["sigpi", "rho", "Fcur", "gam", "inext"];
+k0 = 1 + xval/2;
+gw = rho*DeltaVal;
+gpi = rho*DeltaVal*Ract/sigpi^2;
+fw = k0*gw;
+fpi = Fcur*gpi;
+forceMod = fw + fpi;
+factorBase = rho*DeltaVal*(k0 + Fcur*Ract/sigpi^2);
+AssertZero["ngq_step02_trace_force_factorization", Simplify[forceMod - factorBase]];
+kestenSquare = (inext + gam*rho*Fcur)^2;
+kestenExpanded = inext^2 + 2*gam*inext*rho*Fcur + gam^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[kestenSquare - kestenExpanded]];

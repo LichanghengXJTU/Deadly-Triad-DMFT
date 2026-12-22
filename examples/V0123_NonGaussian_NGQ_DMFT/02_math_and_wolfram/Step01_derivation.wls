@@ -1,0 +1,11 @@
+Ppi = {{aVar, 1 - aVar}, {bVar, 1 - bVar}};
+Pmu0 = {{cVar, 1 - cVar}, {dVar, 1 - dVar}};
+Pmix = (1 - epsmix)*Ppi + epsmix*Pmu0;
+pNext0 = p0*Pmix[[1, 1]] + p1*Pmix[[2, 1]];
+pNext1 = p0*Pmix[[1, 2]] + p1*Pmix[[2, 2]];
+AssertZero["ngq_step01_markov_mass_conservation", Simplify[(pNext0 + pNext1) - (p0 + p1)]];
+Zsrc = Exp[Jw*wn + Jpi*thpin + Jmu*thmun] /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+AssertZero["ngq_step01_fgf_zero_norm", Simplify[Zsrc - 1]];
+rhoUpperDiff = (1/(1 - epsmix) - Lval/((1 - epsmix)*Lval + epsmix)) - epsmix/((1 - epsmix)*((1 - epsmix)*Lval + epsmix));
+quarterCheck = (1/(1 - epsmix) /. {epsmix -> 1/4}) - 4/3;
+AssertZero["ngq_step01_mixture_4_3_bound", Simplify[rhoUpperDiff + quarterCheck]];

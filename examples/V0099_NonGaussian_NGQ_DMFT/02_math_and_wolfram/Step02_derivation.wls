@@ -1,0 +1,14 @@
+DeclarePositive["gammaval", "rhoval", "sigpi", "inext", "Fstep"];
+kzero = 1 + xstate/2;
+Gwbase = rhoval*Deltaval;
+Gpibase = rhoval*Deltaval*Ract/sigpi^2;
+Fwsolve = (Fstep - inext)*Deltaval/gammaval;
+Fwdef = Ftrace*rhoval*Deltaval;
+Fpisolve = (Fstep - inext)*kzero*Deltaval*Ract/(gammaval*sigpi^2);
+Fpidef = Ftrace*kzero*rhoval*Deltaval*Ract/sigpi^2;
+DiffForce = {{Fwsolve - Fwdef}, {Fpisolve - Fpidef}};
+GramForce = Dot[Transpose[DiffForce], DiffForce];
+AssertZero["ngq_step02_trace_force_factorization", Simplify[GramForce[[1, 1]] /. {Ftrace -> (Fstep - inext)/(gammaval*rhoval)}]];
+lhsKestenSq = (inext + gammaval*rhoval*Fcur)^2;
+rhsKestenSq = inext^2 + 2*gammaval*inext*rhoval*Fcur + gammaval^2*rhoval^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[lhsKestenSq - rhsKestenSq]];

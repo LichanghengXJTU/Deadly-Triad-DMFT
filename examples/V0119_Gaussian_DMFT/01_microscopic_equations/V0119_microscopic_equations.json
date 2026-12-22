@@ -1,0 +1,149 @@
+{
+  "config_id": "V0119",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_{n}",
+      "base_root": "w",
+      "meaning": "Critic parameter vector at outer step n on R^N."
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "theta",
+      "meaning": "Target actor parameter vector at outer step n on R^M."
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "theta",
+      "meaning": "Frozen baseline behavior parameter vector at outer step n on R^M."
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "Target policy mean field (\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M}."
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "Baseline behavior mean field b_\\mu+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M} with b_\\mu=0.3."
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "Unique mean gap m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b})."
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "Target action residual a_{n,b}-m_{\\pi,n}(s_{n,b})."
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "One-step TD residual with explicit 1/\\sqrt{N} Critic projections."
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "Exact off-policy action importance ratio in (0,4/3]."
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Unnormalized Gaussian likelihood ratio retaining prefactor \\sigma_\\mu/\\sigma_\\pi."
+    },
+    {
+      "symbol": "f_n^*(s)",
+      "base_root": "f",
+      "meaning": "Exact current-policy analytical discounted occupancy ratio d_{\\pi_n,\\gamma}(s)/q_{\\mu_n}(s)."
+    },
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "Fixed state weight 1+0.5 x_s."
+    },
+    {
+      "symbol": "b_\\mu",
+      "base_root": "b",
+      "meaning": "Baseline mean offset with canonical value 0.3."
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "Stationary distribution of the current dynamic behavior kernel P_{\\mu_n}, updated per outer step n."
+    },
+    {
+      "symbol": "d_{\\pi_n,\\gamma}(s)",
+      "base_root": "d",
+      "meaning": "Current-policy gamma-discounted state occupancy."
+    },
+    {
+      "symbol": "\\mu_n(a\\mid s)",
+      "base_root": "mu",
+      "meaning": "Behavior mixture (1-\\varepsilon)\\pi_n(a\\mid s)+\\varepsilon\\mu_0(a\\mid s), \\varepsilon=1/4."
+    },
+    {
+      "symbol": "\\pi_n(a\\mid s)",
+      "base_root": "pi",
+      "meaning": "Target Gaussian policy with mean m_{\\pi,n}(s) and variance \\sigma_\\pi^2."
+    },
+    {
+      "symbol": "\\mu_0(a\\mid s)",
+      "base_root": "mu",
+      "meaning": "Baseline Gaussian behavior kernel with mean m_{\\mu,n}(s) and variance \\sigma_\\mu^2."
+    },
+    {
+      "symbol": "x_s",
+      "base_root": "x",
+      "meaning": "Fixed scalar state feature entering k_0(s)=1+0.5 x_s."
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "eta",
+      "meaning": "Critic learning rate."
+    },
+    {
+      "symbol": "\\eta_\\pi",
+      "base_root": "eta",
+      "meaning": "Target actor learning rate."
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter batch update with exact current-policy occupancy multiplier and 1/sqrt(N) feature scaling",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^B f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\phi(s_{n,b}),\\quad f_n^*(s)=\\frac{d_{\\pi_n,\\gamma}(s)}{q_{\\mu_n}(s)}."
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter batch update with 1/sigma_pi^2 score scaling, fixed state multiplier, and 1/sqrt(M) scaling",
+      "latex": "\\theta_{n+1}^\\pi=\\theta_n^\\pi+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^B k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\psi(s_{n,b}),\\quad k_0(s)=1+x_s/2."
+    },
+    {
+      "eq_id": "M3",
+      "role": "Frozen behavior baseline parameter update and bounded varepsilon-mixture behavior policy",
+      "latex": "\\theta_{n+1}^\\mu=\\theta_n^\\mu,\\quad \\mu_n(a\\mid s)=(1-\\varepsilon)\\pi_n(a\\mid s)+\\varepsilon\\mu_0(a\\mid s),\\quad \\varepsilon=1/4."
+    },
+    {
+      "eq_id": "M4",
+      "role": "One-step TD residual projection with explicit 1/sqrt(N) Critic fields, action-conditioned state sampling, and episodic uniform reset",
+      "latex": "\\Delta_{n,b}=r_{n,b}+\\gamma w_n^\\top\\phi(s'_{n,b})/\\sqrt{N}-w_n^\\top\\phi(s_{n,b})/\\sqrt{N}, a_{n,b}\\sim\\mu_n(\\cdot|s_{n,b}), s'_{n,b}\\sim P(\\cdot|s_{n,b},a_{n,b}), s_{n,1}\\sim 1/S."
+    },
+    {
+      "eq_id": "M5",
+      "role": "Policy mean fields with 1/sqrt(M) scaling and baseline offset, unique mean gap tau, and target action residual R",
+      "latex": "m_{\\pi,n}(s)=\\theta_n^{\\pi\\top}\\psi(s)/\\sqrt{M}, m_{\\mu,n}(s)=b_\\mu+\\theta_n^{\\mu\\top}\\psi(s)/\\sqrt{M}, \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}), R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})."
+    },
+    {
+      "eq_id": "M6",
+      "role": "Exact off-policy action importance sampling ratio retaining variance prefactor and tight upper bound 4/3",
+      "latex": "L_{n,b}=(\\sigma_\\mu/\\sigma_\\pi)\\exp(-R_{n,b}^2/(2\\sigma_\\pi^2)+(R_{n,b}-\\tau_{n,b})^2/(2\\sigma_\\mu^2)), \\rho_{n,b}=L_{n,b}/((1-\\varepsilon)L_{n,b}+\\varepsilon)\\in(0,\\frac{4}{3}]."
+    }
+  ]
+}

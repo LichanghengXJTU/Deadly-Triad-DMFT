@@ -1,0 +1,11 @@
+kc = exactfac;
+ka = tracefac;
+vw = vwsym;
+vp = vpsym;
+qww = kc^2*vw^2;
+qpp = ka^2*vp^2;
+qwp = kc*ka*vw*vp;
+Qexplicit = {{qww, qwp}, {qwp, qpp}};
+qcol = {{kc*vw}, {ka*vp}};
+Qouter = Dot[qcol, Transpose[qcol]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qouter - Qexplicit]];

@@ -1,0 +1,16 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etap/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+invSN = 1/Sqrt[Ndim];
+invSM = 1/Sqrt[Mdim];
+Fw = rho*fs*Del;
+Fpi = rho*fs*Del*Ract/sigpi^2;
+Feta = iprime + gamma*rho*fs - flsp;
+SfourierLHS = Xhatw*(wNext - wn - cw*Fw*phis) + Xhatpi*(thetaPiNext - thetaPiN - cpi*Fpi*psis) + Xhatmu*(thetaMuNext - thetaMuN) + Xhateta*(Xnexteta - Xneta - ceta*Feta*psisp) + XhatDel*(Del - rterm - gamma*wn*phisp*invSN + wn*phis*invSN) + Xhattau*(tau - bmu - thetaMuN*psis*invSM + thetaPiN*psis*invSM) + XhatR*(Ract - aact + thetaPiN*psis*invSM) + fhatcur*(fs - (1 + invSM*Xneta*psis)) + fhat*(flsp - (1 + invSM*Xneta*psisp));
+Skin = Xhatw*(wNext - wn) + Xhatpi*(thetaPiNext - thetaPiN) + Xhatmu*(thetaMuNext - thetaMuN) + Xhateta*(Xnexteta - Xneta) + XhatDel*(Del - rterm) + Xhattau*(tau - bmu) + XhatR*(Ract - aact) + fhatcur*(fs - 1) + fhat*(flsp - 1);
+Jphi = -cw*Fw*Xhatw + XhatDel*wn*invSN;
+Jphip = -gamma*XhatDel*wn*invSN;
+Jpsi = -cpi*Fpi*Xhatpi + Xhattau*(thetaPiN - thetaMuN)*invSM + XhatR*thetaPiN*invSM - fhatcur*Xneta*invSM;
+Jpsip = -ceta*Feta*Xhateta - fhat*Xneta*invSM;
+AssertZero["step03_fourier_current_split", Simplify[Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis + Jpsip*psisp)]]];

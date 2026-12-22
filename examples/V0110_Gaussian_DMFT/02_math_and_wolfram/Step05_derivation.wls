@@ -1,0 +1,17 @@
+HDD = d1^2 + d2^2;
+HDt = d1*t1 + d2*t2;
+Htt = t1^2 + t2^2;
+Qww = c1^2 + c2^2;
+Qwp = c1*f1 + c2*f2;
+Qpp = f1^2 + f2^2;
+UwD = c1*d1 + c2*d2;
+Uwt = c1*t1 + c2*t2;
+UpD = f1*d1 + f2*d2;
+Upt = f1*t1 + f2*t2;
+Scompact = -(1/2)*((xD*d1 + xT*t1 + xW*c1 + xP*f1)^2 + (xD*d2 + xT*t2 + xW*c2 + xP*f2)^2);
+Sgrouped = -(1/2)*(HDD*xD^2 + 2*HDt*xD*xT + Htt*xT^2 + Qww*xW^2 + 2*Qwp*xW*xP + Qpp*xP^2 + 2*UwD*xD*xW + 2*Uwt*xT*xW + 2*UpD*xD*xP + 2*Upt*xT*xP);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qraw = cww*Fw^2 + 2*cwp*Fw*Fp + cpp*Fp^2;
+Qblocks = cww*kc^2*Gw^2 + 2*cwp*kc*ka*Gw*Gpi + cpp*ka^2*Gpi^2;
+Qsub = Expand[Qraw /. {Fw -> kc*Gw, Fp -> ka*Gpi}];
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsub - Qblocks]];

@@ -1,0 +1,16 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "etaw", "etapi"];
+tdDirect = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdGrouped = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdDirect - tdGrouped]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+fstar = dcurr/qcurr;
+Ract = aact - mpival;
+Fw = fstar*rhoVal*Deltaval*phiVal;
+Fpi = fstar*rhoVal*Deltaval*(Ract/sigpi^2)*psiVal;
+logGauss = -(Ract^2)/(2*sigpi^2);
+scoreAct = D[logGauss, mpival];
+forceDirect = cw*Fw + cpi*Fpi;
+forceAlt = kw*(fstar*rhoVal*Deltaval*phiVal/Sqrt[Bbatch]) + cpi*fstar*rhoVal*Deltaval*scoreAct*psiVal;
+AssertZero["step02_force_and_coupling_scaling", Simplify[forceDirect - forceAlt]];

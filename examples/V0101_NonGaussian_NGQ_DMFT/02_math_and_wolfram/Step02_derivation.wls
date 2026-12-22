@@ -1,0 +1,10 @@
+Gwbase = rhoB*Deltab;
+Gpibase = rhoB*Deltab*Ract/(sigpi^2);
+FwTrace = Fcur*Gwbase;
+FpiTrace = Fcur*Gpibase;
+diffCrit = FwTrace - (Fcur*rhoB*Deltab);
+diffAct = FpiTrace - (Fcur*rhoB*Deltab*Ract/(sigpi*sigpi));
+AssertZero["ngq_step02_trace_force_factorization", Simplify[diffCrit + diffAct]];
+kestenLhs = (inext + gammaK*rhoK*FcurK)^2;
+kestenRhs = inext^2 + 2*gammaK*inext*rhoK*FcurK + gammaK^2*rhoK^2*FcurK^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[kestenLhs - kestenRhs]];

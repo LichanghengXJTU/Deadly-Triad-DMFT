@@ -1,0 +1,12 @@
+DeclarePositive["etaw", "etapi", "etaf", "Bbatch", "Ndim", "Mdim", "sigpi"];
+Fw = Fcur*rho*Dcur;
+Fpi = feta*rho*Dcur*Ract/sigpi^2;
+Geta = inext + gamma*rho*feta - fetaNext;
+Jphi = -hatw*etaw*Fw/(Bbatch*Sqrt[Ndim]) + Dhat*wCur/Sqrt[Ndim];
+JphiP = -gamma*Dhat*wCur/Sqrt[Ndim];
+JpsiS = -hatpi*etapi*Fpi/(Bbatch*Sqrt[Mdim]) + tauhat*(thpiCur - thmuCur)/Sqrt[Mdim];
+JpsiP = -hate*etaf*Geta/(Bbatch*Sqrt[Mdim]);
+Skin = hatw*(wNext - wCur) + hatpi*(thpiNext - thpiCur) + hatmu*(thmuNext - thmuCur) + hate*(etaNext - etaCur) + Dhat*(Dcur - r) + tauhat*(taucur - bmu) + Fhat*(Fnext - inext - gamma*rho*Fcur);
+Sfeat = Jphi*phis + JphiP*phisNext + JpsiS*psis + JpsiP*psisNext;
+Stot = hatw*(wNext - wCur) + hatpi*(thpiNext - thpiCur) + hatmu*(thmuNext - thmuCur) + hate*(etaNext - etaCur) + Dhat*(Dcur - r + wCur*phis/Sqrt[Ndim] - gamma*wCur*phisNext/Sqrt[Ndim]) + tauhat*(taucur - bmu + (thpiCur - thmuCur)*psis/Sqrt[Mdim]) + Fhat*(Fnext - inext - gamma*rho*Fcur) - hatw*etaw*Fw*phis/(Bbatch*Sqrt[Ndim]) - hatpi*etapi*Fpi*psis/(Bbatch*Sqrt[Mdim]) - hate*etaf*Geta*psisNext/(Bbatch*Sqrt[Mdim]);
+AssertZero["ngq_step03_fourier_trace_split", Expand[Stot - (Skin + Sfeat)]];

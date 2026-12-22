@@ -1,0 +1,13 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "gamma", "etaw", "etapi"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+invSqrtN = 1/Sqrt[Ndim];
+invSqrtM = 1/Sqrt[Mdim];
+sigpi2 = sigpi^2;
+SfourierLHS = Xhatw*(wnext - wcur - cw*fstar*rhoImp*Delta*phis) + Xhatpi*(spiNext - spiCur - cpi*rhoImp*Delta*Ract*psis/sigpi2) + Xhatmu*(smuNext - smuCur) + Dhat*(Delta - rLoc - gamma*wcur*phisp*invSqrtN + wcur*phis*invSqrtN) + That*(tauLoc - bmu + (spiCur - smuCur)*psis*invSqrtM);
+Skin = Xhatw*(wnext - wcur) + Xhatpi*(spiNext - spiCur) + Xhatmu*(smuNext - smuCur) + Dhat*(Delta - rLoc) + That*(tauLoc - bmu);
+Jphi = -cw*fstar*rhoImp*Delta*Xhatw + Dhat*wcur*invSqrtN;
+Jphip = -gamma*Dhat*wcur*invSqrtN;
+Jpsi = -cpi*rhoImp*Delta*Ract*Xhatpi/sigpi2 + That*(spiCur - smuCur)*invSqrtM;
+Srhs = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - Srhs]];

@@ -1,0 +1,12 @@
+feta = 1 + etapsi/Sqrt[Mdim];
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+Fw = feta*Gw;
+Fpi = Ftr*Gpi;
+forceLhs = Fw + Fpi;
+forceRhs = rho*Delta*(feta + Ftr*Ract/sigpi^2);
+AssertZero["ngq_step02_trace_force_factorization", Simplify[forceLhs - forceRhs]];
+Fnext = inext + gamma*rho*Fcur;
+momentLhs = Fnext^2;
+momentRhs = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[momentLhs - momentRhs]];

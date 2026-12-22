@@ -1,0 +1,15 @@
+Fval = ftr;
+xs = xtrace;
+xsp = xtraceNext;
+dss = deltaSS;
+Kstar = 1 + xs*xsp + dss;
+prefNG = Fval^2*Kstar/2;
+a1 = j1;
+a2 = j2;
+a3 = j3;
+a4 = j4;
+a5 = j5;
+a6 = j6;
+ScompactNG = prefNG*(a1 + a2 + a3 + a4 + a5 + a6)^2;
+SexplicitNG = prefNG*(a1*a1 + a1*a2 + a1*a3 + a1*a4 + a1*a5 + a1*a6 + a2*a1 + a2*a2 + a2*a3 + a2*a4 + a2*a5 + a2*a6 + a3*a1 + a3*a2 + a3*a3 + a3*a4 + a3*a5 + a3*a6 + a4*a1 + a4*a2 + a4*a3 + a4*a4 + a4*a5 + a4*a6 + a5*a1 + a5*a2 + a5*a3 + a5*a4 + a5*a5 + a5*a6 + a6*a1 + a6*a2 + a6*a3 + a6*a4 + a6*a5 + a6*a6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

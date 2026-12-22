@@ -1,0 +1,16 @@
+DeclarePositive["B"];
+A1 = L1 - F1;
+A2 = L2;
+A3 = L3 - F2;
+Scompact = Skin - (1/2)*(A1*(K11*A1 + K12*A2 + K13*A3) + A2*(K12*A1 + K22*A2 + K23*A3) + A3*(K13*A1 + K23*A2 + K33*A3));
+Hraw = L1*(K11*L1 + K12*L2 + K13*L3) + L2*(K12*L1 + K22*L2 + K23*L3) + L3*(K13*L1 + K23*L2 + K33*L3);
+Uraw = F1*(K11*L1 + K12*L2 + K13*L3) + F2*(K13*L1 + K23*L2 + K33*L3);
+Qraw = F1*(K11*F1 + K13*F2) + F2*(K13*F1 + K33*F2);
+Hnorm = Hraw/B^2;
+Unorm = Uraw/B;
+Sgrouped = Skin - (1/2)*(B^2*Hnorm - 2*B*Unorm + Qraw);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qform = Fw*(Kww*Fw + Kwp*Fp) + Fp*(Kpw*Fw + Kpp*Fp);
+Qsub = Qform /. {Fw -> kc*Gw, Fp -> ka*Gpi};
+Qblocks = kc^2*Kww*Gw^2 + kc*ka*Kwp*Gw*Gpi + ka*kc*Kpw*Gpi*Gw + ka^2*Kpp*Gpi^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsub - Qblocks]];

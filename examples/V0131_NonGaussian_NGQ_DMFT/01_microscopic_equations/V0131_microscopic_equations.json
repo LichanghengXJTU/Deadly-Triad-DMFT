@@ -1,0 +1,170 @@
+{
+  "config_id": "V0131",
+  "dmft_route": "NGQ_11_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu",
+    "eta"
+  ],
+  "equation_count": 9,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "theta_n^pi",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector at outer step n"
+    },
+    {
+      "symbol": "theta_n^mu",
+      "base_root": "theta",
+      "meaning": "baseline behavior mean parameter vector at outer step n"
+    },
+    {
+      "symbol": "eta_n",
+      "base_root": "eta",
+      "meaning": "learned emphatic state-multiplier parameter vector"
+    },
+    {
+      "symbol": "F_{n,b}",
+      "base_root": "F",
+      "meaning": "emphatic followon scalar trace"
+    },
+    {
+      "symbol": "Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual projection"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "baseline behavior mean field with b_mu offset"
+    },
+    {
+      "symbol": "tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "unique policy-mean gap m_mu - m_pi"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a - m_pi"
+    },
+    {
+      "symbol": "rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Gaussian likelihood ratio including sigma_mu/sigma_pi prefactor"
+    },
+    {
+      "symbol": "f_{\\eta,n}(s)",
+      "base_root": "f",
+      "meaning": "learned critic state multiplier 1 + eta^T psi / sqrt(M)"
+    },
+    {
+      "symbol": "i_n(s)",
+      "base_root": "i",
+      "meaning": "objective-induced state interest"
+    },
+    {
+      "symbol": "p_0(s)",
+      "base_root": "p",
+      "meaning": "uniform deployment start law 1/S"
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "dynamic stationary state distribution induced by behavior policy mu_n"
+    },
+    {
+      "symbol": "P_{\\mu_n}(s'|s)",
+      "base_root": "P",
+      "meaning": "behavior-marginalized transition kernel"
+    },
+    {
+      "symbol": "phi(s)",
+      "base_root": "phi",
+      "meaning": "critic state feature map in R^N"
+    },
+    {
+      "symbol": "psi(s)",
+      "base_root": "psi",
+      "meaning": "actor/eta state feature map in R^M"
+    },
+    {
+      "symbol": "r_{n,b}",
+      "base_root": "r",
+      "meaning": "one-step reward along sampled trajectory"
+    },
+    {
+      "symbol": "a_{n,b}",
+      "base_root": "a",
+      "meaning": "behavior action sampled from mu_n"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "sampled state at batch position b"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update with learned emphatic state multiplier and 1/sqrt(N) scaling",
+      "latex": "w_{n+1} = w_n + \\frac{\\eta_w}{B\\sqrt{N}} \\sum_{b=1}^{B} f_{\\eta,n}(s_{n,b}) \\rho_{n,b} \\Delta_{n,b} \\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update with trace multiplier, score scaling 1/sigma_pi^2, and 1/sqrt(M) scaling",
+      "latex": "\\theta_{n+1}^{\\pi} = \\theta_n^{\\pi} + \\frac{\\eta_\\pi}{B\\sqrt{M}} \\sum_{b=1}^{B} F_{n,b} \\rho_{n,b} \\Delta_{n,b} \\frac{R_{n,b}}{\\sigma_\\pi^2} \\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector freeze and bounded varepsilon-mixture behavior law",
+      "latex": "\\theta_{n+1}^{\\mu} = \\theta_n^{\\mu}, \\quad \\pi_n(a\\mid s) = \\mathcal{N}(a; m_{\\pi,n}(s), \\sigma_\\pi^2), \\quad \\mu_0(a\\mid s) = \\mathcal{N}(a; m_{\\mu,n}(s), \\sigma_\\mu^2), \\quad \\mu_n(a\\mid s) = (1-\\varepsilon)\\pi_n(a\\mid s) + \\varepsilon \\mu_0(a\\mid s)"
+    },
+    {
+      "eq_id": "M4",
+      "role": "Emphatic followon scalar trace recursion",
+      "latex": "F_{n,b+1} = i_n(s'_{n,b}) + \\gamma \\rho_{n,b} F_{n,b}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "Learned emphatic state-multiplier update with explicit 1 + baseline offset",
+      "latex": "f_{\\eta,n}(s) = 1 + \\frac{\\eta_n^\\top \\psi(s)}{\\sqrt{M}}, \\quad \\eta_{n+1} = \\eta_n + \\frac{\\eta_f}{B\\sqrt{M}} \\sum_{b=1}^{B} \\left( i_n(s'_{n,b}) + \\gamma \\rho_{n,b} f_{\\eta,n}(s_{n,b}) - f_{\\eta,n}(s'_{n,b}) \\right) \\psi(s'_{n,b})"
+    },
+    {
+      "eq_id": "M6",
+      "role": "One-step high-dimensional TD residual projection with sampling law and 1/sqrt(N) critic scaling",
+      "latex": "\\Delta_{n,b} = r_{n,b} + \\gamma \\frac{w_n^\\top \\phi(s'_{n,b})}{\\sqrt{N}} - \\frac{w_n^\\top \\phi(s_{n,b})}{\\sqrt{N}}, \\quad s'_{n,b} \\sim P(. \\mid s_{n,b}, a_{n,b}), \\quad a_{n,b} \\sim \\mu_n(. \\mid s_{n,b})"
+    },
+    {
+      "eq_id": "M7",
+      "role": "Policy mean fields with 1/sqrt(M) and b_mu offset, unique gap tau, and target action residual R",
+      "latex": "m_{\\pi,n}(s) = \\theta_n^{\\pi}\\cdot\\psi(s)/\\sqrt{M}, \\quad m_{\\mu,n}(s) = b_\\mu + \\theta_n^{\\mu}\\cdot\\psi(s)/\\sqrt{M} \\ (b_\\mu=0.3), \\quad \\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b}), \\quad R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "eq_id": "M8",
+      "role": "Off-policy action importance sampling ratio with variance prefactor and tight upper bound",
+      "latex": "\\rho_{n,b} = \\frac{L_{n,b}}{(1-\\varepsilon)L_{n,b} + \\varepsilon} \\in (0, \\frac{1}{1-\\varepsilon}] = (0, \\frac{4}{3}], \\quad L_{n,b} = \\frac{\\sigma_\\mu}{\\sigma_\\pi} \\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2} + \\frac{(R_{n,b} - \\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
+    },
+    {
+      "eq_id": "M9",
+      "role": "Objective-induced state interest, dynamic behavior-marginalized transition kernel, stationary law, and episodic reset sampling law",
+      "latex": "i_n(s) = \\frac{(1-\\gamma)p_0(s)}{q_{\\mu_n}(s)}, \\quad p_0(s) = \\frac{1}{S}, \\quad S=128, \\quad s_{n,1} \\sim p_0, \\quad s_{n,b+1} = s'_{n,b} \\sim P(. \\mid s_{n,b}, a_{n,b}), \\quad P_{\\mu_n}(s'\\mid s) = \\sum_{a}\\mu_n(a\\mid s)P(s'\\mid s,a), \\quad q_{\\mu_n}P_{\\mu_n} = q_{\\mu_n}"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "config_id": "V0110",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual at state s_{n,b} and action a_{n,b} with explicit 1/sqrt(N) critic scaling"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio bounded by 0 < rho_{n,b} <= 1/(1-varepsilon)=4/3 using dynamic per-step P_{mu_n}, q_{mu_n}"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "unique policy mean gap m_{mu,n}(s_{n,b}) - m_{pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a_{n,b} - m_{pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Gaussian likelihood ratio prefactor (sigma_mu/sigma_pi) exp(-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2))"
+    },
+    {
+      "symbol": "m_{\\pi,n}",
+      "base_root": "m",
+      "meaning": "target actor policy mean field with 1/sqrt(M) feature scaling"
+    },
+    {
+      "symbol": "m_{\\mu,n}",
+      "base_root": "m",
+      "meaning": "baseline behavior mean field with b_mu offset and 1/sqrt(M) feature scaling"
+    },
+    {
+      "symbol": "f_n^*",
+      "base_root": "f",
+      "meaning": "exact current-policy discounted occupancy ratio d_{pi_n,gamma}(s)/q_{mu_n}(s)"
+    },
+    {
+      "symbol": "\\mu_n(a\\mid s)",
+      "base_root": "mu",
+      "meaning": "behavior action mixture (1-varepsilon) pi_n(a|s)+varepsilon mu_0(a|s)"
+    },
+    {
+      "symbol": "P_{\\mu_n}",
+      "base_root": "P",
+      "meaning": "dynamic behavior transition kernel P_{mu_n}=(1-varepsilon)P_{pi_n}+varepsilon P_{mu_0} updated per outer step n"
+    },
+    {
+      "symbol": "q_{\\mu_n}",
+      "base_root": "q",
+      "meaning": "stationary distribution of P_{mu_n} updated dynamically per outer step n"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic_batch_update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target_actor_batch_update",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^{B}f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior_policy_parameter_update",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu}\\quad(\\eta_\\mu=0)"
+    },
+    {
+      "eq_id": "M4",
+      "role": "one_step_td_residual_projection_with_sampling_law",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\frac{\\gamma w_n^{\\top}\\phi(s_{n,b+1})-w_n^{\\top}\\phi(s_{n,b})}{\\sqrt{N}},\\; s_{n,1}\\sim\\frac{1}{S},\\; s_{n,b+1}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})"
+    },
+    {
+      "eq_id": "M5",
+      "role": "policy_mean_fields_gap_and_target_residual",
+      "latex": "m_{\\pi,n}(s)=(\\theta_n^{\\pi})^{\\top}\\psi(s)/\\sqrt{M},\\quad m_{\\mu,n}(s)=b_\\mu+(\\theta_n^{\\mu})^{\\top}\\psi(s)/\\sqrt{M},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})\n-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "eq_id": "M6",
+      "role": "off_policy_action_importance_ratio_with_behavior_mixture_and_dynamic_P_mu_q_mu",
+      "latex": "\\mu_n(a\\mid s)=(1-\\varepsilon)\\pi_n(a\\mid s)+\\varepsilon\\mu_0(a\\mid s),\\quad L_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}\n+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}),\\quad \\rho_{n,b}=\\frac{L_{n,b}}{(1-\\varepsilon)L_{n,b}+\\varepsilon}\\in(0,\\frac{1}{1-\\varepsilon}]=(0,\\frac{4}{3}]"
+    }
+  ]
+}

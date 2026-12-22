@@ -1,0 +1,18 @@
+DeclarePositive["rho", "gamma"];
+DeclarePositive["sigpi", "Bbatch"];
+DeclarePositive["Ndim", "Mdim"];
+DeclarePositive["feta", "Ftr"];
+DeclarePositive["Delta", "Ract"];
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+Fw = feta*Gw;
+Fpi = Ftr*Gpi;
+LHSforce = Fw*phiv/Sqrt[Ndim] + Fpi*psiv/Sqrt[Mdim];
+RHSforce = feta*rho*Delta*phiv/Sqrt[Ndim] + Ftr*rho*Delta*Ract*psiv/(sigpi^2*Sqrt[Mdim]);
+AssertZero["ngq_step02_trace_force_factorization", Simplify[LHSforce - RHSforce]];
+inext = ival;
+Fcur = Fval;
+Fnext = inext + gamma*rho*Fcur;
+FnextSq = Expand[Fnext^2];
+KestenRhs = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[FnextSq - KestenRhs]];

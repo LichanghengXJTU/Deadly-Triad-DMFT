@@ -1,0 +1,18 @@
+z1 = {{z11}, {z12}};
+z2 = {{z21}, {z22}};
+dz1 = {{dz11}, {dz12}};
+dz2 = {{dz21}, {dz22}};
+w1 = a;
+w2 = 1 - a;
+zbar = w1*z1 + w2*z2;
+dzbar = w1*dz1 + w2*dz2;
+znextbarWeighted = w1*(z1 + dz1) + w2*(z2 + dz2);
+meanDiff = znextbarWeighted - zbar - dzbar;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[Tr[Dot[Transpose[meanDiff], meanDiff]]]];
+szz = w1*Dot[z1 - zbar, Transpose[z1 - zbar]] + w2*Dot[z2 - zbar, Transpose[z2 - zbar]];
+cng = w1*Dot[z1 - zbar, Transpose[dz1 - dzbar]] + w2*Dot[z2 - zbar, Transpose[dz2 - dzbar]];
+sdd = w1*Dot[dz1 - dzbar, Transpose[dz1 - dzbar]] + w2*Dot[dz2 - dzbar, Transpose[dz2 - dzbar]];
+mParticle = w1*Dot[z1 + dz1 - zbar - dzbar, Transpose[z1 + dz1 - zbar - dzbar]] + w2*Dot[z2 + dz2 - zbar - dzbar, Transpose[z2 + dz2 - zbar - dzbar]];
+mFormula = szz + cng + Transpose[cng] + sdd;
+covDiff = mParticle - mFormula;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[Dot[Transpose[covDiff], covDiff]]]];

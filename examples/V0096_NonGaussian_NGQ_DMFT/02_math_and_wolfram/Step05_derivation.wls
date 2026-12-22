@@ -1,0 +1,16 @@
+Kmat = {{k11, k12}, {k12, k22}};
+kcVec = {{kc1}, {kc2}};
+kaVec = {{ka1}, {ka2}};
+Qww = Expand[Dot[Transpose[kcVec], Kmat, kcVec][[1,1]]];
+Qpp = Expand[Dot[Transpose[kaVec], Kmat, kaVec][[1,1]]];
+Qwp = Expand[Dot[Transpose[kcVec], Kmat, kaVec][[1,1]]];
+Qpw = Expand[Dot[Transpose[kaVec], Kmat, kcVec][[1,1]]];
+QwwExplicit = k11*kc1^2 + 2*k12*kc1*kc2 + k22*kc2^2;
+QppExplicit = k11*ka1^2 + 2*k12*ka1*ka2 + k22*ka2^2;
+QwpExplicit = k11*kc1*ka1 + k12*kc1*ka2 + k12*kc2*ka1 + k22*kc2*ka2;
+Qcombined = Expand[Dot[Transpose[kcVec + kaVec], Kmat, kcVec + kaVec][[1,1]]];
+Qgroup = Expand[Qww + Qpp + Qwp + Qpw];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qcombined - Qgroup]];
+AssertZero["ngq_step05_Qww_exact_squared", Simplify[Qww - QwwExplicit]];
+AssertZero["ngq_step05_Qpp_trace_squared", Simplify[Qpp - QppExplicit]];
+AssertZero["ngq_step05_Qwp_exact_trace_mixed", Simplify[Qwp - QwpExplicit]];

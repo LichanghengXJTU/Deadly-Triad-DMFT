@@ -1,0 +1,14 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+invQuad = (Transpose[uVec] . Inverse[Hmat] . uVec)[[1, 1]];
+cofactorQuad = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[invQuad - cofactorQuad]];
+p12 = 1 - p11;
+p22 = 1 - p21;
+wNew11 = p11*w11 + p21*w21;
+wNew12 = p11*w12 + p21*w22;
+wNew21 = p12*w11 + p22*w21;
+wNew22 = p12*w12 + p22*w22;
+massOld = w11 + w12 + w21 + w22;
+massNew = wNew11 + wNew12 + wNew21 + wNew22;
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massNew - massOld]];

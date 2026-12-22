@@ -1,0 +1,16 @@
+DeclarePositive["om1"];
+DeclarePositive["zval"];
+om2 = 1 - om1;
+lhsMean = om1*(zval + d1) + om2*(zval + d2);
+rhsMean = zval + om1*d1 + om2*d2;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[lhsMean - rhsMean]];
+Zmat = {{z11, z12}, {z21, z22}};
+Dmat = {{d11, d12}, {d21, d22}};
+SigZZ = Dot[Zmat, Transpose[Zmat]];
+SigDD = Dot[Dmat, Transpose[Dmat]];
+Cng = Dot[Zmat, Transpose[Dmat]];
+lhsCov = Dot[Zmat + Dmat, Transpose[Zmat + Dmat]];
+rhsCov = SigZZ + Cng + Transpose[Cng] + SigDD;
+covDiff = lhsCov - rhsCov;
+covNorm = Tr[Dot[Transpose[covDiff], covDiff]];
+AssertZero["ngq_step10_frechet_cov_evolution", Expand[covNorm]];

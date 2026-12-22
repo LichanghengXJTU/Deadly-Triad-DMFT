@@ -1,0 +1,89 @@
+{
+  "config_id": "V0115",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "frozen critic state weight 1 + 0.5 x_s"
+    },
+    {
+      "symbol": "f_n^*(s)",
+      "base_root": "f",
+      "meaning": "exact current-policy discounted occupancy ratio d_{pi_n,gamma}(s)/q_{mu_n}(s)"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "baseline-policy mean gap m_{mu,n} - m_{pi,n}"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a_{n,b} - m_{pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "likelihood ratio prefactor between current and baseline policies"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "b_\\mu",
+      "base_root": "b",
+      "meaning": "baseline mean offset b_mu = 0.3"
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "stationary state distribution under behavior kernel P_{mu_n}"
+    },
+    {
+      "symbol": "d_{\\pi_n,\\gamma}(s)",
+      "base_root": "d",
+      "meaning": "discounted state occupancy under current policy pi_n"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{\\phi(s_{n,b})}{\\sqrt{N}},\\quad k_0(s)=1+0.5 x_s."
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update with exact occupancy multiplier",
+      "latex": "\\theta_{n+1}^\\pi=\\theta_n^\\pi+\n\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\frac{\\psi(s_{n,b})}{\\sqrt{M}},\\quad f_n^*(s)=d_{\\pi_n,\\gamma}(s)/q_{\\mu_n}(s)."
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update and dynamic behavior kernel",
+      "latex": "\\theta_{n+1}^\\mu=\\theta_n^\\mu\\quad(\\eta_\\mu=0),\\quad \\mu_n(a\\mid s)=(1-\\varepsilon)\\pi_n(a\\mid s)+\\varepsilon\\mu_0(a\\mid s),\\quad P_{\\mu_n}=(1-\\varepsilon)P_{\\pi_n}+\\varepsilon P_{\\mu_0}."
+    },
+    {
+      "eq_id": "M4",
+      "role": "One-step high-dimensional TD residual with episodic sampling law",
+      "latex": "\\Delta_{n,b}=r_{n,b}+\\gamma w_n^\\top\\phi(s'_{n,b})/\\sqrt{N}\n-w_n^\\top\\phi(s_{n,b})/\\sqrt{N},\\quad s_{n,1}\\sim p_0=1/S\\quad(S=128),\\quad a_{n,b}\\sim\\mu_n(\\cdot\\mid s_{n,b}),\\quad s'_{n,b}=s_{n,b+1}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})\\quad(b<B)."
+    },
+    {
+      "eq_id": "M5",
+      "role": "Policy mean fields, baseline offset, unique gap, and target action residual",
+      "latex": "m_{\\pi,n}(s)=\\theta_n^{\\pi\\top}\\psi(s)/\\sqrt{M},\\quad m_{\\mu,n}(s)=b_\\mu+\n\\theta_n^{\\mu\\top}\\psi(s)/\\sqrt{M},\\quad b_\\mu=0.3,\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})."
+    },
+    {
+      "eq_id": "M6",
+      "role": "Off-policy action importance sampling ratio with variance prefactor and tight bound",
+      "latex": "L_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp(-R_{n,b}^2/(2\\sigma_\\pi^2)+\n(R_{n,b}-\\tau_{n,b})^2/(2\\sigma_\\mu^2)),\\quad \\rho_{n,b}=L_{n,b}/((1-\\varepsilon)L_{n,b}+\\varepsilon)\\in(0,1/(1-\\varepsilon)]=(0,4/3],\\quad \\varepsilon=0.25."
+    }
+  ]
+}

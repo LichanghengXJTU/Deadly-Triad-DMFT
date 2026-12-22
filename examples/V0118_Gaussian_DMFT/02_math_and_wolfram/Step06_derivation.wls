@@ -1,0 +1,15 @@
+DeclarePositive["kw", "kpi", "Bbatch"];
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+PhiW = cw^2*Qww*hatwsq - 2*cw*(UwD - UwT)*hatww + (HDD - 2*HDt + Htt)*wsq;
+PhiPi = cpi^2*Qpp*hatpsq - 2*cpi*UpiD*hatpdiff + Hpp*psq + 2*Hpm*pmcross + Hmm*musq;
+PhiCross = 2*cw*cpi*Qwp*hatwpi;
+OH = HDD + HDt + Htt + Hpp + Hpm + Hmm;
+OU = UwD + UwT + UpiD;
+OQ = Qww + Qpp + Qwp;
+LambdaPairing = lamH*OH + lamU*OU + lamQ*OQ;
+Spair = (1/2)*LambdaPairing;
+SAC = -(1/2)*(PhiW + PhiPi + PhiCross) + (1/2)*LambdaPairing;
+StrajSum = -LambdaPairing;
+SGAsum = -(1/2)*PhiW - (1/2)*PhiPi - (1/2)*PhiCross;
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

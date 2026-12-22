@@ -1,0 +1,14 @@
+k0val = 1 + xcur/2;
+q1 = DeltaH*wcur;
+q2 = -(etaw/Bbatch)*k0val*rho*DeltaH*wH;
+q3 = -gam*DeltaH*wcur;
+q4 = tauH*thPiCur;
+q5 = -tauH*thMuCur;
+q6 = -(etapi/Bbatch)*Ftr*rho*DeltaH*Ract*thPiH/sigpi^2;
+Kcc = 1 + xcur*xcur + 1;
+Knn = 1 + xnext*xnext + 1;
+Kcn = 1 + xcur*xnext;
+Kps = 1 + xcur*xcur + 1;
+ScompactNG = -(1/2)*((Kcc/Ndim)*(q1 + q2)^2 + 2*(Kcn/Ndim)*(q1 + q2)*q3 + (Knn/Ndim)*q3^2 + (Kps/Mdim)*(q4 + q5 + q6)^2);
+SexplicitNG = -(1/2)*((Kcc/Ndim)*q1*q1 + (Kcc/Ndim)*q1*q2 + (Kcn/Ndim)*q1*q3 + (Kcc/Ndim)*q2*q1 + (Kcc/Ndim)*q2*q2 + (Kcn/Ndim)*q2*q3 + (Kcn/Ndim)*q3*q1 + (Kcn/Ndim)*q3*q2 + (Knn/Ndim)*q3*q3 + 0*q1*q4 + 0*q1*q5 + 0*q1*q6 + 0*q2*q4 + 0*q2*q5 + 0*q2*q6 + 0*q3*q4 + 0*q3*q5 + 0*q3*q6 + 0*q4*q1 + 0*q4*q2 + 0*q4*q3 + 0*q5*q1 + 0*q5*q2 + 0*q5*q3 + 0*q6*q1 + 0*q6*q2 + 0*q6*q3 + (Kps/Mdim)*q4*q4 + (Kps/Mdim)*q4*q5 + (Kps/Mdim)*q4*q6 + (Kps/Mdim)*q5*q4 + (Kps/Mdim)*q5*q5 + (Kps/Mdim)*q5*q6 + (Kps/Mdim)*q6*q4 + (Kps/Mdim)*q6*q5 + (Kps/Mdim)*q6*q6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

@@ -1,0 +1,17 @@
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+ceta = keta/Sqrt[Bbatch];
+Htraj = cw^2*Hww + cpi^2*Hpp + ceta^2*Hee + 2*cw*cpi*Hwp + 2*cw*ceta*Hwe + 2*cpi*ceta*Hpe;
+Utraj = cw*Uw + cpi*Up + ceta*Ue;
+Qtraj = cw^2*Qww + cpi^2*Qpp + ceta^2*Qee + 2*cw*cpi*Qwp + 2*cw*ceta*Qwe + 2*cpi*ceta*Qpe;
+Etraj = -(1/2)*Htraj - Utraj - (1/2)*Qtraj;
+Emacro = -(1/2)*Hmacro - Umacro - (1/2)*Qmacro;
+LamMacro = lH*Hmacro + lU*Umacro + lQ*Qmacro;
+LamTraj = lH*Htraj + lU*Utraj + lQ*Qtraj;
+Spair = Emacro + LamMacro;
+SAC = -(1/2)*LamTraj;
+StrajSum = Skin - (1/2)*LamTraj;
+SGAsum = Skin + Etraj;
+Diff = Spair + SAC + StrajSum - SGAsum;
+DiffConstrained = Diff /. {Hmacro -> Htraj, Umacro -> Utraj, Qmacro -> Qtraj};
+AssertZero["step06_macro_three_part_cancellation", Simplify[DiffConstrained]];

@@ -1,0 +1,12 @@
+Kmat = {{k11,k12,k13,k14,k15,k16},{k21,k22,k23,k24,k25,k26},{k31,k32,k33,k34,k35,k36},{k41,k42,k43,k44,k45,k46},{k51,k52,k53,k54,k55,k56},{k61,k62,k63,k64,k65,k66}};
+j1 = Dhat*wcur/Sqrt[Ndim];
+j2 = -(etaw/Bbatch)*fstar*rho*Deltaval*Whatnext/Sqrt[Ndim];
+j3 = -gammaval*Dhat*wcur/Sqrt[Ndim];
+j4 = -That*thetamu/Sqrt[Mdim];
+j5 = That*thetapi/Sqrt[Mdim];
+j6 = -(etapi/Bbatch)*Ftr*rho*Deltaval*Ract/(sigpival^2)*Phatnext/Sqrt[Mdim];
+Jcol = {{j1},{j2},{j3},{j4},{j5},{j6}};
+Quadmat = Dot[Transpose[Jcol], Kmat, Jcol];
+ScompactNG = (1/2)*Quadmat[[1,1]];
+SexplicitNG = (1/2)*(j1*j1*k11 + j1*j2*k12 + j1*j3*k13 + j1*j4*k14 + j1*j5*k15 + j1*j6*k16 + j2*j1*k21 + j2*j2*k22 + j2*j3*k23 + j2*j4*k24 + j2*j5*k25 + j2*j6*k26 + j3*j1*k31 + j3*j2*k32 + j3*j3*k33 + j3*j4*k34 + j3*j5*k35 + j3*j6*k36 + j4*j1*k41 + j4*j2*k42 + j4*j3*k43 + j4*j4*k44 + j4*j5*k45 + j4*j6*k46 + j5*j1*k51 + j5*j2*k52 + j5*j3*k53 + j5*j4*k54 + j5*j5*k55 + j5*j6*k56 + j6*j1*k61 + j6*j2*k62 + j6*j3*k63 + j6*j4*k64 + j6*j5*k65 + j6*j6*k66);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

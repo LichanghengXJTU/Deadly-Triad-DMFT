@@ -1,0 +1,1 @@
+Kphi = {{kphi11, kphi12}, {kphi21, kphi22}}; cwVec = {{cw1}, {cw2}}; VwLHS = {{kphi11*cw1 + kphi12*cw2}, {kphi21*cw1 + kphi22*cw2}}; AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

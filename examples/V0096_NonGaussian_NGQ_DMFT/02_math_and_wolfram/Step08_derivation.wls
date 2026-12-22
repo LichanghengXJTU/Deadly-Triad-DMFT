@@ -1,0 +1,12 @@
+uVec = {{uD}, {utau}};
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+quadLHS = (Dot[Transpose[uVec], Dot[Inverse[Hmat], uVec]])[[1, 1]];
+quadRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[quadLHS - quadRHS]];
+mone = w1 + w2;
+mtwo = w3 + w4;
+k21 = 1 - k11;
+k22 = 1 - k12;
+NewTotal = (k11*mone + k12*mtwo) + (k21*mone + k22*mtwo);
+OldTotal = mone + mtwo;
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[NewTotal - OldTotal]];

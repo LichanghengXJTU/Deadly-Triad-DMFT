@@ -1,0 +1,16 @@
+half = 1/2;
+c1 = j1;
+c2 = F1*j2;
+c3 = j3;
+c4 = j4;
+c5 = F2*j5;
+c6 = j6;
+row1 = K11*c1 + K12*c2 + K13*c3 + K14*c4 + K15*c5 + K16*c6;
+row2 = K21*c1 + K22*c2 + K23*c3 + K24*c4 + K25*c5 + K26*c6;
+row3 = K31*c1 + K32*c2 + K33*c3 + K34*c4 + K35*c5 + K36*c6;
+row4 = K41*c1 + K42*c2 + K43*c3 + K44*c4 + K45*c5 + K46*c6;
+row5 = K51*c1 + K52*c2 + K53*c3 + K54*c4 + K55*c5 + K56*c6;
+row6 = K61*c1 + K62*c2 + K63*c3 + K64*c4 + K65*c5 + K66*c6;
+ScompactNG = half*(c1*row1 + c2*row2 + c3*row3 + c4*row4 + c5*row5 + c6*row6);
+SexplicitNG = half*(K11*c1*c1 + K12*c1*c2 + K13*c1*c3 + K14*c1*c4 + K15*c1*c5 + K16*c1*c6 + K21*c2*c1 + K22*c2*c2 + K23*c2*c3 + K24*c2*c4 + K25*c2*c5 + K26*c2*c6 + K31*c3*c1 + K32*c3*c2 + K33*c3*c3 + K34*c3*c4 + K35*c3*c5 + K36*c3*c6 + K41*c4*c1 + K42*c4*c2 + K43*c4*c3 + K44*c4*c4 + K45*c4*c5 + K46*c4*c6 + K51*c5*c1 + K52*c5*c2 + K53*c5*c3 + K54*c5*c4 + K55*c5*c5 + K56*c5*c6 + K61*c6*c1 + K62*c6*c2 + K63*c6*c3 + K64*c6*c4 + K65*c6*c5 + K66*c6*c6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

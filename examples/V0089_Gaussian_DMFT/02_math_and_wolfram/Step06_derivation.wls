@@ -1,0 +1,18 @@
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+cmu = kmu/Sqrt[Bbatch];
+Qhatww = Bbatch*cw^2;
+Qhatwpi = Bbatch*cw*cpi;
+Qhatwmu = Bbatch*cw*cmu;
+Qhatpipi = Bbatch*cpi^2;
+Qhatpimu = Bbatch*cpi*cmu;
+Qhatmumu = Bbatch*cmu^2;
+LO = LHDD*HDD + 2*LHDt*HDt + LHtt*Htt + LUwD*UwD + LUwt*Uwt + LUpiD*UpiD + LUpit*Upit + LUmuD*UmuD + LUmut*Umut + LQww*Qww + 2*LQwpi*Qwpi + 2*LQwmu*Qwmu + LQpipi*Qpipi + 2*LQpimu*Qpimu + LQmumu*Qmumu;
+Lhat = LHDD*HhatDD + 2*LHDt*HhatDt + LHtt*Hhattt + LUwD*UhatwD + LUwt*Uhatwt + LUpiD*UhatpiD + LUpit*Uhatpit + LUmuD*UhatmuD + LUmut*Uhatmut + LQww*Qhatww + 2*LQwpi*Qhatwpi + 2*LQwmu*Qhatwmu + LQpipi*Qhatpipi + 2*LQpimu*Qhatpimu + LQmumu*Qhatmumu;
+qO = HDD*JD^2 + 2*HDt*JD*Jt + Htt*Jt^2 + 2*(UwD*Jw*JD + Uwt*Jw*Jt + UpiD*Jpi*JD + Upit*Jpi*Jt + UmuD*Jmu*JD + Umut*Jmu*Jt) + Qww*Jw^2 + 2*Qwpi*Jw*Jpi + 2*Qwmu*Jw*Jmu + Qpipi*Jpi^2 + 2*Qpimu*Jpi*Jmu + Qmumu*Jmu^2;
+qhat = HhatDD*JD^2 + 2*HhatDt*JD*Jt + Hhattt*Jt^2 + 2*(UhatwD*Jw*JD + Uhatwt*Jw*Jt + UhatpiD*Jpi*JD + Uhatpit*Jpi*Jt + UhatmuD*Jmu*JD + Uhatmut*Jmu*Jt) + Qhatww*Jw^2 + 2*Qhatwpi*Jw*Jpi + 2*Qhatwmu*Jw*Jmu + Qhatpipi*Jpi^2 + 2*Qhatpimu*Jpi*Jmu + Qhatmumu*Jmu^2;
+Spair = -(1/2)*qO + LO;
+SAC = Lhat - LO;
+StrajSum = -(1/2)*(qhat - qO) - Lhat;
+SGAsum = -(1/2)*qhat;
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

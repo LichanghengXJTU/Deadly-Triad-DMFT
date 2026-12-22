@@ -1,0 +1,16 @@
+invSM = 1/Sqrt[Mdim];
+Dtrue = rbase + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+tauTrue = bmu0 + (tmun - tpin)*psis/Sqrt[Mdim];
+fTrueS = 1 + invSM*etan*psis;
+fTrueSP = 1 + invSM*etan*psisp;
+FwTerm = cw*fS*rho*Dfield*phis;
+FpiTerm = cpi*rho*Dfield*Ract*psis/sigpi^2;
+FetaTilde = indx + gamma*rho*fS - fSP;
+FetaTerm = ceta*FetaTilde*psisp;
+SfourierLHS = wh*(wnext - wn - FwTerm) + tph*(tpinext - tpin - FpiTerm) + tmuh*(tmunext - tmun) + etah*(etanext - etan - FetaTerm) + JwSrc*wn + JpiSrc*tpin + JmuSrc*tmun + JetaSrc*etan + Dhat*(Dfield - Dtrue) + tauhat*(tauf - tauTrue) + fhatS*(fS - fTrueS) + fhatSP*(fSP - fTrueSP);
+Skin = wh*(wnext - wn) + tph*(tpinext - tpin) + tmuh*(tmunext - tmun) + etah*(etanext - etan) + JwSrc*wn + JpiSrc*tpin + JmuSrc*tmun + JetaSrc*etan + Dhat*(Dfield - rbase) + tauhat*(tauf - bmu0) + fhatS*(fS - 1) + fhatSP*(fSP - 1);
+Jphi = -wh*cw*fS*rho*Dfield + Dhat*wn/Sqrt[Ndim];
+Jphip = -Dhat*gamma*wn/Sqrt[Ndim];
+Jpsi = -tph*cpi*rho*Dfield*Ract/sigpi^2 - tauhat*(tmun - tpin)/Sqrt[Mdim] - fhatS*invSM*etan;
+Jpsip = -etah*ceta*FetaTilde - fhatSP*invSM*etan;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis + Jpsip*psisp)]];

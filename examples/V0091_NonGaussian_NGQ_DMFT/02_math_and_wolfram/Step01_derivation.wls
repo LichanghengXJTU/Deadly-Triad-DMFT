@@ -1,0 +1,14 @@
+DeclarePositive["epsmix", "Lval"];
+Ppi = {{a, 1 - a}, {b, 1 - b}};
+Pmu0 = {{c, 1 - c}, {d, 1 - d}};
+Pmix = (1 - epsmix)*Ppi + epsmix*Pmu0;
+pVec = {{p0}, {p1}};
+pNextVec = Dot[Transpose[Pmix], pVec];
+massResidual = pNextVec[[1, 1]] + pNextVec[[2, 1]] - (pVec[[1, 1]] + pVec[[2, 1]]);
+AssertZero["ngq_step01_markov_mass_conservation", Simplify[massResidual]];
+Zsrc = Exp[Jw*wn + Jpi*thpin + Jmu*thmun] /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+AssertZero["ngq_step01_fgf_zero_norm", Simplify[Zsrc - 1]];
+boundGeneral = (1/(1 - epsmix) - Lval/((1 - epsmix)*Lval + epsmix)) - epsmix/((1 - epsmix)*((1 - epsmix)*Lval + epsmix));
+boundQuarter = 1/(1 - 1/4) - 4/3;
+boundResidual = boundGeneral + boundQuarter;
+AssertZero["ngq_step01_mixture_4_3_bound", Simplify[boundResidual]];

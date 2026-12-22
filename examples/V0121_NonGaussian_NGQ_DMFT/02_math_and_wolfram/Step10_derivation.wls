@@ -1,0 +1,10 @@
+LHSmean = w1*(z1 + d1) + w2*(z2 + d2);
+RHSmean = (w1*z1 + w2*z2) + (w1*d1 + w2*d2);
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[LHSmean - RHSmean]];
+Avec = {{a1}, {a2}};
+Bvec = {{b1}, {b2}};
+Vvec = Avec + Bvec;
+LHSmat = (1/2)*Dot[Vvec, Transpose[Vvec]] + (1/2)*Dot[-Vvec, Transpose[-Vvec]];
+RHSmat = Dot[Avec, Transpose[Avec]] + Dot[Avec, Transpose[Bvec]] + Dot[Bvec, Transpose[Avec]] + Dot[Bvec, Transpose[Bvec]];
+Diffmat = LHSmat - RHSmat;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Expand[Tr[Dot[Transpose[Diffmat], Diffmat]]]]];

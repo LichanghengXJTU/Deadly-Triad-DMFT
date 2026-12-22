@@ -1,0 +1,17 @@
+z1 = {{z11}, {z12}};
+z2 = {{z21}, {z22}};
+dz1 = {{d11}, {d12}};
+dz2 = {{d21}, {d22}};
+zbar = (z1 + z2)/2;
+dbar = (dz1 + dz2)/2;
+z1next = z1 + dz1;
+z2next = z2 + dz2;
+zbarnextDirect = (z1next + z2next)/2;
+zbarnextSplit = zbar + dbar;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[zbarnextDirect - zbarnextSplit]];
+SigZZ = (Dot[z1 - zbar, Transpose[z1 - zbar]] + Dot[z2 - zbar, Transpose[z2 - zbar]])/2;
+Cng = (Dot[z1 - zbar, Transpose[dz1 - dbar]] + Dot[z2 - zbar, Transpose[dz2 - dbar]])/2;
+SigDD = (Dot[dz1 - dbar, Transpose[dz1 - dbar]] + Dot[dz2 - dbar, Transpose[dz2 - dbar]])/2;
+MnextDirect = (Dot[z1next - zbarnextDirect, Transpose[z1next - zbarnextDirect]] + Dot[z2next - zbarnextDirect, Transpose[z2next - zbarnextDirect]])/2;
+MnextExpanded = SigZZ + Cng + Transpose[Cng] + SigDD;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[MnextDirect - MnextExpanded]];

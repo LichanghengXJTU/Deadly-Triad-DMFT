@@ -1,0 +1,10 @@
+Kmat = {{K11, K12}, {K21, K22}};
+Uw = {{kc1*gw1}, {kc2*gw2}};
+Up = {{ka1*gp1}, {ka2*gp2}};
+QwwMat = Dot[Transpose[Uw], Kmat, Uw][[1, 1]];
+QppMat = Dot[Transpose[Up], Kmat, Up][[1, 1]];
+QwpMat = Dot[Transpose[Uw], Kmat, Up][[1, 1]];
+QwwGrouped = kc1^2*(gw1^2*K11) + kc2^2*(gw2^2*K22) + kc1*kc2*(gw1*gw2*K12 + gw2*gw1*K21);
+QppGrouped = ka1^2*(gp1^2*K11) + ka2^2*(gp2^2*K22) + ka1*ka2*(gp1*gp2*K12 + gp2*gp1*K21);
+QwpGrouped = kc1*ka1*(gw1*gp1*K11) + kc1*ka2*(gw1*gp2*K12) + kc2*ka1*(gw2*gp1*K21) + kc2*ka2*(gw2*gp2*K22);
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwMat - QwwGrouped) + (QppMat - QppGrouped) + (QwpMat - QwpGrouped)]];

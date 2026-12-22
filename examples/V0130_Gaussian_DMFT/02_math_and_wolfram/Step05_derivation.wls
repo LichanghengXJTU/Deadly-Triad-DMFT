@@ -1,0 +1,18 @@
+J1 = Dfield*a - Fw*c;
+J2 = Tfield*e - Fp*f;
+Scompact = -(1/2)*(J1^2 + J2^2 + 2*kappa*J1*J2);
+HDD = a^2;
+HDt = kappa*a*e;
+Htt = e^2;
+UwD = -a*c;
+UwT = -kappa*c*e;
+UpD = -kappa*a*f;
+UpT = -e*f;
+Qww = c^2;
+Qwp = kappa*c*f;
+Qpp = f^2;
+Sgrouped = -(1/2)*(HDD*Dfield^2 + 2*HDt*Dfield*Tfield + Htt*Tfield^2 + 2*UwD*Fw*Dfield + 2*UwT*Fw*Tfield + 2*UpD*Fp*Dfield + 2*UpT*Fp*Tfield + Qww*Fw^2 + 2*Qwp*Fw*Fp + Qpp*Fp^2);
+AssertZero["step05_op_grouping_identity", Simplify[Expand[Scompact] - Expand[Sgrouped]]];
+Tnoise = (1/2)*(Fw^2 + Fpi^2 + Feta^2 + 2*lam*Fw*Fpi + 2*m1*Fw*Feta + 2*m2*Fpi*Feta);
+Tscaled = (1/2)*(kc^2*Gw^2 + 2*lam*kc*ka*Gw*Gpi + ka^2*Gpi^2 + epsf^2 + 2*m1*kc*Gw*epsf + 2*m2*ka*Gpi*epsf);
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Expand[(Tnoise /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> epsf})] - Expand[Tscaled]]];

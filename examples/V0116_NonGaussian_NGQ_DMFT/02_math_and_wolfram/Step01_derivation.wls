@@ -1,0 +1,11 @@
+Ppi = {{1 - api, api}, {bpi, 1 - bpi}};
+Pmu0 = {{1 - amu, amu}, {bmu, 1 - bmu}};
+Pmix = (1 - epsmix)*Ppi + epsmix*Pmu0;
+pvec = {{p0, p1}};
+pnext = Dot[pvec, Pmix];
+AssertZero["ngq_step01_markov_mass_conservation", Simplify[pnext[[1, 1]] + pnext[[1, 2]] - (p0 + p1)]];
+Zsrc = Exp[Jw*wn + Jpi*thpin + Jmu*thmun] /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+AssertZero["ngq_step01_fgf_zero_norm", Simplify[Zsrc - 1]];
+mixturegap = (1/(1 - epsmix) - Lval/((1 - epsmix)*Lval + epsmix)) - epsmix/((1 - epsmix)*((1 - epsmix)*Lval + epsmix));
+quartergap = 1/(1 - 1/4) - 4/3;
+AssertZero["ngq_step01_mixture_4_3_bound", Simplify[mixturegap + quartergap]];

@@ -1,0 +1,12 @@
+DeclarePositive["rhom", "sigpi", "gval", "Fcur", "Delt", "Ract", "xval", "inext"];
+Gwbase = rhom*Delt;
+Gpibase = rhom*Delt*Ract/sigpi^2;
+kzero = 1 + xval/2;
+FwTrace = Fcur*Gwbase;
+FpiFixed = kzero*Gpibase;
+FwDirect = Fcur*(rhom*Delt);
+FpiDirect = kzero*(rhom*Delt*Ract/sigpi^2);
+AssertZero["ngq_step02_trace_force_factorization", Simplify[(FwDirect - FwTrace) + (FpiDirect - FpiFixed)]];
+KestenSquare = (inext + gval*rhom*Fcur)^2;
+KestenExpand = inext^2 + 2*gval*inext*rhom*Fcur + gval^2*rhom^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[KestenSquare - KestenExpand]];

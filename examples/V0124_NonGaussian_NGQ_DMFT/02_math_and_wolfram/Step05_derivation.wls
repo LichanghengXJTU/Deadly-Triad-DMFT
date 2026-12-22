@@ -1,0 +1,13 @@
+DeclarePositive["F1", "F2", "ka", "k01", "k02", "rho1", "rho2", "sigpi2", "Bbatch"];
+gW1 = F1*rho1*Delta1;
+gPi1 = ka*k01*rho1*Delta1*R1/sigpi2;
+gW2 = F2*rho2*Delta2;
+gPi2 = ka*k02*rho2*Delta2*R2/sigpi2;
+Gmat = {{gW1, gPi1}, {gW2, gPi2}};
+Qmat = (1/Bbatch)*Dot[Transpose[Gmat], Gmat];
+QwwExp = (F1^2*rho1^2*Delta1^2 + F2^2*rho2^2*Delta2^2)/Bbatch;
+QpipiExp = (ka^2*k01^2*rho1^2*Delta1^2*R1^2/sigpi2^2 + ka^2*k02^2*rho2^2*Delta2^2*R2^2/sigpi2^2)/Bbatch;
+QwpiExp = (F1*ka*k01*rho1^2*Delta1^2*R1/sigpi2 + F2*ka*k02*rho2^2*Delta2^2*R2/sigpi2)/Bbatch;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qmat[[1, 1]] - QwwExp]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qmat[[2, 2]] - QpipiExp]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qmat[[1, 2]] - QwpiExp]];

@@ -1,0 +1,14 @@
+DeclarePositive["feta","Ftr","bcrit","bactor","Feta"];
+kc = feta;
+ka = Ftr;
+Fw = kc*bcrit;
+Fpi = ka*bactor;
+Qww = kc^2*bcrit^2;
+Qpp = ka^2*bactor^2;
+Qwp = kc*ka*bcrit*bactor;
+Qetaeta = Feta^2;
+Qweta = Fw*Feta;
+Qpieta = Fpi*Feta;
+LHS = Expand[(Fw + Fpi + Feta)^2];
+RHS = Expand[Qww + Qpp + Qetaeta + 2*Qwp + 2*Qweta + 2*Qpieta];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[LHS - RHS]];

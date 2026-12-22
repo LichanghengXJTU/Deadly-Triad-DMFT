@@ -1,0 +1,12 @@
+DeclarePositive["gamma", "rho"];
+DeclarePositive["Bbatch", "sigpi"];
+DeclarePositive["etaw", "etapi", "etaf"];
+DeclarePositive["Ftr", "Dval", "Ract"];
+StotLHS = Fhat*(Fnext - inext - gamma*rho*Ftr) + Dhat*(Dval - rval - gamma*wcur*phipv + wcur*phiv) + tauhat*(tauval - bmu + (tpi - tmu)*psiv) + xw*(wnext - wcur) - (etaw/Bbatch)*xw*rho*Dval*(1 + eta*psiv)*phiv + xtpi*(tpnext - tpcur) - (etapi/Bbatch)*xtpi*Ftr*rho*Dval*Ract/sigpi^2*psiv + xtmu*(tmnext - tmcur) + xeta*(etanext - etacur) - (etaf/Bbatch)*xeta*psipv*(inext + gamma*rho*(1 + eta*psiv) - (1 + eta*psipv));
+SkinNGQ = Fhat*(Fnext - inext - gamma*rho*Ftr) + Dhat*(Dval - rval) + tauhat*(tauval - bmu) + xw*(wnext - wcur) + xtpi*(tpnext - tpcur) + xtmu*(tmnext - tmcur) + xeta*(etanext - etacur);
+Jphi = Dhat*wcur - (etaw/Bbatch)*rho*Dval*xw;
+Jphip = -gamma*Dhat*wcur;
+Jpsi = tauhat*(tpi - tmu) - (etapi/Bbatch)*Ftr*rho*Dval*Ract/sigpi^2*xtpi - (etaw/Bbatch)*rho*Dval*xw*phiv*eta - (etaf/Bbatch)*gamma*rho*xeta*psipv*eta;
+Jpsip = -(etaf/Bbatch)*(inext + gamma*rho - 1)*xeta + (etaf/Bbatch)*(eta*psipv)*xeta;
+SfeatNGQ = Jphi*phiv + Jphip*phipv + Jpsi*psiv + Jpsip*psipv;
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

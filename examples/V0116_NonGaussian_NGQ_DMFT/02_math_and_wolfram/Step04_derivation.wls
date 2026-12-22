@@ -1,0 +1,13 @@
+k0Cur = 1 + xState/2;
+actorFactor = (etaPi/Bbatch)*Fcur*rhoCur*DeltaVar*RactVar/(sigpi^2);
+j1 = deltaHat*wCur1 - (etaW/Bbatch)*k0Cur*rhoCur*DeltaVar*wHat1;
+j2 = deltaHat*wCur2 - (etaW/Bbatch)*k0Cur*rhoCur*DeltaVar*wHat2;
+j3 = -gamma*deltaHat*wCur1;
+j4 = -gamma*deltaHat*wCur2;
+j5 = tauHat*(thPiCur1 - thMuCur1) + rHat*thPiCur1 - actorFactor*thPiHat1;
+j6 = tauHat*(thPiCur2 - thMuCur2) + rHat*thPiCur2 - actorFactor*thPiHat2;
+jvec = {{j1}, {j2}, {j3}, {j4}, {j5}, {j6}};
+Cmat = {{c11, c12, c13, c14, c15, c16}, {c21, c22, c23, c24, c25, c26}, {c31, c32, c33, c34, c35, c36}, {c41, c42, c43, c44, c45, c46}, {c51, c52, c53, c54, c55, c56}, {c61, c62, c63, c64, c65, c66}};
+ScompactNG = (1/2)*Dot[Transpose[jvec], Cmat, jvec][[1, 1]];
+SexplicitNG = (1/2)*(c11*j1*j1 + c12*j1*j2 + c13*j1*j3 + c14*j1*j4 + c15*j1*j5 + c16*j1*j6 + c21*j2*j1 + c22*j2*j2 + c23*j2*j3 + c24*j2*j4 + c25*j2*j5 + c26*j2*j6 + c31*j3*j1 + c32*j3*j2 + c33*j3*j3 + c34*j3*j4 + c35*j3*j5 + c36*j3*j6 + c41*j4*j1 + c42*j4*j2 + c43*j4*j3 + c44*j4*j4 + c45*j4*j5 + c46*j4*j6 + c51*j5*j1 + c52*j5*j2 + c53*j5*j3 + c54*j5*j4 + c55*j5*j5 + c56*j5*j6 + c61*j6*j1 + c62*j6*j2 + c63*j6*j3 + c64*j6*j4 + c65*j6*j5 + c66*j6*j6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

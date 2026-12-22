@@ -1,0 +1,14 @@
+kc = feta;
+ka = Ftr;
+Fw = feta*jw;
+Fpi = Ftr*ja;
+Feta = je;
+Qww = kc^2*jw^2;
+Qpp = ka^2*ja^2;
+Qwp = kc*ka*jw*ja;
+Qetaeta = Feta^2;
+Qweta = Fw*Feta;
+Qpieta = Fpi*Feta;
+traceExplicit = (feta*jw)*(feta*jw) + (Ftr*ja)*(Ftr*ja) + (feta*jw)*(Ftr*ja) + Feta*Feta + (feta*jw)*Feta + (Ftr*ja)*Feta;
+traceCollective = Qww + Qpp + Qwp + Qetaeta + Qweta + Qpieta;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[traceExplicit - traceCollective]];

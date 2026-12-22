@@ -1,0 +1,12 @@
+DeclarePositive["q1", "q2"];
+meanL = q1*(z1 + d1) + q2*(z2 + d2);
+meanR = (q1*z1 + q2*z2) + (q1*d1 + q2*d2);
+AssertZero["ngq_step10_frechet_mean_evolution", Expand[meanL - meanR]];
+xtil = {{x1}, {x2}};
+ytil = {{y1}, {y2}};
+tot = xtil + ytil;
+outerL = Expand[Dot[tot, Transpose[tot]]];
+outerR = Dot[xtil, Transpose[xtil]] + Dot[xtil, Transpose[ytil]] + Dot[ytil, Transpose[xtil]] + Dot[ytil, Transpose[ytil]];
+diff = Expand[outerL - outerR];
+sq = Dot[diff, Transpose[diff]];
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[sq]]];

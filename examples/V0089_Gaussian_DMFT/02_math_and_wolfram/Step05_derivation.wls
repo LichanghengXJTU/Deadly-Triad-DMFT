@@ -1,0 +1,12 @@
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Umat = {{UwD, Uwt}, {UpiD, Upit}, {UmuD, Umut}};
+Qmat = {{Qww, Qwpi, Qwmu}, {Qwpi, Qpipi, Qpimu}, {Qwmu, Qpimu, Qmumu}};
+xvec = {{JD}, {Jt}};
+yvec = {{Jw}, {Jpi}, {Jmu}};
+Sop = -(1/2)*(Dot[Transpose[xvec], Hmat, xvec][[1,1]] + 2*Dot[Transpose[yvec], Umat, xvec][[1,1]] + Dot[Transpose[yvec], Qmat, yvec][[1,1]]);
+Scompact = -(1/2)*(HDD*JD^2 + 2*HDt*JD*Jt + Htt*Jt^2 + 2*(UwD*Jw*JD + Uwt*Jw*Jt + UpiD*Jpi*JD + Upit*Jpi*Jt + UmuD*Jmu*JD + Umut*Jmu*Jt) + Qww*Jw^2 + 2*Qwpi*Jw*Jpi + 2*Qwmu*Jw*Jmu + Qpipi*Jpi^2 + 2*Qpimu*Jpi*Jmu + Qmumu*Jmu^2);
+AssertZero["step05_op_grouping_identity", Simplify[Expand[Scompact] - Expand[Sop]]];
+noiseForm = Qww*Fw^2 + 2*Qwpi*Fw*Fpi + Qpipi*Fpi^2 + 2*Qwmu*Fw*Fmu + 2*Qpimu*Fpi*Fmu + Qmumu*Fmu^2;
+noiseSub = noiseForm /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Fmu -> kmu*Gmu};
+noiseExpanded = Qww*kc^2*Gw^2 + 2*Qwpi*kc*ka*Gw*Gpi + Qpipi*ka^2*Gpi^2 + 2*Qwmu*kc*kmu*Gw*Gmu + 2*Qpimu*ka*kmu*Gpi*Gmu + Qmumu*kmu^2*Gmu^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Expand[noiseSub] - Expand[noiseExpanded]]];

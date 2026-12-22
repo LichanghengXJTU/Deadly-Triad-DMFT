@@ -1,0 +1,18 @@
+DeclarePositive["etaw", "etapi", "Ndim", "Mdim", "Bbatch", "sigpi", "k0", "rho", "Delta", "phi", "psi", "R", "wR", "wn", "phis", "phisp", "gamma"];
+tdLhs = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdRhs = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdLhs - tdRhs]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+kpi = etapi/(Sqrt[Bbatch]*Sqrt[Mdim]);
+Fw = k0*rho*Delta*phi;
+Fpi = rho*Delta*R*psi/(sigpi^2);
+dwFactor = cw*Fw;
+dwDirect = etaw*k0*rho*Delta*phi/(Bbatch*Sqrt[Ndim]);
+dthFactor = cpi*Fpi;
+dthDirect = etapi*rho*Delta*R*psi/(Bbatch*Sqrt[Mdim]*sigpi^2);
+scaleKw = kw - Sqrt[Bbatch]*cw;
+scaleKpi = kpi - Sqrt[Bbatch]*cpi;
+forceResidual = scaleKw + scaleKpi + (dwFactor - dwDirect) + (dthFactor - dthDirect);
+AssertZero["step02_force_and_coupling_scaling", Simplify[forceResidual]];

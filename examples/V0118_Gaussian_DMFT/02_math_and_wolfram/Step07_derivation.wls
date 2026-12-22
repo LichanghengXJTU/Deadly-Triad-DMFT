@@ -1,0 +1,16 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch"];
+lamHt = lamH + t*dLH;
+lamUt = lamU + t*dLU;
+lamQt = lamQ + t*dLQ;
+SpairLt = Bbatch*((1/2)*lamHt*Hval + lamUt*Uval + (1/2)*lamQt*Qval);
+SACLt = -Bbatch*((1/2)*lamHt*hval + (1/2)*lamQt*Fsq);
+StrajLt = -Bbatch*lamUt*rval;
+dSdt = D[SpairLt + SACLt + StrajLt, t] /. t -> 0;
+RHSvar = (Bbatch/2)*dLH*(Hval - hval) + Bbatch*dLU*(Uval - rval) + (Bbatch/2)*dLQ*(Qval - Fsq);
+AssertZero["step07_variational_gateaux_diff", Simplify[dSdt - RHSvar]];
+PhiM = {{p11, p12}, {p21, p22}};
+cwVec = {{c1}, {c2}};
+wVec = (1/Sqrt[Ndim])*Dot[Transpose[PhiM], cwVec];
+VwLHS = (1/Sqrt[Ndim])*Dot[PhiM, wVec];
+Kphi = (1/Ndim)*Dot[PhiM, Transpose[PhiM]];
+AssertZero["step07_causal_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

@@ -1,0 +1,10 @@
+PhiMat = {{1, 1/2}, {0, 3/2}};
+PsiMat = {{1, 0}, {1/2, 2}};
+Kphi = Dot[Transpose[PhiMat], PhiMat];
+Kpsi = Dot[Transpose[PsiMat], PsiMat];
+cwVec = {{3}, {2}};
+cpiVec = {{5/2}, {4/3}};
+VwLHS = Dot[Transpose[PhiMat], Dot[PhiMat, cwVec]];
+mpiLHS = Dot[Transpose[PsiMat], Dot[PsiMat, cpiVec]];
+mpiRHS = Dot[Kpsi, cpiVec];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

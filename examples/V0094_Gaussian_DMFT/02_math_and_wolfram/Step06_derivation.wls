@@ -1,0 +1,15 @@
+DeclarePositive["kw", "kpi", "Bbatch", "K11", "K12", "K13", "K22", "K23", "K33", "Aww", "Awp", "App", "Kacww", "Kacwp", "Kacwm", "Kacpp", "Kacpm", "Kacmm"];
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+Fmu = 0;
+Htot = K11*Dloc^2 + 2*K12*Dloc*tloc + K22*tloc^2 + K33*cloc^2 + 2*K13*Dloc*cloc + 2*K23*tloc*cloc;
+Uwtot = -cw*(K11*Fw*Dloc + K12*Fw*tloc + K13*Fw*cloc);
+Upitot = -cpi*(K13*Fp*Dloc + K23*Fp*tloc + K33*Fp*cloc);
+Utot = Uwtot + Upitot;
+Qtot = Aww*Fw^2 + 2*Awp*Fw*Fp + App*Fp^2;
+SGAsum = -(1/2)*Htot - Utot - (1/2)*Qtot;
+Sac0 = (1/2)*(Kacww*Xhatw^2 + 2*Kacwp*Xhatw*Xhatpi + 2*Kacwm*Xhatw*Xhatmu + Kacpp*Xhatpi^2 + 2*Kacpm*Xhatpi*Xhatmu + Kacmm*Xhatmu^2) - (Xhatw*Xw + Xhatpi*Xpi + Xhatmu*Xmu);
+Spair = lamH*Htot + lamU*Utot + lamQ*Qtot;
+SAC = Sac0 - lamH*Htot - lamU*Utot - lamQ*Qtot;
+StrajSum = -(1/2)*Htot - Utot - (1/2)*Qtot - Sac0;
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

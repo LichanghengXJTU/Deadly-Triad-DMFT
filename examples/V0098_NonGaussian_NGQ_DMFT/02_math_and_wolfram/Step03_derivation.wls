@@ -1,0 +1,13 @@
+traceTerm = Fhat*(Fnext - inext - gamma*rho*Ftr);
+deltaTerm = DeltaHat*(Delta - ract - gamma*w*phiprime/Sqrt[Ndim] + w*phi/Sqrt[Ndim]);
+tauTerm = TauHat*(tau - bmu - (thmu - thpi)*psi/Sqrt[Mdim]);
+wTerm = wHat*(wnext - w - (etaw/Bbatch)*Ftr*rho*Delta*phi/Sqrt[Ndim]);
+tpiTerm = thpiHat*(thpinext - thpi - (etapi/Bbatch)*rho*Delta*ract*psi/(sigpi^2*Sqrt[Mdim]));
+tmuTerm = thmuHat*(thmunext - thmu);
+StotLHS = Expand[traceTerm + deltaTerm + tauTerm + wTerm + tpiTerm + tmuTerm];
+Jphi = DeltaHat*w - (etaw/Bbatch)*Ftr*rho*Delta*wHat;
+Jphiprime = -gamma*DeltaHat*w;
+Jpsi = TauHat*(thpi - thmu) - (etapi/Bbatch)*rho*Delta*ract*thpiHat/sigpi^2;
+SkinNGQ = Expand[Fhat*(Fnext - inext - gamma*rho*Ftr) + DeltaHat*(Delta - ract) + TauHat*(tau - bmu) + wHat*(wnext - w) + thpiHat*(thpinext - thpi) + thmuHat*(thmunext - thmu)];
+SfeatNGQ = Jphi*phi/Sqrt[Ndim] + Jphiprime*phiprime/Sqrt[Ndim] + Jpsi*psi/Sqrt[Mdim];
+AssertZero["ngq_step03_fourier_trace_split", Simplify[Together[Expand[StotLHS - (SkinNGQ + SfeatNGQ)]]]];

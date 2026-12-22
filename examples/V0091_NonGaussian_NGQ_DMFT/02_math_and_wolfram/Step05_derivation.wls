@@ -1,0 +1,16 @@
+kc1 = 1 + x1/2;
+kc2 = 1 + x2/2;
+ka1 = F1;
+ka2 = F2;
+cw1 = rho1*Delta1;
+cw2 = rho2*Delta2;
+cp1 = rho1*Delta1*R1/sigpi^2;
+cp2 = rho2*Delta2*R2/sigpi^2;
+Qwwval = (1/Bbatch)*(kc1^2*cw1^2 + kc2^2*cw2^2);
+Qppval = (1/Bbatch)*(ka1^2*cp1^2 + ka2^2*cp2^2);
+Qwpval = (1/Bbatch)*(kc1*ka1*cw1*cp1 + kc2*ka2*cw2*cp2);
+G1 = {{(kc1*cw1)^2, (kc1*cw1)*(ka1*cp1)}, {(ka1*cp1)*(kc1*cw1), (ka1*cp1)^2}};
+G2 = {{(kc2*cw2)^2, (kc2*cw2)*(ka2*cp2)}, {(ka2*cp2)*(kc2*cw2), (ka2*cp2)^2}};
+QGram = (1/Bbatch)*(Tr[G1] + Tr[G2] + G1[[1, 2]] + G2[[1, 2]]);
+QGrouped = Qwwval + Qppval + Qwpval;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QGram - QGrouped]];

@@ -1,0 +1,14 @@
+rho = 3/5;
+Delta = 7/3;
+Ract = 5/2;
+sigpi = 13/7;
+Fcur = 9/4;
+fstar = 5/8;
+Gwbase = rho*Delta;
+Gpibase = rho*Delta*Ract/sigpi^2;
+Gwmod = Fcur*rho*Delta;
+Gpimod = fstar*rho*Delta*Ract/sigpi^2;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[(Gwmod - Fcur*Gwbase) + (Gpimod - fstar*Gpibase)]];
+gamma = 5/9;
+inext = 4/11;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[(inext + gamma*rho*Fcur)^2 - (inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2)]];

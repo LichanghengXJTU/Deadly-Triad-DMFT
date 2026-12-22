@@ -1,0 +1,11 @@
+DeclarePositive["Lval"];
+DeclarePositive["epsmix"];
+mixBound = 1/(1 - epsmix);
+mixRho = Lval/((1 - epsmix)*Lval + epsmix);
+mixGap = mixBound - mixRho;
+mixGapCanonical = epsmix/((1 - epsmix)*((1 - epsmix)*Lval + epsmix));
+AssertZero["ngq_step09_mixture_global_bound", Simplify[mixGap - mixGapCanonical]];
+productCeilSym = (1/(1 - epsmix))^4;
+productCeilCanonical = productCeilSym /. {epsmix -> 1/4};
+productCeilTarget = (4/3)^4;
+AssertZero["ngq_step09_canonical_4_3_product", Simplify[productCeilCanonical - productCeilTarget]];

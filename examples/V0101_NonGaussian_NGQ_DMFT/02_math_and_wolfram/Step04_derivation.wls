@@ -1,0 +1,14 @@
+FwTrace = kcTrace*Fcur*rhoB*Deltab;
+FpiTrace = kaTrace*Fcur*rhoB*Deltab*rB/(sigpi^2);
+a1 = Deltahat*wcur;
+a2 = -(etaw/Bbatch)*FwTrace*what;
+a3 = -gammaD*Deltahat*wcur;
+a4 = Tauhat*thpcur;
+a5 = -Tauhat*thmcur;
+a6 = -(etapi/Bbatch)*FpiTrace*thphat;
+rowA = {{a1, a2, a3, a4, a5, a6}};
+colA = {{a1}, {a2}, {a3}, {a4}, {a5}, {a6}};
+Kmat = {{k11, k12, k13, k14, k15, k16}, {k12, k22, k23, k24, k25, k26}, {k13, k23, k33, k34, k35, k36}, {k14, k24, k34, k44, k45, k46}, {k15, k25, k35, k45, k55, k56}, {k16, k26, k36, k46, k56, k66}};
+ScompactNG = (-1/2)*Dot[rowA, Kmat, colA][[1, 1]];
+SexplicitNG = (-1/2)*(a1*k11*a1 + a1*k12*a2 + a1*k13*a3 + a1*k14*a4 + a1*k15*a5 + a1*k16*a6 + a2*k12*a1 + a2*k22*a2 + a2*k23*a3 + a2*k24*a4 + a2*k25*a5 + a2*k26*a6 + a3*k13*a1 + a3*k23*a2 + a3*k33*a3 + a3*k34*a4 + a3*k35*a5 + a3*k36*a6 + a4*k14*a1 + a4*k24*a2 + a4*k34*a3 + a4*k44*a4 + a4*k45*a5 + a4*k46*a6 + a5*k15*a1 + a5*k25*a2 + a5*k35*a3 + a5*k45*a4 + a5*k55*a5 + a5*k56*a6 + a6*k16*a1 + a6*k26*a2 + a6*k36*a3 + a6*k46*a4 + a6*k56*a5 + a6*k66*a6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

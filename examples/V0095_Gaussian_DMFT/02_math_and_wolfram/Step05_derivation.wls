@@ -1,0 +1,14 @@
+Kmat = {{K11, K12, K13}, {K12, K22, K23}, {K13, K23, K33}};
+Lvec = {{z1*x1}, {z2*x1}, {z3*x2}};
+Fvec = {{Fw}, {0}, {Fpi}};
+Jvec = Lvec + Fvec;
+Qexpanded = Dot[Transpose[Jvec], Kmat, Jvec][[1, 1]];
+Scompact = -(1/2)*Qexpanded;
+Qgrouped = K11*z1^2*x1^2 + 2*K12*z1*z2*x1^2 + K22*z2^2*x1^2 + 2*K13*z1*z3*x1*x2 + 2*K23*z2*z3*x1*x2 + K33*z3^2*x2^2 + 2*Fw*((K11*z1 + K12*z2)*x1 + K13*z3*x2) + 2*Fpi*((K13*z1 + K23*z2)*x1 + K33*z3*x2) + K11*Fw^2 + 2*K13*Fw*Fpi + K33*Fpi^2;
+Sgrouped = -(1/2)*Qgrouped;
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Kcov = {{Kww, Kwp}, {Kwp, Kpp}};
+Fsubvec = {{kc*Gw}, {ka*Gpi}};
+Qconj = Dot[Transpose[Fsubvec], Kcov, Fsubvec][[1, 1]];
+Qscale = Kww*kc^2*Gw^2 + 2*Kwp*kc*ka*Gw*Gpi + Kpp*ka^2*Gpi^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qconj - Qscale]];

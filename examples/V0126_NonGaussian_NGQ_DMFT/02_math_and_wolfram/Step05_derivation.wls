@@ -1,0 +1,13 @@
+DeclarePositive["Ftrc", "Ftra"];
+DeclarePositive["Bbatch", "rhob"];
+DeclarePositive["Deltab", "Ract", "sigpi"];
+kc = Ftrc;
+ka = Ftra;
+uw = rhob*Deltab;
+up = rhob*Deltab*Ract/sigpi^2;
+Qww = (1/Bbatch)*kc^2*uw^2;
+Qwp = (1/Bbatch)*kc*ka*uw*up;
+Qpp = (1/Bbatch)*ka^2*up^2;
+Qcombined = Qww + 2*Qwp + Qpp;
+Qfactored = (1/Bbatch)*(kc*uw + ka*up)^2;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qcombined - Qfactored]];

@@ -1,0 +1,11 @@
+DeclarePositive["epsmix", "Lval"];
+Ppi = {{ppi00, 1 - ppi00}, {ppi10, 1 - ppi10}};
+Pmu0 = {{pmu00, 1 - pmu00}, {pmu10, 1 - pmu10}};
+Pmix = {{(1 - epsmix)*ppi00 + epsmix*pmu00, (1 - epsmix)*(1 - ppi00) + epsmix*(1 - pmu00)}, {(1 - epsmix)*ppi10 + epsmix*pmu10, (1 - epsmix)*(1 - ppi10) + epsmix*(1 - pmu10)}};
+pvec = {{pzero, 1 - pzero}};
+pnext = Dot[pvec, Pmix];
+AssertZero["ngq_step01_markov_mass_conservation", Simplify[pnext[[1, 1]] + pnext[[1, 2]] - (pzero + (1 - pzero))]];
+Zsrc = Exp[Jw*wn + Jpi*thpin + Jmu*thmun] /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+AssertZero["ngq_step01_fgf_zero_norm", Simplify[Zsrc - 1]];
+rhoval = Lval/((1 - epsmix)*Lval + epsmix);
+AssertZero["ngq_step01_mixture_4_3_bound", Simplify[(1/(1 - epsmix) - rhoval) - epsmix/((1 - epsmix)*((1 - epsmix)*Lval + epsmix))]];

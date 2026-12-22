@@ -1,0 +1,246 @@
+=== [1/3] Static & Anti-Vacuity Source Audit (V0125) ===
+PASS: 0 sorry, 0 admit, 0 custom axiom, 0 unsafe, 0 vacuous theorems across 12 Lean modules.
+
+=== [2/3] Isolated Lean 4 Build (Lean 4.15.0, Process-Isolated `.olean_lib`) ===
+✔ Built ActiveProof.Step01
+✔ Built ActiveProof.Step02
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:8:5: warning: unused variable `N`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:8:7: warning: unused variable `M`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:8:9: warning: unused variable `B`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:9:12: warning: unused variable `sig_mu`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+✔ Built ActiveProof.Step03
+✔ Built ActiveProof.Step04
+✔ Built ActiveProof.Step05
+✔ Built ActiveProof.Step06
+✔ Built ActiveProof.Step07
+✔ Built ActiveProof.Step08
+✔ Built ActiveProof.Step09
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof/Step09.lean:17:5: warning: unused variable `hw_sum`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+✔ Built ActiveProof.Step10
+✔ Built ActiveProof.Step11
+✔ Built MasterChain (MasterChain_V0125_DMFT.lean)
+@v0125_ngq_step01_markov_trace_fgf : ∀ {Omega : Type u_1} (E : NormExpectation Omega) (L N M : ℕ)
+  (X_traj : Omega → ℕ → Param3) (S_cnt : ℕ) (eps : ℝ) (p_cur : Vec) (P_pi P_mu0 : ℕ → ℕ → ℝ)
+  (m_pi m_mu0 sig_pi sig_mu0 a : ℝ),
+  0 < eps →
+    eps < 1 →
+      0 < sig_pi →
+        0 < sig_mu0 →
+          (∀ s < S_cnt, (sumN S_cnt fun sp ↦ P_pi s sp) = 1) →
+            (∀ s < S_cnt, (sumN S_cnt fun sp ↦ P_mu0 s sp) = 1) →
+              sumN S_cnt p_cur = 1 →
+                FGF_Z E L N M X_traj zero_sources = { re_part := 1, im_part := 0 } ∧
+                  (∀ s < S_cnt, (sumN S_cnt fun sp ↦ P_mix_kernel eps P_pi P_mu0 s sp) = 1) ∧
+                    (sumN S_cnt fun sp ↦ sumN S_cnt fun s ↦ p_cur s * P_mix_kernel eps P_pi P_mu0 s sp) = 1 ∧
+                      let L_ratio := likelihood_pi_over_mu0 sig_pi sig_mu0 (a - m_pi) (a - m_mu0);
+                      let pi_val := gauss_pdf m_pi sig_pi a;
+                      let mu_val := mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a;
+                      let rho_val := rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a;
+                      rho_val = rho_mix_rational eps L_ratio ∧
+                        (0 < rho_val ∧ rho_val ≤ 1 / (1 - eps)) ∧
+                          1 / (1 - 1 / 4) = 4 / 3 ∧
+                            mu_val * rho_val = pi_val ∧ mu_val * rho_val ^ 2 ≤ 1 / (1 - eps) * pi_val
+v0125_ngq_step02_dirac_and_kesten_step : ℕ →
+  ℕ →
+    ℕ →
+      ∀ (sig_pi : ℝ),
+        ℝ →
+          ℝ →
+            ∀ (gamma rho Delta R_act f_star Fcur i_t c_i c_j u_i u_j v_i v_j : ℝ) (t1 : ℕ) (t2 : ℕ → ℕ) (G : ℕ → ℕ → ℝ),
+              (dirac_eval t1 fun y1 ↦ dirac_eval (t2 y1) fun y2 ↦ G y1 y2) = G t1 (t2 t1) ∧
+                force_pi sig_pi rho Delta R_act = rho * Delta * R_act / sig_pi ^ 2 ∧
+                  f_star * force_pi sig_pi rho Delta R_act = f_star * (rho * Delta * R_act / sig_pi ^ 2) ∧
+                    (i_t + gamma * rho * Fcur) ^ 2 =
+                        i_t ^ 2 + 2 * gamma * i_t * rho * Fcur + gamma ^ 2 * rho ^ 2 * Fcur ^ 2 ∧
+                      (c_i + u_i + v_i * Fcur) * (i_t + gamma * rho * Fcur) =
+                          (c_i + u_i) * i_t + ((c_i + u_i) * gamma * rho + v_i * i_t) * Fcur +
+                            v_i * gamma * rho * Fcur ^ 2 ∧
+                        (c_i + u_i + v_i * Fcur) * (c_j + u_j + v_j * Fcur) =
+                          (c_i + u_i) * (c_j + u_j) + ((c_i + u_i) * v_j + v_i * (c_j + u_j)) * Fcur +
+                            v_i * v_j * Fcur ^ 2
+v0125_ngq_step03_fourier_trace_split : ∀ (L N M B : ℕ) (gamma b_mu cw cpi cmu : ℝ) (phi psi : ℕ → ℕ → Vec) (w_R : Vec)
+  (X_path Xhat_path J_path : ℕ → Param3) (aux_path : ℕ → AuxFieldsB) (s_of s_next_of : ℕ → ℕ → ℕ),
+  (sumN L fun n ↦
+      S_fourier_step_LHS N M B gamma b_mu cw cpi cmu (phi n) (psi n) w_R (X_path n) (X_path (n + 1)) (Xhat_path n)
+        (J_path n) (aux_path n) (s_of n) (s_next_of n)) =
+    (sumN L fun n ↦ S_kin_src_aux_step N M B b_mu (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n)) +
+      sumN L fun n ↦
+        S_feature_linear_step N M B gamma cw cpi cmu (phi n) (psi n) w_R (X_path n) (Xhat_path n) (aux_path n) (s_of n)
+          (s_next_of n)
+v0125_ngq_step04_trace_36_term_expansion : ∀ (N M : ℕ) (KB : KernelBlocks)
+  (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3),
+  (∀ (i j : ℕ), i < N → j < N → KB.mat_pp i j = KB.mat_pp j i) →
+    (∀ (i j : ℕ), i < M → j < M → KB.mat_ss i j = KB.mat_ss j i) →
+      S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+        S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
+v0125_ngq_step05_trace_Q_parameters : ∀ (B : ℕ) (eta_w eta_pi sig_pi2 : ℝ),
+  sig_pi2 ≠ 0 →
+    ∀ (kc_v ka_v rho Delta R : ℕ → ℝ) (K : Mat),
+      (Step05_Q B K (Step05_kc eta_w kc_v rho Delta) (Step05_kc eta_w kc_v rho Delta) =
+          1 / (↑B * ↑B) *
+            sumN B fun i ↦ Step05_kc eta_w kc_v rho Delta i * sumN B fun j ↦ K i j * Step05_kc eta_w kc_v rho Delta j) ∧
+        (Step05_Q B K (Step05_ka eta_pi sig_pi2 ka_v rho Delta R) (Step05_ka eta_pi sig_pi2 ka_v rho Delta R) =
+            1 / (↑B * ↑B) *
+              sumN B fun i ↦
+                Step05_ka eta_pi sig_pi2 ka_v rho Delta R i *
+                  sumN B fun j ↦ K i j * Step05_ka eta_pi sig_pi2 ka_v rho Delta R j) ∧
+          Step05_Q B K (Step05_kc eta_w kc_v rho Delta) (Step05_ka eta_pi sig_pi2 ka_v rho Delta R) =
+            1 / (↑B * ↑B) *
+              sumN B fun i ↦
+                Step05_kc eta_w kc_v rho Delta i * sumN B fun j ↦ K i j * Step05_ka eta_pi sig_pi2 ka_v rho Delta R j
+v0125_ngq_step06_weighted_macro_split : ∀ (N M B : ℕ) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : ℝ)
+  (w_R : Vec) (X Xhat : Param3) (yD ytau Fw Fpi Fmu : ℕ → ℝ) (OP : CollectiveOP) (L : ConjugateOP),
+  0 < B →
+    let B_r := ↑B;
+    let cw := kw / √B_r;
+    let cpi := kpi / √B_r;
+    let cmu := kmu / √B_r;
+    OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w →
+      OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu →
+        OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu →
+          OP.U_wD = r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w →
+            OP.U_wtau = r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu →
+              OP.U_piD = r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi →
+                OP.U_pitau = r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi →
+                  OP.U_muD = r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu →
+                    OP.U_mutau = r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu →
+                      (B_r * OP.Q_ww = sumN B fun b ↦ Fw b * Fw b) →
+                        (B_r * OP.Q_pipi = sumN B fun b ↦ Fpi b * Fpi b) →
+                          (B_r * OP.Q_mumu = sumN B fun b ↦ Fmu b * Fmu b) →
+                            (B_r * OP.Q_wpi = sumN B fun b ↦ Fw b * Fpi b) →
+                              (B_r * OP.Q_wmu = sumN B fun b ↦ Fw b * Fmu b) →
+                                (B_r * OP.Q_pimu = sumN B fun b ↦ Fpi b * Fmu b) →
+                                  (S_collective_pair B_r OP L +
+                                        S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+                                      sumN B fun b ↦
+                                        S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+                                    sumN B fun b ↦
+                                      S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b)
+                                        (ytau b) inv_sM w_R X Xhat
+v0125_ngq_step07_kernel_span_projection : ∀ (N S_cnt s : ℕ) (inv_sN : ℝ) (Phi : Mat) (w_vec c_w : Vec),
+  (∀ j < N, (inv_sN * sumN S_cnt fun u ↦ Phi u j * c_w u) = w_vec j) →
+    (inv_sN * sumN N fun j ↦ w_vec j * Phi s j) = sumN S_cnt fun u ↦ gram_from_Phi N (inv_sN * inv_sN) Phi s u * c_w u
+v0125_ngq_step08_functional_measure_pushforward : ∀ (Q S_cnt : ℕ) (Hdd Hdt Htt uD utau : ℝ),
+  Hdd * Htt - Hdt ^ 2 ≠ 0 →
+    ∀ (wq : Vec) (ind_state : ℕ → ℕ → ℝ) (z_next : ℕ → Vec),
+      sumN Q wq = 1 →
+        (∀ q < Q, (sumN S_cnt fun s ↦ ind_state q s) = 1) →
+          ∀ (i k : ℕ),
+            (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2) / (Hdd * Htt - Hdt ^ 2) =
+                uD * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) +
+                  utau * ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) ∧
+              (sumN S_cnt fun s ↦ sumN Q fun q ↦ wq q * ind_state q s) = 1 ∧
+                ((sumN S_cnt fun s ↦ sumN Q fun q ↦ wq q * ind_state q s * z_next q i) =
+                    sumN Q fun q ↦ wq q * z_next q i) ∧
+                  (sumN S_cnt fun s ↦ sumN Q fun q ↦ wq q * ind_state q s * (z_next q i * z_next q k)) =
+                    sumN Q fun q ↦ wq q * (z_next q i * z_next q k)
+v0125_ngq_step09_compact_measure_pole_elimination : ∀ (Q : ℕ) (m_pi m_mu0 sig_pi sig_mu0 gamma : ℝ) (a w : ℕ → ℝ),
+  0 < sig_pi →
+    0 < sig_mu0 →
+      (∀ q < Q, 0 ≤ w q) →
+        sumN Q w = 1 →
+          (sumN Q fun q ↦ w q * rho_mix_from_densities (1 / 4) m_pi m_mu0 sig_pi sig_mu0 (a q)) = 1 →
+            (gamma ^ 2 * sumN Q fun q ↦ w q * rho_mix_from_densities (1 / 4) m_pi m_mu0 sig_pi sig_mu0 (a q) ^ 2) ≤
+              gamma ^ 2 * (4 / 3)
+v0125_ngq_step10_frechet_covariance_evolution : ∀ (Q : ℕ) (wq : Vec) (z dz : ℕ → Vec) (i k : ℕ),
+  let z_bar := fun r ↦ sumN Q fun q ↦ wq q * z q r;
+  let dz_bar := fun r ↦ sumN Q fun q ↦ wq q * dz q r;
+  let Sig_zz := fun r s ↦ sumN Q fun q ↦ wq q * (z q r - z_bar r) * (z q s - z_bar s);
+  let C_ng := fun r s ↦ sumN Q fun q ↦ wq q * (z q r - z_bar r) * (dz q s - dz_bar s);
+  let Sig_dd := fun r s ↦ sumN Q fun q ↦ wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s);
+  let M_next := fun r s ↦ Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s;
+  (sumN Q fun q ↦ wq q * (z q i + dz q i)) = z_bar i + dz_bar i ∧
+    (sumN Q fun q ↦ wq q * (z q i + dz q i - (z_bar i + dz_bar i)) * (z q k + dz q k - (z_bar k + dz_bar k))) =
+        M_next i k ∧
+      M_next k i = M_next i k
+v0125_ngq_step11_cramer_quenched_and_gram_isometry : ∀ (Q S_cnt N : ℕ) (F_vec cw_norm_vec : Vec)
+  (F_star c_star inv_N : ℝ) (Phi Psi M1 M2 : Mat),
+  2 ≤ Q →
+    let omega_raw := fun q ↦ quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star;
+    let Z_norm := sumN Q omega_raw;
+    let w_R_q := fun q ↦ omega_raw q / Z_norm;
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1;
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2;
+    let K_L := gram_from_Phi N inv_N Phi;
+    let K_R := gram_from_Phi N inv_N Psi;
+    (∀ (q : ℕ), 0 < omega_raw q ∧ omega_raw q ≤ 1) ∧
+      (0 < Z_norm ∧ sumN Q w_R_q = 1) ∧
+        (0 < 1 - sumN Q fun q ↦ w_R_q q ^ 2) ∧
+          frob_inner N P1 P2 =
+            sumN S_cnt fun s1 ↦
+              sumN S_cnt fun s2 ↦ sumN S_cnt fun t1 ↦ sumN S_cnt fun t2 ↦ K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:35:5: warning: unused variable `heps0`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:35:23: warning: unused variable `heps1`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:36:5: warning: unused variable `hspi`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:36:25: warning: unused variable `hsmu0`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:37:5: warning: unused variable `hpi`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:38:5: warning: unused variable `hmu0`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:39:5: warning: unused variable `hp`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:55:8: warning: unused variable `N`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:55:10: warning: unused variable `M`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:55:12: warning: unused variable `B`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:56:12: warning: unused variable `sig_mu`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:56:19: warning: unused variable `tau`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:100:5: warning: unused variable `hsym_pp`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:101:5: warning: unused variable `hsym_ss`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:104:43: warning: unused variable `hsigma`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:122:43: warning: unused variable `hB`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:147:5: warning: unused variable `hc`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:154:5: warning: unused variable `hdet`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:156:5: warning: unused variable `hw`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:157:5: warning: unused variable `hind`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:172:5: warning: unused variable `hspi`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:173:5: warning: unused variable `hsmu0`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:174:5: warning: unused variable `hw_nonneg`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:175:5: warning: unused variable `hw_sum`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:176:5: warning: unused variable `hmean`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0125_NonGaussian_NGQ_DMFT/03_formal_verification/lean4/ActiveProof.lean:192:27: warning: unused variable `hQ2`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+
+=== [3/3] Kernel Axiom Audit (`#print axioms`) ===
+'V0125Cert.v0125_ngq_step01_markov_trace_fgf' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step02_dirac_and_kesten_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step03_fourier_trace_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step04_trace_36_term_expansion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step05_trace_Q_parameters' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step06_weighted_macro_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step07_kernel_span_projection' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step08_functional_measure_pushforward' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step09_compact_measure_pole_elimination' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step10_frechet_covariance_evolution' depends on axioms: [propext, Classical.choice, Quot.sound]
+'V0125Cert.v0125_ngq_step11_cramer_quenched_and_gram_isometry' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'V0125Cert.v0125_complete_dmft_derivation_certified' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+=== LEAN 4 FORMAL VERIFICATION PASSED (12 theorems, 0 sorry, 0 custom axioms) ===
