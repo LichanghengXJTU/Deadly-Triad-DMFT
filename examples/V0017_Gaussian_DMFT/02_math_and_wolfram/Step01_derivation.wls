@@ -1,8 +1,1 @@
-phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun;
-ZJ = Exp[phaseJ];
-Z0 = ZJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
-AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]];
-Ract = tau + sigmu*xi;
-logCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
-logExpanded = -tau^2/(2*sigpi^2) - (sigmu*tau/sigpi^2)*xi + ((sigpi^2 - sigmu^2)/(2*sigpi^2))*xi^2;
-AssertZero["step01_rho_exponent_split", Simplify[logCompact - logExpanded]];
+DeclarePositive["sigmu", "sigpi"]; Pmarkov = {{p, 1 - p}, {1 - p, p}}; markovNorm = (Dot[Pmarkov, {{1}, {1}}])[[1, 1]]; Ract = tau + sigmu*xi; rhoXi = (sigmu/sigpi)*Exp[-Ract^2/(2*sigpi^2) + xi^2/2]; xiWeightedInt = Integrate[(Exp[-xi^2/2]/Sqrt[2*Pi])*rhoXi, {xi, -Infinity, Infinity}]; phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun; phaseZero = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0}; ZsourceZero = Exp[phaseZero]; Z0 = ZsourceZero*xiWeightedInt*markovNorm; AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]]; logRhoQuadCompact = -Ract^2/(2*sigpi^2) + xi^2/2; logRhoQuadExpanded = -tau^2/(2*sigpi^2) - tau*sigmu*xi/sigpi^2 - (sigmu^2 - sigpi^2)*xi^2/(2*sigpi^2); AssertZero["step01_rho_exponent_split", Simplify[logRhoQuadCompact - logRhoQuadExpanded]];

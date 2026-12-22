@@ -1,5 +1,5 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
 Open Scope R_scope.
 
@@ -19,13 +19,10 @@ Theorem v0002_step01_fgf_and_rho_identity :
 Proof.
   intros Omega E L N M X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu
          Hsig_pi Hsig_mu Hmass.
-  repeat split.
-  - apply eq05_fgf_zero_source_normalization.
-  - pose proof (eq02_v0001_gaussian_importance_ratio
-                  m_pi m_mu sig_pi sig_mu xi Hsig_pi Hsig_mu) as Hrho.
-    destruct Hrho as [Hcompact Hexpanded].
-    rewrite Hcompact.
-    exact Hexpanded.
-  - apply v0032_eq00_markov_marginal_mass_conservation.
-    exact Hmass.
+  repeat match goal with |- _ /\ _ => split end.
+  - exact (eq05_fgf_zero_source_normalization E L N M X_traj).
+  - destruct (eq02_v0001_gaussian_importance_ratio
+                m_pi m_mu sig_pi sig_mu xi Hsig_pi Hsig_mu) as [H1 H2].
+    rewrite H1. exact H2.
+  - exact (v0032_eq00_markov_marginal_mass_conservation S_cnt p_cur P_mu Hmass).
 Qed.

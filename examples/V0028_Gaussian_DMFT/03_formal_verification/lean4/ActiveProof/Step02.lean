@@ -7,92 +7,127 @@ namespace V0028Cert
 open DMFTFoundations
 
 theorem v0028_step02_dirac_embedding_and_td_decomp
-    (N M B : ℕ) (gamma sigpi sigmu tau xi etaw etapi etamu : ℝ)
-    (phi : ℕ → Vec) (w w_R : Vec) (s s_next : ℕ)
-    (t1 : ℕ) (t2 : ℕ → ℕ) (t3 : ℕ → ℕ → ℕ) (G : ℕ → ℕ → ℕ → ℝ)
-    (a m_pi_n m_mu_n dpi qmu k0 rho Delta phi_s psi_s i_sp f_s f_sp R cw cpi cmu : ℝ)
-    (hB : (B : ℝ) ≠ 0)
-    (hsqrtN : Real.sqrt (N : ℝ) ≠ 0)
-    (hsqrtM : Real.sqrt (M : ℝ) ≠ 0)
-    (hqmu : qmu ≠ 0)
-    (hsigpi : sigpi ≠ 0)
-    (hcw : cw = etaw / ((B : ℝ) * Real.sqrt (N : ℝ)))
-    (hcpi : cpi = etapi / ((B : ℝ) * Real.sqrt (M : ℝ)))
-    (hcmu : cmu = 0)
-    (hetamu : etamu = 0)
-    (hR1 : R = a - m_pi_n)
-    (hR2 : a - m_pi_n = tau + sigmu * xi) :
-    (dirac_eval t1 (fun y1 => dirac_eval (t2 y1) (fun y2 =>
-        dirac_eval (t3 y1 y2) (fun y3 => G y1 y2 y3))) =
-      G t1 (t2 t1) (t3 t1 (t2 t1)))
-    ∧
-    (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
+    (N M B : ℕ)
+    (eta_w eta_pi sig_pi sig_mu gamma b_mu xi rho Delta R_act : ℝ)
+    (phi : ℕ → Vec) (psi : Vec) (P : Param3) (w_R : Vec)
+    (s s_next : ℕ)
+    (Y1 Y2 Y3 : Type)
+    (t1 : Y1) (t2 : Y1 → Y2) (t3 : Y1 → Y2 → Y3)
+    (G : Y1 → Y2 → Y3 → ℝ)
+    (hN : 0 < N) (hM : 0 < M) (hB : 0 < B) :
+    (dirac_eval t1
+      (fun y1 =>
+        dirac_eval (t2 y1)
+          (fun y2 => dirac_eval (t3 y1 y2) (fun y3 => G y1 y2 y3))) =
+      G t1 (t2 t1) (t3 t1 (t2 t1))) ∧
+    (proj_V N phi w_R s + gamma * proj_V N phi P.p_w s_next - proj_V N phi P.p_w s =
       (Real.sqrt (N : ℝ))⁻¹ *
-        (dot N (fun j => w_R j - w j) (phi s) + gamma * dot N w (phi s_next)))
-    ∧
-    ((B : ℝ) * Real.sqrt (N : ℝ) *
-        (cw * (dpi / qmu) * rho * Delta * phi_s) =
-      etaw * (dpi / qmu) * rho * Delta * phi_s)
-    ∧
-    ((B : ℝ) * Real.sqrt (M : ℝ) *
-        (cpi * k0 * rho * Delta * (R / sigpi ^ 2) * psi_s) =
-      etapi * k0 * rho * Delta * (R / sigpi ^ 2) * psi_s)
-    ∧
-    (cmu * k0 * rho * Delta * (R / sigpi ^ 2) * psi_s = 0)
-    ∧
-    (etamu * k0 * rho * Delta * (R / sigpi ^ 2) * psi_s = 0)
-    ∧
-    (R = tau + sigmu * xi)
-    ∧
-    (cw * ((B : ℝ) * Real.sqrt (N : ℝ)) = etaw)
-    ∧
-    (cpi * ((B : ℝ) * Real.sqrt (M : ℝ)) = etapi)
-    ∧
-    ((i_sp + gamma * rho * f_s - f_sp) = (i_sp - f_sp) + gamma * rho * f_s)
-    ∧
-    ((dpi / qmu) * qmu = dpi) := by
-  have hBsqrtN : (B : ℝ) * Real.sqrt (N : ℝ) ≠ 0 := mul_ne_zero hB hsqrtN
-  have hBsqrtM : (B : ℝ) * Real.sqrt (M : ℝ) ≠ 0 := mul_ne_zero hB hsqrtM
-  have hsigpi2 : sigpi ^ 2 ≠ 0 := pow_ne_zero 2 hsigpi
-  constructor
-  · -- nested Dirac elimination
-    simpa [dirac_eval] using
-      (eq06_dirac_embedding_elimination (Y1 := ℕ) (Y2 := ℕ) t1 t2
-        (fun y1 y2 => dirac_eval (t3 y1 y2) (fun y3 => G y1 y2 y3)))
-  constructor
-  · -- temporal-difference residual decomposition
-    exact eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next
-  constructor
-  · -- w-sector force factorization
-    rw [hcw]
-    field_simp [hB, hsqrtN, hBsqrtN, hqmu] <;> ring
-  constructor
-  · -- pi-sector force factorization
-    rw [hcpi]
-    field_simp [hB, hsqrtM, hBsqrtM, hsigpi, hsigpi2] <;> ring
-  constructor
-  · -- mu-sector force vanishes
-    rw [hcmu]
+        (dot N (fun j => w_R j - P.p_w j) (phi s) +
+          gamma * dot N P.p_w (phi s_next))) ∧
+    (force_pi sig_pi rho Delta R_act =
+      rho * Delta * R_act * (1 / (sig_pi ^ 2))) ∧
+    ((b_mu + (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_mu psi + sig_mu * xi
+        - (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_pi psi) =
+      ((b_mu + (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_mu psi)
+        - (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_pi psi) + sig_mu * xi) ∧
+    ((b_mu + (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_mu psi)
+        - (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_pi psi =
+      b_mu + (Real.sqrt (M : ℝ))⁻¹ *
+        dot M (fun j => P.p_mu j - P.p_pi j) psi) ∧
+    ((eta_w / (Real.sqrt (B : ℝ) * Real.sqrt (N : ℝ)) -
+        Real.sqrt (B : ℝ) *
+          (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ)))) +
+      (Real.sqrt (M : ℝ) *
+          (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) -
+        eta_pi / (B : ℝ)) = 0) := by
+  have hdir :
+      dirac_eval t1
+        (fun y1 =>
+          dirac_eval (t2 y1)
+            (fun y2 => dirac_eval (t3 y1 y2) (fun y3 => G y1 y2 y3))) =
+        G t1 (t2 t1) (t3 t1 (t2 t1)) := by
+    unfold dirac_eval
+    rfl
+  have htd :
+      proj_V N phi w_R s + gamma * proj_V N phi P.p_w s_next - proj_V N phi P.p_w s =
+        (Real.sqrt (N : ℝ))⁻¹ *
+          (dot N (fun j => w_R j - P.p_w j) (phi s) +
+            gamma * dot N P.p_w (phi s_next)) := by
+    exact eq03_v0001_td_residual_decomp N gamma phi P.p_w w_R s s_next
+  have hforce :
+      force_pi sig_pi rho Delta R_act =
+        rho * Delta * R_act * (1 / (sig_pi ^ 2)) := by
+    unfold force_pi
+    rw [div_eq_mul_inv]
     ring
-  constructor
-  · -- dual mu-sector source vanishes
-    rw [hetamu]
+  have hR :
+      ((b_mu + (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_mu psi + sig_mu * xi
+          - (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_pi psi) =
+        ((b_mu + (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_mu psi)
+          - (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_pi psi) + sig_mu * xi) := by
     ring
-  constructor
-  · -- residual identity R = tau + sigma_mu xi
-    exact hR1.trans hR2
-  constructor
-  · -- W coupling normalization
-    rw [hcw]
-    field_simp [hB, hsqrtN, hBsqrtN] <;> ring
-  constructor
-  · -- pi coupling normalization
-    rw [hcpi]
-    field_simp [hB, hsqrtM, hBsqrtM] <;> ring
-  constructor
-  · -- emphatic residual decomposition
+  have htau :
+      ((b_mu + (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_mu psi)
+          - (Real.sqrt (M : ℝ))⁻¹ * dot M P.p_pi psi =
+        b_mu + (Real.sqrt (M : ℝ))⁻¹ *
+          dot M (fun j => P.p_mu j - P.p_pi j) psi) := by
+    rw [dot_sub_l M P.p_mu P.p_pi psi]
     ring
-  · -- f* normalization
-    field_simp [hqmu] <;> ring
+  have hBposR : (0 : ℝ) < (B : ℝ) := by exact_mod_cast hB
+  have hMposR : (0 : ℝ) < (M : ℝ) := by exact_mod_cast hM
+  have hNposR : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hN
+  have hBne : (B : ℝ) ≠ 0 := ne_of_gt hBposR
+  have hMne : (M : ℝ) ≠ 0 := ne_of_gt hMposR
+  have hNne : (N : ℝ) ≠ 0 := ne_of_gt hNposR
+  have hB0 : (0 : ℝ) ≤ (B : ℝ) := le_of_lt hBposR
+  have hM0 : (0 : ℝ) ≤ (M : ℝ) := le_of_lt hMposR
+  have hN0 : (0 : ℝ) ≤ (N : ℝ) := le_of_lt hNposR
+  have hBmulsq : Real.sqrt (B : ℝ) * Real.sqrt (B : ℝ) = (B : ℝ) := Real.mul_self_sqrt hB0
+  have hMmulsq : Real.sqrt (M : ℝ) * Real.sqrt (M : ℝ) = (M : ℝ) := Real.mul_self_sqrt hM0
+  have hNmulsq : Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ) = (N : ℝ) := Real.mul_self_sqrt hN0
+  have hsB_ne : Real.sqrt (B : ℝ) ≠ 0 := by
+    intro h0
+    apply hBne
+    rw [← hBmulsq, h0]
+    norm_num
+  have hsM_ne : Real.sqrt (M : ℝ) ≠ 0 := by
+    intro h0
+    apply hMne
+    rw [← hMmulsq, h0]
+    norm_num
+  have hsN_ne : Real.sqrt (N : ℝ) ≠ 0 := by
+    intro h0
+    apply hNne
+    rw [← hNmulsq, h0]
+    norm_num
+  have hBN_ne : (B : ℝ) * Real.sqrt (N : ℝ) ≠ 0 := mul_ne_zero hBne hsN_ne
+  have hBsN_ne : Real.sqrt (B : ℝ) * Real.sqrt (N : ℝ) ≠ 0 := mul_ne_zero hsB_ne hsN_ne
+  have hBM_ne : (B : ℝ) * Real.sqrt (M : ℝ) ≠ 0 := mul_ne_zero hBne hsM_ne
+  have hkw :
+      Real.sqrt (B : ℝ) * (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) =
+        eta_w / (Real.sqrt (B : ℝ) * Real.sqrt (N : ℝ)) := by
+    field_simp [hBN_ne, hBsN_ne, hsN_ne]
+    calc
+      Real.sqrt (B : ℝ) * eta_w * (Real.sqrt (B : ℝ) * Real.sqrt (N : ℝ))
+          = eta_w * (Real.sqrt (B : ℝ) * Real.sqrt (B : ℝ)) * Real.sqrt (N : ℝ) := by ring
+      _ = eta_w * (B : ℝ) * Real.sqrt (N : ℝ) := by rw [hBmulsq]
+      _ = eta_w * ((B : ℝ) * Real.sqrt (N : ℝ)) := by ring
+  have hkpi :
+      Real.sqrt (M : ℝ) * (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) =
+        eta_pi / (B : ℝ) := by
+    field_simp [hBM_ne, hBne, hsM_ne]
+    ring
+  have hcouple :
+      ((eta_w / (Real.sqrt (B : ℝ) * Real.sqrt (N : ℝ)) -
+          Real.sqrt (B : ℝ) *
+            (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ)))) +
+        (Real.sqrt (M : ℝ) *
+            (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) -
+          eta_pi / (B : ℝ))) = 0 := by
+    rw [hkw, hkpi]
+    ring
+  exact ⟨hdir, htd, hforce, hR, htau, hcouple⟩
 
 end V0028Cert
+
+end

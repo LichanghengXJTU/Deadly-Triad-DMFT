@@ -131,22 +131,38 @@ def load_workflow_config(config_path: Path | None = None) -> Dict[str, Any]:
     home = Path.home()
     tc = cfg.setdefault("toolchains", {})
     tc["python_bin"] = _discover_binary(tc.get("python_bin", "auto"), "python3")
+    texlive_cands = sorted(home.glob("local/texlive/*/bin/*/pdflatex"), reverse=True) + sorted(
+        Path("/usr/local/texlive").glob("*/bin/*/pdflatex"), reverse=True
+    )
     tc["pdflatex_bin"] = _discover_binary(
         tc.get("pdflatex_bin", "auto"),
         "pdflatex",
-        [Path("/Library/TeX/texbin/pdflatex"), Path("/usr/bin/pdflatex")],
+        [Path("/Library/TeX/texbin/pdflatex"), *texlive_cands, Path("/usr/bin/pdflatex")],
     )
-    tc["coqc_bin"] = _discover_binary(tc.get("coqc_bin", "auto"), "coqc")
-    tc["coqchk_bin"] = _discover_binary(tc.get("coqchk_bin", "auto"), "coqchk")
+    coq_app_bins = (
+        sorted(home.glob("Applications/Coq-Platform*/Contents/Resources/bin"), reverse=True)
+        + sorted(Path("/Applications").glob("Coq-Platform*/Contents/Resources/bin"), reverse=True)
+    )
+    tc["coqc_bin"] = _discover_binary(
+        tc.get("coqc_bin", "auto"),
+        "coqc",
+        [b / "coqc" for b in coq_app_bins],
+    )
+    tc["coqchk_bin"] = _discover_binary(
+        tc.get("coqchk_bin", "auto"),
+        "coqchk",
+        [b / "coqchk" for b in coq_app_bins],
+    )
+    elan_tc_bins = sorted(home.glob(".elan/toolchains/leanprover--lean4---v*/bin"), reverse=True)
     tc["lean_bin"] = _discover_binary(
         tc.get("lean_bin", "auto"),
         "lean",
-        [home / ".elan" / "bin" / "lean"],
+        [home / ".elan" / "bin" / "lean", *[b / "lean" for b in elan_tc_bins]],
     )
     tc["lake_bin"] = _discover_binary(
         tc.get("lake_bin", "auto"),
         "lake",
-        [home / ".elan" / "bin" / "lake"],
+        [home / ".elan" / "bin" / "lake", *[b / "lake" for b in elan_tc_bins]],
     )
     tc["coq_foundations_dir"] = str(
         resolve_repo_path(

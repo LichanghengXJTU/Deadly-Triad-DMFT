@@ -1,0 +1,13 @@
+DeclarePositive["Kvar"];
+Gint = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
+Gmgf = Exp[(1/2)*Kvar*Jcurr^2];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[Gint - Gmgf]];
+K11 = 1 + x1^2 + 1;
+K22 = 1 + x2^2 + 1;
+K12 = 1 + x1*x2 + d12;
+K33 = 1 + x3^2 + 1;
+Jvec = {{J1}, {J2}, {J3}};
+Gmat = {{K11, K12, 0}, {K12, K22, 0}, {0, 0, K33}};
+Scompact = -(1/2)*Dot[Transpose[Jvec], Gmat, Jvec][[1, 1]];
+Sexplicit = -(1/2)*K11*J1^2 - K12*J1*J2 - (1/2)*K22*J2^2 - (1/2)*K33*J3^2;
+AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

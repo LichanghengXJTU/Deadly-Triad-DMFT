@@ -6,48 +6,43 @@ namespace V0020Cert
 
 open DMFTFoundations
 
-/-- Step 1 (V0020): Markov marginal mass conservation together with the
-zero-source normalization of the emphatic trace path FGF
-`Z[J_w, J_π, J_μ]`.
-
-For a finite Markov kernel `P` whose `N` rows over the `B` target states are
-stochastic (`∑_s P i s = 1`) and a normalized initial marginal `p`
-(`∑_i p i = 1`), one Markov step preserves the total mass
-(`∑_i ∑_s p i * P i s = ∑_i p i`), the new marginal is normalized
-(`∑_i ∑_s p i * P i s = 1`), and the path FGF evaluated at zero sources
-equals one. -/
 theorem v0020_ngq_step01_markov_trace_fgf
-    {Omega : Type*} (E : NormExpectation Omega) (L N M B : ℕ)
-    (X_traj : Omega → ℕ → Param3) (P : Mat) (p : Vec)
-    (h_row : ∀ i, i < N → sumN B (fun s => P i s) = 1)
-    (h_marg : sumN N p = 1) :
-    (sumN N (fun i => sumN B (fun s => p i * P i s)) = sumN N p) ∧
-    (sumN N (fun i => sumN B (fun s => p i * P i s)) = 1) ∧
-    (FGF_Z E L N M X_traj zero_sources = ⟨1, 0⟩) := by
-  have h_step1 :
-      sumN N (fun i => sumN B (fun s => p i * P i s))
-        = sumN N (fun i => p i * sumN B (fun s => P i s)) := by
-    apply sumN_ext
-    intro i _
-    exact sumN_scale_l B (p i) (fun s => P i s)
-  have h_step2 :
-      sumN N (fun i => p i * sumN B (fun s => P i s))
-        = sumN N (fun i => p i * 1) := by
-    apply sumN_ext
-    intro i hi
-    exact congrArg (fun x => p i * x) (h_row i hi)
-  have h_step3 :
-      sumN N (fun i => p i * 1) = sumN N p := by
-    apply sumN_ext
-    intro i _
-    exact mul_one (p i)
-  have h_cons :
-      sumN N (fun i => sumN B (fun s => p i * P i s)) = sumN N p :=
-    h_step1.trans (h_step2.trans h_step3)
-  have h_norm :
-      sumN N (fun i => sumN B (fun s => p i * P i s)) = 1 :=
-    h_cons.trans h_marg
-  exact And.intro h_cons (And.intro h_norm
-    (eq05_fgf_zero_source_normalization E L N M X_traj))
+    {Omega : Type*} (E : NormExpectation Omega)
+    (L N M S_cnt : ℕ)
+    (p_cur : Vec)
+    (P_mu : ℕ → ℕ → ℝ)
+    (hp_sum : sumN S_cnt p_cur = 1)
+    (hP_row : ∀ s, s < S_cnt → sumN S_cnt (fun sp => P_mu s sp) = 1)
+    (X_traj : Omega → ℕ → Param3) :
+    (sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) = 1) ∧
+      (FGF_Z E L N M X_traj zero_sources = (⟨(1 : ℝ), (0 : ℝ)⟩ : ComplexVal)) := by
+  have hinner :
+      ∀ s, s < S_cnt →
+        sumN S_cnt (fun sp => p_cur s * P_mu s sp) = p_cur s := by
+    intro s hs
+    rw [sumN_scale_l S_cnt (p_cur s) (fun sp => P_mu s sp)]
+    rw [hP_row s hs]
+    rw [mul_one]
+  have houter :
+      sumN S_cnt (fun s => sumN S_cnt (fun sp => p_cur s * P_mu s sp)) =
+        sumN S_cnt p_cur := by
+    exact sumN_ext S_cnt
+      (fun s => sumN S_cnt (fun sp => p_cur s * P_mu s sp))
+      p_cur
+      (by
+        intro s hs
+        exact hinner s hs)
+  have hmarkov :
+      sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) = 1 := by
+    calc
+      sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp))
+          = sumN S_cnt (fun s => sumN S_cnt (fun sp => p_cur s * P_mu s sp)) :=
+            sumN_comm S_cnt S_cnt (fun sp s => p_cur s * P_mu s sp)
+      _ = sumN S_cnt p_cur := houter
+      _ = 1 := hp_sum
+  have hfgf :
+      FGF_Z E L N M X_traj zero_sources = (⟨(1 : ℝ), (0 : ℝ)⟩ : ComplexVal) :=
+    eq05_fgf_zero_source_normalization E L N M X_traj
+  exact ⟨hmarkov, hfgf⟩
 
 end V0020Cert

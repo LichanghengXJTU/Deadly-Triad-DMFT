@@ -1,5 +1,7 @@
-Kphi = {{kph11, kph12}, {kph12, kph22}};
+DeclarePositive["Ndim"];
+Phimat = {{p11, p12}, {p21, p22}};
 cwVec = {{cw1}, {cw2}};
-Kc = (1/2)*Dot[Transpose[cwVec], Kphi, cwVec][[1, 1]];
-VwLHS = {{D[Kc, cw1]}, {D[Kc, cw2]}};
-AssertZero["ngq_step07_kernel_span_projection", FullSimplify[VwLHS - Dot[Kphi, cwVec]]];
+wvec = (1/Sqrt[Ndim])*Dot[Transpose[Phimat], cwVec];
+VwLHS = (1/Sqrt[Ndim])*Dot[Phimat, wvec];
+Kphi = (1/Ndim)*Dot[Phimat, Transpose[Phimat]];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

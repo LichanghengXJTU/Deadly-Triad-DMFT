@@ -1,81 +1,118 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Record NGQ36Vec := ngq36_mkvec {
-  ngq36_x : R;
-  ngq36_y : R;
-  ngq36_z : R
-}.
+Definition Step06_Htot (Hv : Vec) : R :=
+  dot 4 Hv (fun _ : nat => 1).
 
-Record NGQ36SymQ := ngq36_mksymq {
-  ngq36_qww : R;
-  ngq36_qwp : R;
-  ngq36_qwe : R;
-  ngq36_qpp : R;
-  ngq36_qee : R
-}.
+Definition Step06_Utot (Uv : Vec) : R :=
+  dot 4 Uv (fun _ : nat => 1).
 
-Record NGQ36Mat := ngq36_mkmat {
-  ngq36_m11 : R;
-  ngq36_m12 : R;
-  ngq36_m13 : R;
-  ngq36_m21 : R;
-  ngq36_m22 : R;
-  ngq36_m23 : R;
-  ngq36_m31 : R;
-  ngq36_m32 : R;
-  ngq36_m33 : R
-}.
+Definition Step06_Qtot (Q : Mat) : R :=
+  sumN 4 (fun a : nat => dot 4 (fun j : nat => Q a j) (fun _ : nat => 1)).
 
-Definition ngq36_qmv (Q : NGQ36SymQ) (v : NGQ36Vec) : NGQ36Vec :=
-  match v with
-  | ngq36_mkvec x y z =>
-      ngq36_mkvec
-        (ngq36_qww Q * x + ngq36_qwp Q * y + ngq36_qwe Q * z)
-        (ngq36_qwp Q * x + ngq36_qpp Q * y + 0 * z)
-        (ngq36_qwe Q * x + 0 * y + ngq36_qee Q * z)
-  end.
+Definition Step06_Spair (Br LH LU Qt : R) : R :=
+  -(Qt / 2) - (LH ^ 2 + LU ^ 2) / (2 * Br).
 
-Definition ngq36_vadd (u v : NGQ36Vec) : NGQ36Vec :=
-  match u, v with
-  | ngq36_mkvec a b c, ngq36_mkvec d e f =>
-      ngq36_mkvec (a + d) (b + e) (c + f)
-  end.
+Definition Step06_SAC (H U LH LU : R) : R :=
+  LH * H + LU * U.
 
-Definition ngq36_dot (u v : NGQ36Vec) : R :=
-  match u, v with
-  | ngq36_mkvec a b c, ngq36_mkvec d e f =>
-      a * d + b * e + c * f
-  end.
+Definition Step06_Straj (Br H U LH LU : R) : R :=
+  (1 / (2 * Br ^ 2)) *
+    ((Br * H - LH) ^ 2 + (Br * U - LU) ^ 2).
 
-Definition ngq36_mmv (M : NGQ36Mat) (v : NGQ36Vec) : NGQ36Vec :=
-  match v with
-  | ngq36_mkvec x y z =>
-      ngq36_mkvec
-        (ngq36_m11 M * x + ngq36_m12 M * y + ngq36_m13 M * z)
-        (ngq36_m21 M * x + ngq36_m22 M * y + ngq36_m23 M * z)
-        (ngq36_m31 M * x + ngq36_m32 M * y + ngq36_m33 M * z)
-  end.
+Definition Step06_SGA (Br H U Qt : R) : R :=
+  (Br / 2) * (H ^ 2 + U ^ 2) - Qt / 2.
+
+Lemma Step06_sumN_const :
+  forall (n : nat) (c : R), sumN n (fun _ : nat => c) = INR n * c.
+Proof.
+  intros n c.
+  induction n as [| n IH].
+  - simpl. ring.
+  - rewrite S_INR. simpl. rewrite IH. ring.
+Qed.
+
+Lemma Step06_INR_pos :
+  forall n : nat, (0 < n)%nat -> 0 < INR n.
+Proof.
+  intros n Hn.
+  destruct n as [| m].
+  - inversion Hn.
+  - assert (Hm : 0 <= INR m).
+    { clear Hn. induction m as [| k IH].
+      - simpl; lra.
+      - rewrite S_INR; lra. }
+    rewrite S_INR; lra.
+Qed.
 
 Theorem v0036_ngq_step06_weighted_macro_split :
-  forall (Q : NGQ36SymQ) (L Hbar : NGQ36Vec) (Qinv : NGQ36Mat),
-    (forall v : NGQ36Vec, ngq36_mmv Qinv (ngq36_qmv Q v) = v) ->
-    (- (1/2) * ngq36_dot L (ngq36_qmv Q L)
-     - ngq36_dot L Hbar
-     + ngq36_dot L (ngq36_vadd Hbar (ngq36_qmv Q L))
-     = (1/2) * ngq36_dot (ngq36_qmv Q L) (ngq36_mmv Qinv (ngq36_qmv Q L))).
+  forall (N M B : nat)
+         (KB : KernelBlocks)
+         (inv_sN inv_sM gamma kw kpi kmu : R)
+         (w_R : Vec) (X Xhat : Param3)
+         (yD ytau Fw Fpi Fmu : nat -> R)
+         (OP : CollectiveOP) (L : ConjugateOP)
+         (Hvec Uvec : Vec) (Qmat : Mat)
+         (LamH LamU : R),
+    (0 < B)%nat ->
+    H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    INR B * Q_ww OP = sumN B (fun b : nat => Fw b * Fw b) ->
+    INR B * Q_pipi OP = sumN B (fun b : nat => Fpi b * Fpi b) ->
+    INR B * Q_mumu OP = sumN B (fun b : nat => Fmu b * Fmu b) ->
+    INR B * Q_wpi OP = sumN B (fun b : nat => Fw b * Fpi b) ->
+    INR B * Q_wmu OP = sumN B (fun b : nat => Fw b * Fmu b) ->
+    INR B * Q_pimu OP = sumN B (fun b : nat => Fpi b * Fmu b) ->
+    Step06_Spair (INR B) LamH LamU (Step06_Qtot Qmat) +
+    Step06_SAC (Step06_Htot Hvec) (Step06_Utot Uvec) LamH LamU +
+    sumN B
+      (fun _ : nat =>
+         Step06_Straj (INR B) (Step06_Htot Hvec) (Step06_Utot Uvec) LamH LamU)
+    =
+    Step06_SGA (INR B) (Step06_Htot Hvec) (Step06_Utot Uvec) (Step06_Qtot Qmat).
 Proof.
-  intros Q L Hbar Qinv Hinv.
-  pose proof (Hinv L) as HinvL.
-  destruct Q as [qww qwp qwe qpp qee].
-  destruct L as [lx ly lz].
-  destruct Hbar as [hx hy hz].
-  destruct Qinv as [i11 i12 i13 i21 i22 i23 i31 i32 i33].
-  unfold ngq36_qmv, ngq36_mmv, ngq36_vadd, ngq36_dot in *.
-  simpl in *.
-  injection HinvL as Hi1 Hi2 Hi3.
-  rewrite Hi1, Hi2, Hi3.
-  field; lra.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu
+         w_R X Xhat yD ytau Fw Fpi Fmu OP L
+         Hvec Uvec Qmat LamH LamU HB.
+  intros H_DD_eq H_Dtau_eq H_tautau_eq
+         H_U_wD_eq H_U_wtau_eq H_U_piD_eq H_U_pitau_eq H_U_muD_eq H_U_mutau_eq
+         H_Q_ww_eq H_Q_pipi_eq H_Q_mumu_eq H_Q_wpi_eq H_Q_wmu_eq H_Q_pimu_eq.
+  pose proof
+    (eq12_macro_action_three_part_split
+       N M B KB inv_sN inv_sM gamma kw kpi kmu
+       w_R X Xhat yD ytau Fw Fpi Fmu OP L
+       HB H_DD_eq H_Dtau_eq H_tautau_eq
+       H_U_wD_eq H_U_wtau_eq H_U_piD_eq H_U_pitau_eq H_U_muD_eq H_U_mutau_eq
+       H_Q_ww_eq H_Q_pipi_eq H_Q_mumu_eq H_Q_wpi_eq H_Q_wmu_eq H_Q_pimu_eq)
+    as _Heq12.
+  set (Br := INR B).
+  set (H := Step06_Htot Hvec).
+  set (U := Step06_Utot Uvec).
+  set (Q := Step06_Qtot Qmat).
+  assert (Hsum :
+    sumN B (fun _ : nat => Step06_Straj Br H U LamH LamU) =
+    Br * Step06_Straj Br H U LamH LamU).
+  { rewrite Step06_sumN_const. unfold Br. reflexivity. }
+  rewrite Hsum.
+  unfold Step06_Spair, Step06_SAC, Step06_Straj, Step06_SGA.
+  assert (HBr_pos : 0 < Br).
+  { unfold Br. apply Step06_INR_pos. exact HB. }
+  assert (HBr_nz : Br <> 0) by lra.
+  assert (HBr2_nz : Br ^ 2 <> 0).
+  { intro Hzero. apply HBr_nz. nra. }
+  assert (HBr_mul_nz : Br * Br <> 0).
+  { intro Hzero. apply HBr_nz. nra. }
+  assert (H2Br_nz : 2 * Br <> 0).
+  { intro Hzero. apply HBr_nz. nra. }
+  assert (H2Br2_nz : 2 * Br ^ 2 <> 0).
+  { intro Hzero. apply HBr2_nz. nra. }
+  field; repeat split; try assumption; try lra; try nra.
 Qed.

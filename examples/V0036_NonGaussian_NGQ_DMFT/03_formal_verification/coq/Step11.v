@@ -1,42 +1,34 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step07_10_Saddle_Wick_ClosedEvolution.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0036_ngq_step11_cramer_quenched_and_gram_isometry :
-  (forall tmax iv1 iv2 iv3 : R,
-     exp (- (tmax * iv1)) /
-       (exp (- (tmax * iv1)) + exp (- (tmax * iv2)) + exp (- (tmax * iv3))) +
-     exp (- (tmax * iv2)) /
-       (exp (- (tmax * iv1)) + exp (- (tmax * iv2)) + exp (- (tmax * iv3))) +
-     exp (- (tmax * iv3)) /
-       (exp (- (tmax * iv1)) + exp (- (tmax * iv2)) + exp (- (tmax * iv3))) = 1)
-  /\
-  (forall a b c d e f g h i j k l m n o p q r s t u v w x y : R,
-     ((a * e + b * h) * (t * k + u * l + v * m) +
-      (a * f + b * i) * (t * n + u * o + v * p) +
-      (a * g + b * j) * (t * q + u * r + v * s) +
-      (c * e + d * h) * (w * k + x * l + y * m) +
-      (c * f + d * i) * (w * n + x * o + y * p) +
-      (c * g + d * j) * (w * q + x * r + y * s)) =
-     (((a * e + b * h) * k + (a * f + b * i) * n + (a * g + b * j) * q) * t +
-      ((a * e + b * h) * l + (a * f + b * i) * o + (a * g + b * j) * r) * u +
-      ((a * e + b * h) * m + (a * f + b * i) * p + (a * g + b * j) * s) * v +
-      ((c * e + d * h) * k + (c * f + d * i) * n + (c * g + d * j) * q) * w +
-      ((c * e + d * h) * l + (c * f + d * i) * o + (c * g + d * j) * r) * x +
-      ((c * e + d * h) * m + (c * f + d * i) * p + (c * g + d * j) * s) * y)).
+  forall (Q S_cnt N : nat) (F_vec cw_norm_vec : Vec)
+         (F_star c_star inv_N : R) (Phi Psi M1 M2 : Mat),
+    (2 <= Q)%nat ->
+    let omega_raw := fun q => quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star in
+    let Z_norm := sumN Q omega_raw in
+    let w_R_q := fun q => omega_raw q / Z_norm in
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1 in
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2 in
+    let K_L := gram_from_Phi N inv_N Phi in
+    let K_R := gram_from_Phi N inv_N Psi in
+    (forall q, 0 < omega_raw q /\ omega_raw q <= 1) /\
+    (0 < Z_norm /\ sumN Q w_R_q = 1) /\
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) /\
+    (frob_inner N P1 P2 =
+       sumN S_cnt (fun s1 =>
+         sumN S_cnt (fun s2 =>
+           sumN S_cnt (fun t1 =>
+             sumN S_cnt (fun t2 =>
+               K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2
+             )
+           )
+         )
+       )
+    ).
 Proof.
-  split.
-  - intros tmax iv1 iv2 iv3.
-    set (e1 := exp (- (tmax * iv1))).
-    set (e2 := exp (- (tmax * iv2))).
-    set (e3 := exp (- (tmax * iv3))).
-    assert (H1 : 0 < e1) by (unfold e1; apply exp_pos).
-    assert (H2 : 0 < e2) by (unfold e2; apply exp_pos).
-    assert (H3 : 0 < e3) by (unfold e3; apply exp_pos).
-    assert (Hsum : 0 < e1 + e2 + e3) by lra.
-    assert (Hden : e1 + e2 + e3 <> 0) by (apply Rgt_not_eq; exact Hsum).
-    field; repeat split; try lra; try exact Hden.
-  - intros a b c d e f g h i j k l m n o p q r s t u v w x y.
-    ring.
+  intros Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 H2.
+  exact (eq48_quenched_quantile_damping_bessel_and_rect_gram
+           Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 H2).
 Qed.

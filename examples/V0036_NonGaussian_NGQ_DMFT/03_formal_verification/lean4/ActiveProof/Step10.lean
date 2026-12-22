@@ -6,164 +6,17 @@ namespace V0036Cert
 
 open DMFTFoundations
 
-private lemma step10_sumN_four (n : ℕ) (f1 f2 f3 f4 : ℕ → ℝ) :
-    sumN n (fun i => f1 i + f2 i + f3 i + f4 i) =
-      (sumN n f1 + sumN n f2) + (sumN n f3 + sumN n f4) := by
-  calc
-    sumN n (fun i => f1 i + f2 i + f3 i + f4 i)
-        = sumN n (fun i => (f1 i + f2 i) + (f3 i + f4 i)) := by
-            apply sumN_ext
-            intro i hi
-            ring
-    _ = sumN n (fun i => f1 i + f2 i) + sumN n (fun i => f3 i + f4 i) := by
-            rw [sumN_plus]
-    _ = (sumN n f1 + sumN n f2) + (sumN n f3 + sumN n f4) := by
-            rw [sumN_plus (n := n) (f := f1) (g := f2)]
-            rw [sumN_plus (n := n) (f := f3) (g := f4)]
-
 theorem v0036_ngq_step10_frechet_covariance_evolution
-    (B : ℕ) (wt : ℕ → ℝ) (z dz : ℕ → Vec) (i j : ℕ) :
-    sumN B
-      (fun b =>
-        wt b *
-          (((z b i + dz b i) -
-              sumN B (fun c => wt c * (z c i + dz c i))) *
-            ((z b j + dz b j) -
-              sumN B (fun c => wt c * (z c j + dz c j))))) =
-    sumN B
-      (fun b =>
-        wt b *
-          ((z b i - sumN B (fun c => wt c * z c i)) *
-            (z b j - sumN B (fun c => wt c * z c j)))) +
-    sumN B
-      (fun b =>
-        wt b *
-          ((z b i - sumN B (fun c => wt c * z c i)) *
-            (dz b j - sumN B (fun c => wt c * dz c j)))) +
-    sumN B
-      (fun b =>
-        wt b *
-          ((z b j - sumN B (fun c => wt c * z c j)) *
-            (dz b i - sumN B (fun c => wt c * dz c i)))) +
-    sumN B
-      (fun b =>
-        wt b *
-          ((dz b i - sumN B (fun c => wt c * dz c i)) *
-            (dz b j - sumN B (fun c => wt c * dz c j)))) := by
-  let zbi : ℝ := sumN B (fun c => wt c * z c i)
-  let zbj : ℝ := sumN B (fun c => wt c * z c j)
-  let dbi : ℝ := sumN B (fun c => wt c * dz c i)
-  let dbj : ℝ := sumN B (fun c => wt c * dz c j)
-  have hnext_i :
-      sumN B (fun c => wt c * (z c i + dz c i)) = zbi + dbi := by
-    calc
-      sumN B (fun c => wt c * (z c i + dz c i))
-          = sumN B (fun c => wt c * z c i + wt c * dz c i) := by
-              apply sumN_ext
-              intro c hc
-              ring
-      _ = sumN B (fun c => wt c * z c i) + sumN B (fun c => wt c * dz c i) := by
-              rw [sumN_plus]
-      _ = zbi + dbi := by
-              rfl
-  have hnext_j :
-      sumN B (fun c => wt c * (z c j + dz c j)) = zbj + dbj := by
-    calc
-      sumN B (fun c => wt c * (z c j + dz c j))
-          = sumN B (fun c => wt c * z c j + wt c * dz c j) := by
-              apply sumN_ext
-              intro c hc
-              ring
-      _ = sumN B (fun c => wt c * z c j) + sumN B (fun c => wt c * dz c j) := by
-              rw [sumN_plus]
-      _ = zbj + dbj := by
-              rfl
-  rw [hnext_i, hnext_j]
-  have hExp :
-      sumN B
-        (fun b =>
-          wt b *
-            (((z b i + dz b i) - (zbi + dbi)) *
-              ((z b j + dz b j) - (zbj + dbj)))) =
-      sumN B
-        (fun b =>
-          wt b *
-            ((z b i - zbi) * (z b j - zbj) +
-              (z b i - zbi) * (dz b j - dbj) +
-              (z b j - zbj) * (dz b i - dbi) +
-              (dz b i - dbi) * (dz b j - dbj))) := by
-    apply sumN_ext
-    intro b hb
-    ring
-  have hSplit :
-      sumN B
-        (fun b =>
-          wt b *
-            ((z b i - zbi) * (z b j - zbj) +
-              (z b i - zbi) * (dz b j - dbj) +
-              (z b j - zbj) * (dz b i - dbi) +
-              (dz b i - dbi) * (dz b j - dbj))) =
-      sumN B (fun b => wt b * ((z b i - zbi) * (z b j - zbj))) +
-      sumN B (fun b => wt b * ((z b i - zbi) * (dz b j - dbj))) +
-      sumN B (fun b => wt b * ((z b j - zbj) * (dz b i - dbi))) +
-      sumN B (fun b => wt b * ((dz b i - dbi) * (dz b j - dbj))) := by
-    calc
-      sumN B
-          (fun b =>
-            wt b *
-              ((z b i - zbi) * (z b j - zbj) +
-                (z b i - zbi) * (dz b j - dbj) +
-                (z b j - zbj) * (dz b i - dbi) +
-                (dz b i - dbi) * (dz b j - dbj)))
-          = sumN B
-              (fun b =>
-                wt b * ((z b i - zbi) * (z b j - zbj)) +
-                wt b * ((z b i - zbi) * (dz b j - dbj)) +
-                wt b * ((z b j - zbj) * (dz b i - dbi)) +
-                wt b * ((dz b i - dbi) * (dz b j - dbj))) := by
-              apply sumN_ext
-              intro b hb
-              ring
-      _ = (sumN B (fun b => wt b * ((z b i - zbi) * (z b j - zbj))) +
-            sumN B (fun b => wt b * ((z b i - zbi) * (dz b j - dbj)))) +
-          (sumN B (fun b => wt b * ((z b j - zbj) * (dz b i - dbi))) +
-            sumN B (fun b => wt b * ((dz b i - dbi) * (dz b j - dbj)))) := by
-              rw [step10_sumN_four]
-      _ = sumN B (fun b => wt b * ((z b i - zbi) * (z b j - zbj))) +
-            sumN B (fun b => wt b * ((z b i - zbi) * (dz b j - dbj))) +
-            sumN B (fun b => wt b * ((z b j - zbj) * (dz b i - dbi))) +
-            sumN B (fun b => wt b * ((dz b i - dbi) * (dz b j - dbj))) := by
-              ring
-  have hmain :
-      sumN B
-        (fun b =>
-          wt b *
-            (((z b i + dz b i) - (zbi + dbi)) *
-              ((z b j + dz b j) - (zbj + dbj)))) =
-      sumN B (fun b => wt b * ((z b i - zbi) * (z b j - zbj))) +
-      sumN B (fun b => wt b * ((z b i - zbi) * (dz b j - dbj))) +
-      sumN B (fun b => wt b * ((z b j - zbj) * (dz b i - dbi))) +
-      sumN B (fun b => wt b * ((dz b i - dbi) * (dz b j - dbj))) := by
-    calc
-      sumN B
-          (fun b =>
-            wt b *
-              (((z b i + dz b i) - (zbi + dbi)) *
-                ((z b j + dz b j) - (zbj + dbj))))
-          = sumN B
-              (fun b =>
-                wt b *
-                  ((z b i - zbi) * (z b j - zbj) +
-                    (z b i - zbi) * (dz b j - dbj) +
-                    (z b j - zbj) * (dz b i - dbi) +
-                    (dz b i - dbi) * (dz b j - dbj))) := hExp
-      _ = sumN B (fun b => wt b * ((z b i - zbi) * (z b j - zbj))) +
-            sumN B (fun b => wt b * ((z b i - zbi) * (dz b j - dbj))) +
-            sumN B (fun b => wt b * ((z b j - zbj) * (dz b i - dbi))) +
-            sumN B (fun b => wt b * ((dz b i - dbi) * (dz b j - dbj))) := hSplit
-  dsimp only [zbi, zbj, dbi, dbj] at hmain ⊢
-  exact hmain
+  (Q : ℕ) (wq : Vec) (z dz : ℕ → Vec) (i k : ℕ) :
+  let z_bar := fun r => sumN Q (fun q => wq q * z q r)
+  let dz_bar := fun r => sumN Q (fun q => wq q * dz q r)
+  let Sig_zz := fun r s => sumN Q (fun q => wq q * (z q r - z_bar r) * (z q s - z_bar s))
+  let C_ng := fun r s => sumN Q (fun q => wq q * (z q r - z_bar r) * (dz q s - dz_bar s))
+  let Sig_dd := fun r s => sumN Q (fun q => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s))
+  let M_next := fun r s => Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s
+  (sumN Q (fun q => wq q * (z q i + dz q i)) = z_bar i + dz_bar i) ∧
+  (sumN Q (fun q => wq q * ((z q i + dz q i) - (z_bar i + dz_bar i)) * ((z q k + dz q k) - (z_bar k + dz_bar k))) = M_next i k) ∧
+  (M_next k i = M_next i k) := by
+  exact eq47_ngq_frechet_mean_and_symmetric_covariance_evolution Q wq z dz i k
 
 end V0036Cert
-
-end

@@ -1,88 +1,31 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step07_10_Saddle_Wick_ClosedEvolution.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Record V34Mat2x2 : Type := {
-  v34_m22_11 : R;
-  v34_m22_12 : R;
-  v34_m22_21 : R;
-  v34_m22_22 : R
-}.
-
-Record V34Mat2x3 : Type := {
-  v34_m23_11 : R;
-  v34_m23_12 : R;
-  v34_m23_13 : R;
-  v34_m23_21 : R;
-  v34_m23_22 : R;
-  v34_m23_23 : R
-}.
-
-Record V34Mat3x3 : Type := {
-  v34_m33_11 : R;
-  v34_m33_12 : R;
-  v34_m33_13 : R;
-  v34_m33_21 : R;
-  v34_m33_22 : R;
-  v34_m33_23 : R;
-  v34_m33_31 : R;
-  v34_m33_32 : R;
-  v34_m33_33 : R
-}.
-
-Definition v34_mul22_23 (A : V34Mat2x2) (B : V34Mat2x3) : V34Mat2x3 :=
-  {| v34_m23_11 := v34_m22_11 A * v34_m23_11 B + v34_m22_12 A * v34_m23_21 B;
-     v34_m23_12 := v34_m22_11 A * v34_m23_12 B + v34_m22_12 A * v34_m23_22 B;
-     v34_m23_13 := v34_m22_11 A * v34_m23_13 B + v34_m22_12 A * v34_m23_23 B;
-     v34_m23_21 := v34_m22_21 A * v34_m23_11 B + v34_m22_22 A * v34_m23_21 B;
-     v34_m23_22 := v34_m22_21 A * v34_m23_12 B + v34_m22_22 A * v34_m23_22 B;
-     v34_m23_23 := v34_m22_21 A * v34_m23_13 B + v34_m22_22 A * v34_m23_23 B |}.
-
-Definition v34_mul23_33 (A : V34Mat2x3) (B : V34Mat3x3) : V34Mat2x3 :=
-  {| v34_m23_11 := v34_m23_11 A * v34_m33_11 B + v34_m23_12 A * v34_m33_21 B + v34_m23_13 A * v34_m33_31 B;
-     v34_m23_12 := v34_m23_11 A * v34_m33_12 B + v34_m23_12 A * v34_m33_22 B + v34_m23_13 A * v34_m33_32 B;
-     v34_m23_13 := v34_m23_11 A * v34_m33_13 B + v34_m23_12 A * v34_m33_23 B + v34_m23_13 A * v34_m33_33 B;
-     v34_m23_21 := v34_m23_21 A * v34_m33_11 B + v34_m23_22 A * v34_m33_21 B + v34_m23_23 A * v34_m33_31 B;
-     v34_m23_22 := v34_m23_21 A * v34_m33_12 B + v34_m23_22 A * v34_m33_22 B + v34_m23_23 A * v34_m33_32 B;
-     v34_m23_23 := v34_m23_21 A * v34_m33_13 B + v34_m23_22 A * v34_m33_23 B + v34_m23_23 A * v34_m33_33 B |}.
-
-Definition v34_mul23_32 (A : V34Mat2x3) (B : V34Mat2x3) : V34Mat2x2 :=
-  {| v34_m22_11 := v34_m23_11 A * v34_m23_11 B + v34_m23_12 A * v34_m23_12 B + v34_m23_13 A * v34_m23_13 B;
-     v34_m22_12 := v34_m23_11 A * v34_m23_21 B + v34_m23_12 A * v34_m23_22 B + v34_m23_13 A * v34_m23_23 B;
-     v34_m22_21 := v34_m23_21 A * v34_m23_11 B + v34_m23_22 A * v34_m23_12 B + v34_m23_23 A * v34_m23_13 B;
-     v34_m22_22 := v34_m23_21 A * v34_m23_21 B + v34_m23_22 A * v34_m23_22 B + v34_m23_23 A * v34_m23_23 B |}.
-
-Definition v34_mul22_22 (A : V34Mat2x2) (B : V34Mat2x2) : V34Mat2x2 :=
-  {| v34_m22_11 := v34_m22_11 A * v34_m22_11 B + v34_m22_12 A * v34_m22_21 B;
-     v34_m22_12 := v34_m22_11 A * v34_m22_12 B + v34_m22_12 A * v34_m22_22 B;
-     v34_m22_21 := v34_m22_21 A * v34_m22_11 B + v34_m22_22 A * v34_m22_21 B;
-     v34_m22_22 := v34_m22_21 A * v34_m22_12 B + v34_m22_22 A * v34_m22_22 B |}.
-
-Definition v34_trace2 (A : V34Mat2x2) : R :=
-  v34_m22_11 A + v34_m22_22 A.
-
-Definition v34_frob (A B : V34Mat2x3) : R :=
-  v34_m23_11 A * v34_m23_11 B + v34_m23_12 A * v34_m23_12 B + v34_m23_13 A * v34_m23_13 B +
-  v34_m23_21 A * v34_m23_21 B + v34_m23_22 A * v34_m23_22 B + v34_m23_23 A * v34_m23_23 B.
-
 Theorem v0034_ngq_step11_cramer_quenched_and_gram_isometry :
-  forall (ew1 ew2 ew3 : R)
-         (Kphi : V34Mat2x2) (M1 : V34Mat2x3)
-         (Kpsi : V34Mat3x3) (M2 : V34Mat2x3),
-    ew1 + ew2 + ew3 <> 0 ->
-    (ew1 / (ew1 + ew2 + ew3) +
-     ew2 / (ew1 + ew2 + ew3) +
-     ew3 / (ew1 + ew2 + ew3) = 1) /\
-    (v34_frob (v34_mul22_23 Kphi (v34_mul23_33 M1 Kpsi)) M2 =
-     v34_trace2 (v34_mul22_22 Kphi
-       (v34_mul23_32 (v34_mul23_33 M1 Kpsi) M2))).
+  forall (Q S_cnt N : nat) (F_vec cw_norm_vec : Vec)
+         (F_star c_star inv_N : R)
+         (Phi Psi M1 M2 : Mat),
+    (2 <= Q)%nat ->
+    let omega_raw := fun q =>
+      quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star in
+    let Z_norm := sumN Q omega_raw in
+    let w_R_q := fun q => omega_raw q / Z_norm in
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1 in
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2 in
+    let K_L := gram_from_Phi N inv_N Phi in
+    let K_R := gram_from_Phi N inv_N Psi in
+    (forall q, 0 < omega_raw q /\ omega_raw q <= 1) /\
+    (0 < Z_norm /\ sumN Q w_R_q = 1) /\
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) /\
+    (frob_inner N P1 P2 =
+       sumN S_cnt (fun s1 =>
+         sumN S_cnt (fun s2 =>
+           sumN S_cnt (fun t1 =>
+             sumN S_cnt (fun t2 =>
+               K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))).
 Proof.
-  intros ew1 ew2 ew3 Kphi M1 Kpsi M2 Hsum.
-  split.
-  - field; try exact Hsum; lra.
-  - unfold v34_frob, v34_trace2, v34_mul22_23, v34_mul23_33,
-      v34_mul23_32, v34_mul22_22.
-    simpl.
-    ring.
+  intros Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 HQ.
+  exact (eq48_quenched_quantile_damping_bessel_and_rect_gram
+           Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 HQ).
 Qed.

@@ -38,12 +38,19 @@ HARD GATEKEEPER CONSTRAINTS (ANY VIOLATION TRIGGERS IMMEDIATE REJECTION):
    - Every backslash command `\\cmd` MUST belong to `allowed_latex_commands`, and every mathematical variable root MUST belong to `allowed_base_identifiers`.
    - NEVER invent unregistered LaTeX macros such as `\\C`, `\\R`, `\\N`, `\\Z`, `\\Q`, `\\abs`, `\\norm`, `\\def`, or `\\DeclareMathOperator` (use `\\mathbb{R}`, `\\mathbb{C}`, `\\lVert ... \\rVert` or `\\| ... \\|` instead).
    - Wrap every multi-letter descriptive label or subscript word in `\\mathrm{...}` or `\\text{...}` (e.g., `r_{\\mathrm{ext},n,b}`), and ALWAYS leave spaces or braces after subscripts (`w_n^\\top \\phi(s_{n,b})`, NEVER fuse tokens like `P_nA_n`).
-2. RAW MATH BODY ONLY:
+2. RAW MATH BODY & SINGLE-LINE COMPACTNESS:
    - Do NOT wrap `latex` strings in `$`, `\\[ ... \\]`, or `\\begin{equation}`.
-   - Keep each equation clean and compact (break very long lines with `\\\\ &\\quad` only if needed so PDF boxes never overflow).
-3. EXACT 1-TO-1 ALGORITHMIC & MULTI-SECTOR FIDELITY (`DMFTStructuralValidator`):
+   - SINGLE-LINE FIRST RULE: Write each microscopic equation `M1..Mk` on ONE clean single line whenever it fits within landscape A4 width (`<= 190` LaTeX chars); wrap into at most TWO lines at a main `+` or `-` operator ONLY if physically wider than one line. NEVER split a short equation into 3+ fragmented lines!
+3. EXACT 1-TO-1 ALGORITHMIC, DIMENSIONAL & SIGN FIDELITY (`DMFTStructuralValidator`):
    - Output EXACTLY `expected_micro_eq_count` equations labeled `M1` .. `M<expected_micro_eq_count>` following `operator_specification.required_equation_order`.
-   - Use canonical high-dimensional feature scaling `1/\\sqrt{N}` on `\\phi(s) \\in \\mathbb{R}^N` and `1/\\sqrt{M}` on `\\psi(s) \\in \\mathbb{R}^M`, batch average `1/B \\sum_{b=1}^B`, exact critic/actor multipliers `(k_c, k_a)` (`1`, `k_0(s_{n,b})`, `f^*(s_{n,b})`, `F_{n,b}`, or `f_{\\eta,n}(s_{n,b})` — state interest `i(s)` enters ONLY `F_{n,b+1}` for `trace` and `\\eta_{n+1}` for `learned`; NEVER multiply `1`, `k_0`, or `f^*` by `i(s_{n,b})` in `M1` or `M2`!), exact behavior update (`\\theta_{n+1}^\\mu = \\theta_n^\\mu` with `\\eta_\\mu = 0` when Behavior is A or B; tracking update with `\\eta_\\mu` when Behavior is T or D), and exact auxiliary equations (`y_{n+1}` if G2/TC, `\\eta_{n+1}` if learned, `F_{n,b+1}` + `i(s)` if trace).
+   - MANDATORY COEFFICIENT & DIMENSIONAL LOCKS:
+     * `M1` (Critic) AND the TD residual equation `\\Delta_{n,b}` MUST explicitly carry `1/\\sqrt{N}` on `\\phi(s) \\in \\mathbb{R}^N`.
+     * `M2` (Target Actor) MUST explicitly carry BOTH `1/\\sigma_\\pi^2` Gaussian score scaling AND `1/\\sqrt{M}` on `\\psi(s) \\in \\mathbb{R}^M`.
+     * Policy mean fields MUST explicitly carry `1/\\sqrt{M}` AND baseline offset `b_\\mu` (`= 0.3` canonical): `m_{\\pi,n}(s) = (\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M}`, `m_{\\mu,n}(s) = b_\\mu + (\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M}`.
+     * UNIQUE SIGN CONVENTION: `\\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})` and `R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b})` (NEVER reverse to `m_\\pi - m_\\mu`!).
+     * MULTIPLIERS `(k_c, k_a)`: simplify `unit` directly to `1` (do NOT leave abstract `k_c` or `k_a` in `M1`/`M2`!); write `k_0(s_{n,b})` for `fixed`; `f_n^*(s_{n,b})` for `exact`; `F_{n,b}` for `trace`; and for `learned` MUST explicitly include the `1 +` baseline offset: `f_{\\eta,n}(s) = 1 + \\eta_n^\\top\\psi(s)/\\sqrt{M}`. State interest `i(s)` / `i_n(s)` enters ONLY `F_{n,b+1}` (`trace`) and `\\eta_{n+1}` (`learned`) — NEVER multiply `1`, `k_0`, or `f_n^*` by `i(s)` in `M1`/`M2`!
+     * Include the sampling law in the TD residual equation. Use P(s'|s,a) given the action and P_mu(s'|s) after marginalizing it. For M carry the final state to the next batch. For T explicitly reset the first state uniformly at each outer step.
+     * BEHAVIOR `B` (`\\varepsilon = 0.25`): write `\\mu_n(a\\mid s) = (1-\\varepsilon)\\pi_n(a\\mid s) + \\varepsilon\\mu_0(a\\mid s)`, retain variance prefactor `\\sigma_\\mu / \\sigma_\\pi` in `L_{n,b} = (\\sigma_\\mu/\\sigma_\\pi)\\exp(-R_{n,b}^2/(2\\sigma_\\pi^2) + (R_{n,b}-\\tau_{n,b})^2/(2\\sigma_\\mu^2))`, write `\\rho_{n,b} = L_{n,b}/((1-\\varepsilon)L_{n,b}+\\varepsilon) \\in (0, \\frac{1}{1-\\varepsilon}] = (0, \\frac{4}{3}]` (NEVER write `1/\\varepsilon` or `4`!), and note dynamic per-step `P_{\\mu_n}, q_{\\mu_n}`.
 """
 
 

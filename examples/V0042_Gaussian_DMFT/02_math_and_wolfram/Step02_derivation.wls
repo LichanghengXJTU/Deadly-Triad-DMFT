@@ -1,0 +1,11 @@
+tdProjected = wReward*phis/Sqrt[Ndim] + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+tdGrouped = ((wReward - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdProjected - tdGrouped]];
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+couplingResidual = kw - Sqrt[Bbatch]*cw;
+FwExpanded = etaw*rho*Delta*phi/(Bbatch*Sqrt[Ndim]);
+FwFactored = cw*rho*Delta*phi;
+FpiExpanded = etapi*rho*Delta*R*psi/(Bbatch*Sqrt[Mdim]*sigpi^2);
+FpiFactored = (etapi/(Bbatch*Sqrt[Mdim]))*rho*Delta*(R/sigpi^2)*psi;
+AssertZero["step02_force_and_coupling_scaling", Simplify[couplingResidual + FwExpanded - FwFactored + FpiExpanded - FpiFactored]];

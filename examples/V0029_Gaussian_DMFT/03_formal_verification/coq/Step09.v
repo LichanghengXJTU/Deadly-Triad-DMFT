@@ -1,50 +1,42 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
-
-(* Step 09 (V0029) certificate: eq22 tilted-Gaussian completion of squares
-   combined with eq25 two-dimensional Gaussian Wick moments.
-   (A) eq22 P1: importance-weight first-moment completion of squares.
-   (B) eq22 P2: importance-weight second-moment completion of squares with
-       the v_crit shift h := 2 * sig_mu ^ 2 - sig_pi ^ 2.
-   (C) eq25: Wick contraction of Delta^2 * tau^2 with closed form
-       (m_D^2 + C_DD) * (m_tau^2 + C_tautau)
-         + 4 * m_D * m_tau * C_Dtau + 2 * C_Dtau^2.
-   (D) positivity of h - 2 * C_tautau from C_tautau < h / 2. *)
 
 Theorem v0029_step09_tilted_gaussian_and_wick_moments :
   forall (sig_pi sig_mu tau xi : R),
     sig_pi <> 0 ->
-    sig_mu <> 0 ->
-    2 * sig_mu ^ 2 - sig_pi ^ 2 <> 0 ->
-    ( - xi ^ 2 / 2
-        + ( - ((tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2)) + xi ^ 2 / 2 )
-      = - (1 / 2) * ((sig_mu / sig_pi) * (xi + tau / sig_mu)) ^ 2 )
-    /\ ( - xi ^ 2 / 2
-           + 2 * ( - ((tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2)) + xi ^ 2 / 2 )
-         = - ((2 * sig_mu ^ 2 - sig_pi ^ 2) / (2 * sig_pi ^ 2))
-               * (xi + (2 * sig_mu / (2 * sig_mu ^ 2 - sig_pi ^ 2)) * tau) ^ 2
-           + tau ^ 2 / (2 * sig_mu ^ 2 - sig_pi ^ 2) )
-    /\ ( forall mD mtau Cdd Cdt Ctt : R,
-           mD ^ 2 * mtau ^ 2 + mD ^ 2 * Ctt + Cdd * mtau ^ 2 + Cdd * Ctt
-             + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2
-           = (mD ^ 2 + Cdd) * (mtau ^ 2 + Ctt)
-             + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2 )
-    /\ ( forall h Ctt : R, 0 < h -> Ctt < h / 2 -> 0 < h - 2 * Ctt ).
+    let h := 2 * sig_mu ^ 2 - sig_pi ^ 2 in
+    h <> 0 ->
+    ((- (xi ^ 2) / 2 +
+        2 * (- ((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + (xi ^ 2) / 2) =
+       - (h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 +
+         (tau ^ 2) / h) /\
+      (2 * 1 ^ 2 - (4 / 5) ^ 2 = 34 / 25 /\
+         (2 * 1 ^ 2 - (4 / 5) ^ 2) / 2 = 17 / 25))
+    /\
+    forall (Omega : Type) (B2 : BiStdNormal Omega)
+      (mD mtau s_t a_d b_d : R),
+      let E := BSN_E Omega B2 in
+      let Z1 := BSN_Z1 Omega B2 in
+      let Z2 := BSN_Z2 Omega B2 in
+      let tau_w := fun w : Omega => mtau + s_t * Z1 w in
+      let Delta := fun w : Omega => mD + a_d * Z1 w + b_d * Z2 w in
+      let v_tau := s_t ^ 2 in
+      let c_Dt := a_d * s_t in
+      let v_D := a_d ^ 2 + b_d ^ 2 in
+      E_val Omega E Delta = mD /\
+      E_val Omega E tau_w = mtau /\
+      E_val Omega E (fun w => Delta w * tau_w w) = mD * mtau + c_Dt /\
+      E_val Omega E (fun w => (Delta w) ^ 2) = mD ^ 2 + v_D /\
+      E_val Omega E (fun w => (Delta w) ^ 2 * tau_w w) =
+        (mD ^ 2 + v_D) * mtau + 2 * mD * c_Dt /\
+      E_val Omega E (fun w => (Delta w) ^ 2 * (tau_w w) ^ 2) =
+        (mD ^ 2 + v_D) * (mtau ^ 2 + v_tau) +
+          4 * mD * mtau * c_Dt + 2 * c_Dt ^ 2.
 Proof.
-  intros sig_pi sig_mu tau xi Hpi Hmu Hh.
+  intros sig_pi sig_mu tau xi Hsig h Hh.
   split.
-  - (* (A) eq22 P1 *)
-    field; try assumption; try nra; try lra.
-  - split.
-    + (* (B) eq22 P2 *)
-      field; try assumption; try nra; try lra.
-    + split.
-      * (* (C) eq25 Wick degree-4 mixed moment *)
-        intros mD mtau Cdd Cdt Ctt.
-        ring.
-      * (* (D) h - 2 C_tautau > 0 *)
-        intros h Ctt Hhpos Hclt.
-        lra.
+  - exact (eq22_action_exponent_p2_completion_of_squares sig_pi sig_mu tau xi Hsig Hh).
+  - intros Omega B2 mD mtau s_t a_d b_d.
+    exact (@eq25_wick_2d_gaussian_moments_1_to_4 Omega B2 mD mtau s_t a_d b_d).
 Qed.

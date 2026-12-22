@@ -32,6 +32,7 @@ import argparse
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -39,7 +40,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
 
@@ -72,14 +73,32 @@ def _extract_latest_stage_from_log(log_path: Path) -> str:
     if not log_path.exists():
         return "starting"
     try:
-        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-260:]
+        max_gpu_cell: Optional[Tuple[int, int]] = None
+        gpu_tag = ""
         for line in reversed(lines):
+            if max_gpu_cell is None and "[DERIVE]" in line:
+                m_cell = re.search(r"\[(\d{3})/(\d{3})\]\s+S\d_", line)
+                if m_cell:
+                    max_gpu_cell = (int(m_cell.group(1)), int(m_cell.group(2)))
+            if not gpu_tag and "[GPU-HEARTBEAT]" in line:
+                m_hb = re.search(r":(gpu\d+)`\s+active\s+for\s+\S+\s+\[([^\]]+)\]", line)
+                if m_hb:
+                    mode_short = "merge" if "merge" in m_hb.group(2) else m_hb.group(2)
+                    gpu_tag = f" {m_hb.group(1)},{mode_short}"
             for marker in (
                 "WORKFLOW COMPLETED",
                 "STAGE 5 PASS",
                 "STAGE 5 / 6",
                 "STAGE 4-GPU PASS",
-                "STAGE 4-GPU",
+            ):
+                if marker in line:
+                    return marker
+            if "STAGE 4-GPU" in line or max_gpu_cell is not None:
+                if max_gpu_cell is not None:
+                    return f"STAGE 4-GPU [{max_gpu_cell[0]:03d}/{max_gpu_cell[1]:03d}]{gpu_tag}"
+                return f"STAGE 4-GPU{gpu_tag}"
+            for marker in (
                 "STAGE 4 / 6",
                 "STAGE 3B PASS",
                 "STAGE 3B / 6",
@@ -92,6 +111,9 @@ def _extract_latest_stage_from_log(log_path: Path) -> str:
                 "STAGE 1 / 6",
             ):
                 if marker in line:
+                    m_st = re.search(r"Step(\d{2})", "\n".join(lines[-25:]))
+                    if m_st and marker in ("STAGE 2 / 6", "STAGE 3A / 6", "STAGE 3B / 6"):
+                        return f"{marker} (Step{m_st.group(1)})"
                     return marker
         return "running"
     except Exception:
@@ -190,6 +212,11 @@ def main() -> None:
         help="Register or update a remote GPU server in the dynamic GPU pool (stores host in .cluster_state/gpu_pool_servers.json and chmod-600 token in ~/.ssh/dmft_pool_tokens.json)",
     )
     ap.add_argument(
+        "--replace-servers",
+        action="store_true",
+        help="When combined with --register-server, replace the entire server registry instead of merging with older servers",
+    )
+    ap.add_argument(
         "--probe-only",
         action="store_true",
         help="Provision & verify all remote GPU servers and print hardware manifest without launching derivations",
@@ -239,6 +266,12 @@ def main() -> None:
         help="Retries allowed ONLY for transient network/API timeouts (never for >10%% physics mismatch, default: 1)",
     )
     ap.add_argument(
+        "--circuit-breaker-max-hard-failures",
+        type=int,
+        default=5,
+        help="Number of distinct configs with hard physics/audit failures required to halt the entire cluster (default: 5; per-config failures below this threshold are quarantined without killing active sibling GPU workers)",
+    )
+    ap.add_argument(
         "--workflow-config",
         type=Path,
         default=REPO_ROOT / "configs" / "workflow_config.yaml",
@@ -259,7 +292,7 @@ def main() -> None:
         tok_json_path.parent.mkdir(parents=True, exist_ok=True)
 
         existing_srvs: List[Dict[str, Any]] = []
-        if srv_json_path.exists():
+        if srv_json_path.exists() and not args.replace_servers:
             try:
                 loaded_s = json.loads(srv_json_path.read_text(encoding="utf-8"))
                 existing_srvs = list(loaded_s.get("servers", loaded_s) if isinstance(loaded_s, dict) else loaded_s)
@@ -268,12 +301,13 @@ def main() -> None:
         srv_by_id = {str(s["server_id"]): s for s in existing_srvs if isinstance(s, dict) and "server_id" in s}
 
         existing_toks: Dict[str, str] = {}
-        for p_tok in (shared_tok_path, tok_json_path):
-            if p_tok.exists():
-                try:
-                    existing_toks.update(dict(json.loads(p_tok.read_text(encoding="utf-8"))))
-                except Exception:
-                    pass
+        if not args.replace_servers:
+            for p_tok in (shared_tok_path, tok_json_path):
+                if p_tok.exists():
+                    try:
+                        existing_toks.update(dict(json.loads(p_tok.read_text(encoding="utf-8"))))
+                    except Exception:
+                        pass
 
         for sid, host, port_s, user, pw in args.register_server:
             srv_by_id[sid] = {
@@ -354,8 +388,10 @@ def main() -> None:
     task_q: "queue.Queue[str]" = queue.Queue()
     completed_records: Dict[str, Dict[str, Any]] = {}
     failed_records: Dict[str, Dict[str, Any]] = {}
+    hard_violation_cids: Set[str] = set()
     active_workers: Dict[str, Dict[str, Any]] = {}
     active_procs: Dict[str, subprocess.Popen[str]] = {}
+    max_hard_failures_before_halt = max(1, int(args.circuit_breaker_max_hard_failures))
 
     state_lock = threading.Lock()
     circuit_breaker_event = threading.Event()
@@ -380,12 +416,29 @@ def main() -> None:
                         agg.get("c2_satisfied_median_dyn_l2_err_pct"),
                         agg.get("c2_satisfied_median_noise_30kx30k_err_pct"),
                     ]
+                    p95_d = agg.get("c2_satisfied_p95_dyn_l2_err_pct")
+                    p95_n = agg.get("c2_satisfied_p95_noise_excess_over_mc_pct")
+                    if p95_n is None:
+                        p95_n = agg.get("c2_satisfied_p95_noise_full_matrix_err_pct")
+                    s1_max_d = agg.get("env_feature_4x4_c2_max_dyn_l2_err_pct")
+                    s1_max_n = agg.get("env_feature_4x4_c2_max_noise_excess_over_mc_pct")
+                    if s1_max_n is None:
+                        s1_max_n = agg.get("env_feature_4x4_c2_max_noise_full_matrix_err_pct")
+                    norm_ord = agg.get("global_valid_window_max_norm_order_ratio")
+                    tail_ok = (
+                        (p95_d is None or float(p95_d) <= 1.5 * tol)
+                        and (p95_n is None or float(p95_n) <= 1.8 * tol)
+                        and (s1_max_d is None or float(s1_max_d) <= 1.6 * tol)
+                        and (s1_max_n is None or float(s1_max_n) <= 2.0 * tol)
+                        and (norm_ord is None or float(norm_ord) <= 3.0)
+                    )
                     if (
                         rm.get("executed_server_id") is not None
                         and rm.get("all_gatekeepers_passed")
                         and rm.get("zero_memory_sharing_enforced")
                         and rm.get("zero_locked_fallback_used", True)
                         and all(v is not None and float(v) <= tol for v in errs)
+                        and tail_ok
                     ):
                         completed_records[cid] = {
                             "config_id": cid,
@@ -437,6 +490,11 @@ def main() -> None:
                     for c in ledger_cards.values()
                 )
 
+            not_started_ids = [
+                c for c in target_configs
+                if c not in completed_records and c not in active_snap and c not in failed_records
+            ]
+
             snap = {
                 "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "overall_state": overall_state,
@@ -447,13 +505,14 @@ def main() -> None:
                 "total_target_configs": len(target_configs),
                 "completed_count": len(completed_records),
                 "active_count": len(active_snap),
-                "queued_remaining_count": task_q.qsize(),
+                "queued_remaining_count": len(not_started_ids),
                 "failed_count": len(failed_records),
                 "concurrent_worker_slots": num_workers,
                 "physical_gpu_count": len(pool_mgr.cards),
                 "min_primary_rounds_across_all_gpus": min_rounds,
                 "per_gpu_card_stats": ledger_cards,
                 "active_configs": active_snap,
+                "queued_configs": not_started_ids,
                 "completed_configs": dict(sorted(completed_records.items())),
                 "failed_configs": dict(sorted(failed_records.items())),
             }
@@ -505,8 +564,10 @@ def main() -> None:
                 max_tries = 1 + max(0, int(args.transient_retries))
                 succeeded = False
                 last_err_reason = ""
+                attempt = 1
+                net_hibernate_cycles = 0
 
-                for attempt in range(1, max_tries + 1):
+                while attempt <= max_tries:
                     if circuit_breaker_event.is_set():
                         break
 
@@ -515,6 +576,7 @@ def main() -> None:
                         active_workers[cid] = {
                             "worker_slot": worker_idx,
                             "attempt": attempt,
+                            "net_hibernations": net_hibernate_cycles,
                             "started_at": time.strftime("%H:%M:%S"),
                             "t0_mono": t_c0,
                             "route": sp.dmft_route,
@@ -536,7 +598,7 @@ def main() -> None:
                         "--max-error-tolerance-pct", str(tol),
                         "--no-color",
                     ]
-                    if args.resume_verified_stages and (not args.clean_restart):
+                    if (args.resume_verified_stages and (not args.clean_restart)) or (attempt >= 2):
                         s1_p = out_dir / "01_microscopic_equations" / f"{cid}_microscopic_equations.json"
                         s1_ok = s1_p.exists()
                         t_s1 = s1_p.stat().st_mtime if s1_ok else 0.0
@@ -565,14 +627,45 @@ def main() -> None:
                         s4_ok = False
                         if s3b_ok and sum_f.exists() and mic_f.exists() and mac_f.exists() and (sum_f.stat().st_mtime >= coq_l.stat().st_mtime):
                             try:
-                                agg4 = (json.loads(sum_f.read_text(encoding="utf-8")).get("aggregate_metrics") or {})
+                                sum_doc4 = json.loads(sum_f.read_text(encoding="utf-8"))
+                                agg4 = sum_doc4.get("aggregate_metrics") or {}
                                 errs4 = [
                                     agg4.get("env_feature_4x4_median_dyn_l2_err_pct"),
                                     agg4.get("env_feature_4x4_median_noise_30kx30k_err_pct"),
                                     agg4.get("c2_satisfied_median_dyn_l2_err_pct"),
                                     agg4.get("c2_satisfied_median_noise_30kx30k_err_pct"),
                                 ]
-                                s4_ok = all(v is not None and float(v) <= tol for v in errs4)
+                                p95_d4 = agg4.get("c2_satisfied_p95_dyn_l2_err_pct")
+                                s1_md4 = agg4.get("env_feature_4x4_c2_max_dyn_l2_err_pct")
+                                norm_ord4 = agg4.get("global_valid_window_max_norm_order_ratio")
+                                p95_n4 = agg4.get("c2_satisfied_p95_noise_excess_over_mc_pct")
+                                s1_mn4 = agg4.get("env_feature_4x4_c2_max_noise_excess_over_mc_pct")
+                                if p95_n4 is None or s1_mn4 is None:
+                                    conds4 = sum_doc4.get("conditions") or []
+                                    c2_exc4: List[float] = []
+                                    s1_exc4: List[float] = []
+                                    for cd4 in conds4:
+                                        if cd4.get("theoretical_c2_satisfied"):
+                                            raw_nf4 = float(cd4.get("full_T1000_noise_frob_err_pct", 0.0) or 0.0)
+                                            hs_nf4 = float(cd4.get("max_mc_half_split_cov_pct", 0.0) or 0.0)
+                                            exc_nf4 = max(0.0, raw_nf4 - 0.75 * hs_nf4)
+                                            c2_exc4.append(exc_nf4)
+                                            if str(cd4.get("suite_id", "")) == "S1":
+                                                s1_exc4.append(exc_nf4)
+                                    if p95_n4 is None and c2_exc4:
+                                        c2_exc4.sort()
+                                        idx95_4 = min(len(c2_exc4) - 1, max(0, int(0.95 * (len(c2_exc4) - 1))))
+                                        p95_n4 = c2_exc4[idx95_4]
+                                    if s1_mn4 is None and s1_exc4:
+                                        s1_mn4 = max(s1_exc4)
+                                tail_ok4 = (
+                                    (p95_d4 is None or float(p95_d4) <= 1.5 * tol)
+                                    and (p95_n4 is None or float(p95_n4) <= 1.8 * tol)
+                                    and (s1_md4 is None or float(s1_md4) <= 1.6 * tol)
+                                    and (s1_mn4 is None or float(s1_mn4) <= 2.0 * tol)
+                                    and (norm_ord4 is None or float(norm_ord4) <= 3.0)
+                                )
+                                s4_ok = all(v is not None and float(v) <= tol for v in errs4) and tail_ok4
                             except Exception:
                                 s4_ok = False
                         if s4_ok:
@@ -581,6 +674,8 @@ def main() -> None:
                             cmd.extend(["--from-stage", "4"])
                         elif s2_ok:
                             cmd.extend(["--from-stage", "3"])
+                        elif s1_ok:
+                            cmd.extend(["--from-stage", "2"])
                     wlog_path = runner_log_dir / f"{cid}_try{attempt}.log"
                     with wlog_path.open("w", encoding="utf-8") as wlf:
                         proc = subprocess.Popen(
@@ -625,18 +720,29 @@ def main() -> None:
                             last_err_reason = f"{cid} violated isolation/gatekeeper audit flags!"
                             is_hard_physics_or_audit_violation = True
                             break
+                        p95_n_chk = agg.get("c2_satisfied_p95_noise_excess_over_mc_pct")
+                        if p95_n_chk is None:
+                            p95_n_chk = agg.get("c2_satisfied_p95_noise_full_matrix_err_pct")
+                        s1_mn_chk = agg.get("env_feature_4x4_c2_max_noise_excess_over_mc_pct")
+                        if s1_mn_chk is None:
+                            s1_mn_chk = agg.get("env_feature_4x4_c2_max_noise_full_matrix_err_pct")
                         bad_metrics = [
-                            (nm, val)
-                            for nm, val in (
-                                ("S1_Dyn_L2", s1_d),
-                                ("S1_Noise_Frob", s1_n),
-                                ("GlobalC2_Dyn_L2", c2_d),
-                                ("GlobalC2_Noise_Frob", c2_n),
+                            (nm, val, cap)
+                            for nm, val, cap, req in (
+                                ("S1_Dyn_L2_P50", s1_d, tol, True),
+                                ("S1_Noise_Frob_P50", s1_n, tol, True),
+                                ("GlobalC2_Dyn_L2_P50", c2_d, tol, True),
+                                ("GlobalC2_Noise_Frob_P50", c2_n, tol, True),
+                                ("GlobalC2_Dyn_L2_P95", agg.get("c2_satisfied_p95_dyn_l2_err_pct"), 1.5 * tol, False),
+                                ("GlobalC2_Noise_ExcessOverMC_P95", p95_n_chk, 1.8 * tol, False),
+                                ("S1_C2_Dyn_L2_Max", agg.get("env_feature_4x4_c2_max_dyn_l2_err_pct"), 1.6 * tol, False),
+                                ("S1_C2_Noise_ExcessOverMC_Max", s1_mn_chk, 2.0 * tol, False),
+                                ("ValidWindow_NormOrderRatio", agg.get("global_valid_window_max_norm_order_ratio"), 3.0, False),
                             )
-                            if val is None or float(val) > tol
+                            if (req and val is None) or (val is not None and float(val) > cap)
                         ]
                         if bad_metrics:
-                            last_err_reason = f"{cid} exceeded {tol}% accuracy gatekeeper: {bad_metrics}"
+                            last_err_reason = f"{cid} exceeded multi-quantile / anti-explosion accuracy gatekeeper: {bad_metrics}"
                             is_hard_physics_or_audit_violation = True
                             break
 
@@ -668,35 +774,82 @@ def main() -> None:
                         succeeded = True
                         break
                     else:
+                        full_wlog_txt = ""
                         tail_txt = ""
                         try:
-                            tail_txt = "\n".join(wlog_path.read_text(encoding="utf-8", errors="replace").splitlines()[-25:])
+                            full_wlog_txt = wlog_path.read_text(encoding="utf-8", errors="replace")
+                            tail_txt = "\n".join(full_wlog_txt.splitlines()[-25:])
                         except Exception:
                             pass
                         last_err_reason = f"{cid} exited with code {rc} after {wall_s:.1f}s.\n{tail_txt}"
                         is_accuracy_violation = (
                             "Post-GPU Quantitative Accuracy Gatekeeper FAILED" in tail_txt
+                            or "Post-GPU Single-Cell Explosion Circuit Breaker FAILED" in tail_txt
                             or "Pre-SSH Micro-vs-Macro Consistency Gate REJECTED" in tail_txt
                         )
+                        net_err_markers = (
+                            "nodename nor servname provided",
+                            "Temporary failure in name resolution",
+                            "Could not resolve hostname",
+                            "Stateless API call failed after",
+                            "Network is unreachable",
+                            "No route to host",
+                            "Connection reset by peer",
+                            "RemoteDisconnected",
+                            "Operation timed out",
+                            "Connection timed out",
+                            "(exit 255)",
+                        )
+                        had_network_outage = any(m in full_wlog_txt for m in net_err_markers)
                         if is_accuracy_violation:
                             is_hard_physics_or_audit_violation = True
+                        if had_network_outage and not is_accuracy_violation and not circuit_breaker_event.is_set():
+                            net_hibernate_cycles += 1
+                            sleep_s = min(60.0, 20.0 + 5.0 * min(net_hibernate_cycles, 8))
+                            _log(
+                                f"[Worker#{worker_idx:02d}] NET-HIBERNATE `{cid}` encountered transient network outage "
+                                f"(cycle #{net_hibernate_cycles}); sleeping {sleep_s:.0f}s without consuming attempt {attempt}/{max_tries}..."
+                            )
+                            _write_status_snapshot("RUNNING_NET_RECOVERY")
+                            time.sleep(sleep_s)
+                            continue
                         if attempt < max_tries and not is_accuracy_violation:
                             _log(
                                 f"[Worker#{worker_idx:02d}] WARN `{cid}` attempt {attempt}/{max_tries} failed (rc={rc}); "
                                 f"retrying cleanly from highest verified stage..."
                             )
+                            attempt += 1
                             continue
                         break
 
                 if not succeeded and not circuit_breaker_event.is_set():
+                    should_trip_cluster = False
+                    hard_count_now = 0
                     with state_lock:
                         active_workers.pop(cid, None)
                         failed_records[cid] = {
                             "config_id": cid,
+                            "hard_physics_or_audit_violation": bool(is_hard_physics_or_audit_violation),
                             "error": last_err_reason,
                         }
-                    if is_hard_physics_or_audit_violation:
-                        _trip_circuit_breaker(last_err_reason.splitlines()[0] if last_err_reason else f"{cid} failed")
+                        if is_hard_physics_or_audit_violation:
+                            hard_violation_cids.add(cid)
+                            hard_count_now = len(hard_violation_cids)
+                            if hard_count_now >= max_hard_failures_before_halt:
+                                should_trip_cluster = True
+                    if should_trip_cluster:
+                        _trip_circuit_breaker(
+                            f"Systemic hard gatekeeper failures ({hard_count_now}/{max_hard_failures_before_halt}): "
+                            + (last_err_reason.splitlines()[0] if last_err_reason else f"{cid} failed")
+                        )
+                    elif is_hard_physics_or_audit_violation:
+                        _log(
+                            f"[Worker#{worker_idx:02d}] [ISOLATED-GATEKEEPER-FAILURE] Quarantined `{cid}` "
+                            f"(hard_failures={hard_count_now}/{max_hard_failures_before_halt}) while keeping "
+                            f"all active sibling GPU workers running: "
+                            f"{last_err_reason.splitlines()[0] if last_err_reason else cid}"
+                        )
+                        _write_status_snapshot("RUNNING")
                     else:
                         _log(
                             f"[Worker#{worker_idx:02d}] ERROR `{cid}` exhausted {max_tries} attempts without physics violation; "

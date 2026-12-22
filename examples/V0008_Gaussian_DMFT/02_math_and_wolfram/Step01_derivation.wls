@@ -1,10 +1,10 @@
-DeclarePositive["sigmu", "sigpi"];
 phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun + Jeta*etan;
-Zfull = Exp[phaseJ];
-Z0 = Zfull /. {Jw -> 0, Jpi -> 0, Jmu -> 0, Jeta -> 0};
-Zfactor = (Exp[Jw*wn] /. {Jw -> 0})*(Exp[Jpi*thpin] /. {Jpi -> 0})*(Exp[Jmu*thmun] /. {Jmu -> 0})*(Exp[Jeta*etan] /. {Jeta -> 0});
-AssertZero["step01_zero_source_norm", Simplify[Z0 - Zfactor]];
+phaseZero = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0, Jeta -> 0};
+Wnum = Exp[phaseZero];
+Wden = (Exp[Jw*wn]*Exp[Jpi*thpin]*Exp[Jmu*thmun]*Exp[Jeta*etan]) /. {Jw -> 0, Jpi -> 0, Jmu -> 0, Jeta -> 0};
+Z0 = Wnum/Wden;
+AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]];
 Ract = tau + sigmu*xi;
-logrhoCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
-logrhoExpanded = -tau^2/(2*sigpi^2) - sigmu*tau*xi/sigpi^2 + (1/2)*(1 - sigmu^2/sigpi^2)*xi^2;
-AssertZero["step01_rho_exponent_split", Expand[logrhoCompact - logrhoExpanded]];
+compactExp = -Ract^2/(2*sigpi^2) + xi^2/2;
+expandedExp = -tau^2/(2*sigpi^2) - (sigmu/sigpi^2)*tau*xi + (1/2 - sigmu^2/(2*sigpi^2))*xi^2;
+AssertZero["step01_rho_exponent_split", Simplify[compactExp - expandedExp]];

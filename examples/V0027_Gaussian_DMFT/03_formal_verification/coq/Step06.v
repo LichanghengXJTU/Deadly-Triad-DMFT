@@ -1,59 +1,43 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0027_lagrange_dot (OP Hhat : CollectiveOP) (L : ConjugateOP) : R :=
-  LH_DD L * (H_DD OP - H_DD Hhat) +
-  LH_Dtau L * (H_Dtau OP - H_Dtau Hhat) +
-  LH_tautau L * (H_tautau OP - H_tautau Hhat) +
-  LU_wD L * (U_wD OP - U_wD Hhat) +
-  LU_wtau L * (U_wtau OP - U_wtau Hhat) +
-  LU_piD L * (U_piD OP - U_piD Hhat) +
-  LU_pitau L * (U_pitau OP - U_pitau Hhat) +
-  LU_muD L * (U_muD OP - U_muD Hhat) +
-  LU_mutau L * (U_mutau OP - U_mutau Hhat) +
-  LQ_ww L * (Q_ww OP - Q_ww Hhat) +
-  LQ_pipi L * (Q_pipi OP - Q_pipi Hhat) +
-  LQ_mumu L * (Q_mumu OP - Q_mumu Hhat) +
-  LQ_wpi L * (Q_wpi OP - Q_wpi Hhat) +
-  LQ_wmu L * (Q_wmu OP - Q_wmu Hhat) +
-  LQ_pimu L * (Q_pimu OP - Q_pimu Hhat).
-
-Definition v0027_S_pair (B : nat) (Q0 : R)
-    (OP Hhat : CollectiveOP) (L : ConjugateOP) : R :=
-  INR B * Q0 + v0027_lagrange_dot OP Hhat L.
-
-Definition v0027_S_AC (OP Hhat : CollectiveOP) (L : ConjugateOP) : R :=
-  - v0027_lagrange_dot OP Hhat L.
-
-Definition v0027_S_traj_single
-    (c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB : R) : R :=
-  c_w * rho * Dvar * Gw +
-  c_pi * rho * Rvar * Gpi +
-  c_mu * rho * Rvar * Gmu -
-  ln PmuB.
-
-Definition v0027_S_traj_sum (B : nat)
-    (c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB : R) : R :=
-  sumN B (fun _ : nat =>
-    v0027_S_traj_single c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB).
-
-Definition v0027_S_GA_batch (B : nat) (Q0 : R)
-    (c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB : R) : R :=
-  INR B * Q0 +
-  v0027_S_traj_sum B c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB.
-
 Theorem v0027_step06_macro_action_three_part_split :
-  forall (B : nat) (Q0 c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB : R)
-         (OP Hhat : CollectiveOP) (L : ConjugateOP),
+  forall (N M B : nat) (KB : KernelBlocks)
+    (inv_sN inv_sM gamma kw kpi kmu : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (yD ytau Fw Fpi Fmu : nat -> R)
+    (OP : CollectiveOP) (L : ConjugateOP),
     (0 < B)%nat ->
-    v0027_S_pair B Q0 OP Hhat L +
-    v0027_S_AC OP Hhat L +
-    v0027_S_traj_sum B c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB =
-    v0027_S_GA_batch B Q0 c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB.
+    let B_r := INR B in
+    let cw := kw / sqrt B_r in
+    let cpi := kpi / sqrt B_r in
+    let cmu := kmu / sqrt B_r in
+    H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+    B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+    B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+    B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+    B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+    B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+    S_collective_pair B_r OP L +
+    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b =>
+      S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma
+        cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros B Q0 c_w c_pi c_mu rho Dvar Rvar Gw Gpi Gmu PmuB OP Hhat L HB.
-  unfold v0027_S_pair, v0027_S_AC, v0027_S_GA_batch.
-  ring.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat
+         yD ytau Fw Fpi Fmu OP L.
+  exact (eq12_macro_action_three_part_split
+           N M B KB inv_sN inv_sM gamma kw kpi kmu
+           w_R X Xhat yD ytau Fw Fpi Fmu OP L).
 Qed.

@@ -1896,4 +1896,614 @@ theorem eq39_kesten_emphatic_trace_step_and_supercritical_l2
     positivity
   exact ⟨hbase, by nlinarith [hbase, hexp]⟩
 
+/-! ## Section 6. Multi-Sector (`Param4`/`Param5`), Behavior-B Bounded Mixture (`<= 4/3`),
+       Dynamic Mixture Markov Kernels, and NGQ Quantile Quenched Operators -/
+
+theorem eq38_learned_4sector_coupled_second_moment_expansion
+    (eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp gamma : ℝ)
+    (hsp2 : sig_pi2 ≠ 0) :
+    let eps_f := (i_sp - f_sp) + gamma * rho * f_s
+    let h_w   := eta_w * kc_v * rho * delta
+    let h_pi  := (eta_pi / sig_pi2) * ka_v * rho * delta * R_act
+    let h_eta := eta_f * eps_f
+    (h_eta ^ 2 = (eta_f ^ 2) * ((i_sp - f_sp) ^ 2 + 2 * gamma * rho * f_s * (i_sp - f_sp) + (gamma ^ 2) * (rho ^ 2) * (f_s ^ 2))) ∧
+    (h_w * h_eta = (eta_w * eta_f) * (kc_v * rho * delta * (i_sp - f_sp) + gamma * kc_v * (rho ^ 2) * delta * f_s)) ∧
+    (h_pi * h_eta = (eta_pi * eta_f / sig_pi2) *
+                    (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma * ka_v * (rho ^ 2) * delta * R_act * f_s)) := by
+  dsimp only
+  refine ⟨by ring, by ring, ?_⟩
+  field_simp
+  ring
+
+@[ext]
+structure Param4 where
+  p4_w   : Vec
+  p4_pi  : Vec
+  p4_mu  : Vec
+  p4_aux : Vec
+
+@[ext]
+structure Param5 where
+  p5_w   : Vec
+  p5_pi  : Vec
+  p5_mu  : Vec
+  p5_y   : Vec
+  p5_eta : Vec
+
+def dot4 (N M D4 : ℕ) (X Y : Param4) : ℝ :=
+  dot N X.p4_w Y.p4_w + dot M X.p4_pi Y.p4_pi + dot M X.p4_mu Y.p4_mu + dot D4 X.p4_aux Y.p4_aux
+
+def dot5 (N M : ℕ) (X Y : Param5) : ℝ :=
+  dot N X.p5_w Y.p5_w + dot M X.p5_pi Y.p5_pi + dot M X.p5_mu Y.p5_mu + dot N X.p5_y Y.p5_y + dot M X.p5_eta Y.p5_eta
+
+def path_source_phase4 (L N M D4 : ℕ) (J : ℕ → Param4) (X_path : ℕ → Param4) : ℝ :=
+  sumN (L + 1) (fun n => dot4 N M D4 (J n) (X_path n))
+
+def FGF_Z4 {Omega : Type*} (E : NormExpectation Omega)
+    (L N M D4 : ℕ) (X_traj : Omega → ℕ → Param4) (J : ℕ → Param4) : ComplexVal :=
+  ⟨E.E_val (fun w => Real.cos (path_source_phase4 L N M D4 J (X_traj w))),
+   E.E_val (fun w => Real.sin (path_source_phase4 L N M D4 J (X_traj w)))⟩
+
+def zero_sources4 : ℕ → Param4 :=
+  fun _ => { p4_w := fun _ => 0, p4_pi := fun _ => 0, p4_mu := fun _ => 0, p4_aux := fun _ => 0 }
+
+theorem eq40_fgf4_zero_source_normalization {Omega : Type*} (E : NormExpectation Omega)
+    (L N M D4 : ℕ) (X_traj : Omega → ℕ → Param4) :
+    FGF_Z4 E L N M D4 X_traj zero_sources4 = ⟨1, 0⟩ := by
+  have hphase0 : ∀ w, path_source_phase4 L N M D4 zero_sources4 (X_traj w) = 0 := by
+    intro w
+    unfold path_source_phase4 dot4 zero_sources4
+    calc sumN (L + 1) (fun n =>
+            dot N (fun _ => 0) (X_traj w n).p4_w + dot M (fun _ => 0) (X_traj w n).p4_pi +
+            dot M (fun _ => 0) (X_traj w n).p4_mu + dot D4 (fun _ => 0) (X_traj w n).p4_aux)
+      _ = sumN (L + 1) (fun _ => 0) := by
+            apply sumN_ext; intro n _; rw [dot_zero_l, dot_zero_l, dot_zero_l, dot_zero_l]; ring
+      _ = 0 := sumN_zero (L + 1)
+  unfold FGF_Z4
+  congr 1
+  · calc E.E_val (fun w => Real.cos (path_source_phase4 L N M D4 zero_sources4 (X_traj w)))
+      _ = E.E_val (fun _ => 1) := E.E_ext _ _ (fun w => by rw [hphase0 w, Real.cos_zero])
+      _ = 1 := E.E_const 1
+  · calc E.E_val (fun w => Real.sin (path_source_phase4 L N M D4 zero_sources4 (X_traj w)))
+      _ = E.E_val (fun _ => 0) := E.E_ext _ _ (fun w => by rw [hphase0 w, Real.sin_zero])
+      _ = 0 := E.E_const 0
+
+def path_source_phase5 (L N M : ℕ) (J : ℕ → Param5) (X_path : ℕ → Param5) : ℝ :=
+  sumN (L + 1) (fun n => dot5 N M (J n) (X_path n))
+
+def FGF_Z5 {Omega : Type*} (E : NormExpectation Omega)
+    (L N M : ℕ) (X_traj : Omega → ℕ → Param5) (J : ℕ → Param5) : ComplexVal :=
+  ⟨E.E_val (fun w => Real.cos (path_source_phase5 L N M J (X_traj w))),
+   E.E_val (fun w => Real.sin (path_source_phase5 L N M J (X_traj w)))⟩
+
+def zero_sources5 : ℕ → Param5 :=
+  fun _ => { p5_w := fun _ => 0, p5_pi := fun _ => 0, p5_mu := fun _ => 0,
+             p5_y := fun _ => 0, p5_eta := fun _ => 0 }
+
+theorem eq40b_fgf5_zero_source_normalization {Omega : Type*} (E : NormExpectation Omega)
+    (L N M : ℕ) (X_traj : Omega → ℕ → Param5) :
+    FGF_Z5 E L N M X_traj zero_sources5 = ⟨1, 0⟩ := by
+  have hphase0 : ∀ w, path_source_phase5 L N M zero_sources5 (X_traj w) = 0 := by
+    intro w
+    unfold path_source_phase5 dot5 zero_sources5
+    calc sumN (L + 1) (fun n =>
+            dot N (fun _ => 0) (X_traj w n).p5_w + dot M (fun _ => 0) (X_traj w n).p5_pi +
+            dot M (fun _ => 0) (X_traj w n).p5_mu + dot N (fun _ => 0) (X_traj w n).p5_y +
+            dot M (fun _ => 0) (X_traj w n).p5_eta)
+      _ = sumN (L + 1) (fun _ => 0) := by
+            apply sumN_ext; intro n _; rw [dot_zero_l, dot_zero_l, dot_zero_l, dot_zero_l, dot_zero_l]; ring
+      _ = 0 := sumN_zero (L + 1)
+  unfold FGF_Z5
+  congr 1
+  · calc E.E_val (fun w => Real.cos (path_source_phase5 L N M zero_sources5 (X_traj w)))
+      _ = E.E_val (fun _ => 1) := E.E_ext _ _ (fun w => by rw [hphase0 w, Real.cos_zero])
+      _ = 1 := E.E_const 1
+  · calc E.E_val (fun w => Real.sin (path_source_phase5 L N M zero_sources5 (X_traj w)))
+      _ = E.E_val (fun _ => 0) := E.E_ext _ _ (fun w => by rw [hphase0 w, Real.sin_zero])
+      _ = 0 := E.E_const 0
+
+def param4_head3 (X : Param4) : Param3 :=
+  { p_w := X.p4_w, p_pi := X.p4_pi, p_mu := X.p4_mu }
+
+def curr_aux4 (D4 : ℕ) (c4 : ℝ) (Xn Xhat : Param4) (F4_b fhat4_b : ℕ → ℝ) (b : ℕ) : Vec :=
+  fun j => -c4 * F4_b b * Xhat.p4_aux j - (Real.sqrt (D4 : ℝ))⁻¹ * fhat4_b b * Xn.p4_aux j
+
+def S_fourier_4sec_step_LHS
+    (N M D4 B : ℕ) (gamma b_mu b_aux4 cw cpi cmu c4 : ℝ)
+    (phi psi feat4 : ℕ → Vec) (w_R : Vec)
+    (Xn Xnext Xhat J_n : Param4) (aux : AuxFieldsB)
+    (F4_b fl4_b fhat4_b : ℕ → ℝ) (s_of s_next_of s4_of : ℕ → ℕ) : ℝ :=
+  S_fourier_step_LHS N M B gamma b_mu cw cpi cmu phi psi w_R
+    (param4_head3 Xn) (param4_head3 Xnext) (param4_head3 Xhat) (param4_head3 J_n) aux s_of s_next_of
+  + dot D4 J_n.p4_aux Xn.p4_aux
+  + dot D4 Xhat.p4_aux (fun j => Xnext.p4_aux j - Xn.p4_aux j - c4 * sumN B (fun b => F4_b b * feat4 (s4_of b) j))
+  + sumN B (fun b => fhat4_b b * (fl4_b b - (b_aux4 + (Real.sqrt (D4 : ℝ))⁻¹ * dot D4 Xn.p4_aux (feat4 (s4_of b)))))
+
+def S_kin_4sec_step
+    (N M D4 B : ℕ) (b_mu b_aux4 : ℝ)
+    (Xn Xnext Xhat J_n : Param4) (aux : AuxFieldsB)
+    (fl4_b fhat4_b : ℕ → ℝ) : ℝ :=
+  S_kin_src_aux_step N M B b_mu
+    (param4_head3 Xn) (param4_head3 Xnext) (param4_head3 Xhat) (param4_head3 J_n) aux
+  + dot D4 J_n.p4_aux Xn.p4_aux
+  + dot D4 Xhat.p4_aux (fun j => Xnext.p4_aux j - Xn.p4_aux j)
+  + sumN B (fun b => fhat4_b b * (fl4_b b - b_aux4))
+
+def S_feature_4sec_step
+    (N M D4 B : ℕ) (gamma cw cpi cmu c4 : ℝ)
+    (phi psi feat4 : ℕ → Vec) (w_R : Vec)
+    (Xn Xhat : Param4) (aux : AuxFieldsB)
+    (F4_b fhat4_b : ℕ → ℝ) (s_of s_next_of s4_of : ℕ → ℕ) : ℝ :=
+  S_feature_linear_step N M B gamma cw cpi cmu phi psi w_R
+    (param4_head3 Xn) (param4_head3 Xhat) aux s_of s_next_of
+  + sumN B (fun b => dot D4 (curr_aux4 D4 c4 Xn Xhat F4_b fhat4_b b) (feat4 (s4_of b)))
+
+theorem eq41_multi_iteration_fourier_4sec_split
+    (L N M D4 B : ℕ) (gamma b_mu b_aux4 cw cpi cmu c4 : ℝ)
+    (phi psi feat4 : ℕ → ℕ → Vec) (w_R : Vec)
+    (X_path Xhat_path J_path : ℕ → Param4)
+    (aux_path : ℕ → AuxFieldsB)
+    (F4_path fl4_path fhat4_path : ℕ → ℕ → ℝ)
+    (s_of s_next_of s4_of : ℕ → ℕ → ℕ) :
+    sumN L (fun n =>
+      S_fourier_4sec_step_LHS N M D4 B gamma b_mu b_aux4 cw cpi cmu c4
+        (phi n) (psi n) (feat4 n) w_R
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n)
+        (F4_path n) (fl4_path n) (fhat4_path n) (s_of n) (s_next_of n) (s4_of n)) =
+    sumN L (fun n =>
+      S_kin_4sec_step N M D4 B b_mu b_aux4
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n)
+        (fl4_path n) (fhat4_path n)) +
+    sumN L (fun n =>
+      S_feature_4sec_step N M D4 B gamma cw cpi cmu c4
+        (phi n) (psi n) (feat4 n) w_R (X_path n) (Xhat_path n) (aux_path n)
+        (F4_path n) (fhat4_path n) (s_of n) (s_next_of n) (s4_of n)) := by
+  rw [← sumN_plus]
+  apply sumN_ext
+  intro n _
+  unfold S_fourier_4sec_step_LHS S_kin_4sec_step S_feature_4sec_step
+  rw [eq07_fourier_exponent_kin_constr_upd_split]
+  have h4upd :
+      (fun j => (X_path (n + 1)).p4_aux j - (X_path n).p4_aux j -
+        c4 * sumN B (fun b => F4_path n b * feat4 n (s4_of n b) j)) =
+      (fun j => ((X_path (n + 1)).p4_aux j - (X_path n).p4_aux j) +
+        (-c4) * sumN B (fun b => F4_path n b * feat4 n (s4_of n b) j)) := by
+    ext j; ring
+  rw [h4upd, dot_add_r, dot_sumN_swap D4 B (-c4) (Xhat_path n).p4_aux (F4_path n) (fun b => feat4 n (s4_of n b))]
+  have h4batch :
+      sumN B (fun b => dot D4 (fun j => -c4 * F4_path n b * (Xhat_path n).p4_aux j) (feat4 n (s4_of n b))) +
+      sumN B (fun b => fhat4_path n b * (fl4_path n b - (b_aux4 + (Real.sqrt (D4 : ℝ))⁻¹ * dot D4 (X_path n).p4_aux (feat4 n (s4_of n b))))) =
+      sumN B (fun b => fhat4_path n b * (fl4_path n b - b_aux4)) +
+      sumN B (fun b => dot D4 (curr_aux4 D4 c4 (X_path n) (Xhat_path n) (F4_path n) (fhat4_path n) b) (feat4 n (s4_of n b))) := by
+    rw [← sumN_plus, ← sumN_plus]
+    apply sumN_ext; intro b _
+    unfold curr_aux4 dot
+    have hlin :
+        sumN D4 (fun j => (-c4 * F4_path n b * (Xhat_path n).p4_aux j - (Real.sqrt (D4 : ℝ))⁻¹ * fhat4_path n b * (X_path n).p4_aux j) * feat4 n (s4_of n b) j) =
+        sumN D4 (fun j => -c4 * F4_path n b * (Xhat_path n).p4_aux j * feat4 n (s4_of n b) j -
+          (fhat4_path n b * (Real.sqrt (D4 : ℝ))⁻¹) * ((X_path n).p4_aux j * feat4 n (s4_of n b) j)) := by
+      apply sumN_ext; intro j _; ring
+    rw [hlin, sumN_minus, sumN_scale_l]
+    ring
+  linarith
+
+theorem eq42_post_hst_4sec_phase_grouping
+    (N M D4 : ℕ) (Xn Xnext Xhat Drift xi_step : Param4) :
+    dot4 N M D4 Xhat
+      { p4_w   := fun j => Xnext.p4_w j - Xn.p4_w j
+        p4_pi  := fun j => Xnext.p4_pi j - Xn.p4_pi j
+        p4_mu  := fun j => Xnext.p4_mu j - Xn.p4_mu j
+        p4_aux := fun j => Xnext.p4_aux j - Xn.p4_aux j }
+    - dot4 N M D4 Xhat Drift - dot4 N M D4 Xhat xi_step =
+    dot4 N M D4 Xhat
+      { p4_w   := fun j => Xnext.p4_w j - (Xn.p4_w j + Drift.p4_w j + xi_step.p4_w j)
+        p4_pi  := fun j => Xnext.p4_pi j - (Xn.p4_pi j + Drift.p4_pi j + xi_step.p4_pi j)
+        p4_mu  := fun j => Xnext.p4_mu j - (Xn.p4_mu j + Drift.p4_mu j + xi_step.p4_mu j)
+        p4_aux := fun j => Xnext.p4_aux j - (Xn.p4_aux j + Drift.p4_aux j + xi_step.p4_aux j) } := by
+  unfold dot4 dot
+  dsimp only
+  have hsec : ∀ (D : ℕ) (xh xn xnx dr xi : Vec),
+      sumN D (fun j => xh j * (xnx j - xn j)) - sumN D (fun j => xh j * dr j) - sumN D (fun j => xh j * xi j) =
+      sumN D (fun j => xh j * (xnx j - (xn j + dr j + xi j))) := by
+    intro D xh xn xnx dr xi
+    rw [← sumN_minus, ← sumN_minus]
+    apply sumN_ext; intro j _; ring
+  linarith [hsec N Xhat.p4_w Xn.p4_w Xnext.p4_w Drift.p4_w xi_step.p4_w,
+            hsec M Xhat.p4_pi Xn.p4_pi Xnext.p4_pi Drift.p4_pi xi_step.p4_pi,
+            hsec M Xhat.p4_mu Xn.p4_mu Xnext.p4_mu Drift.p4_mu xi_step.p4_mu,
+            hsec D4 Xhat.p4_aux Xn.p4_aux Xnext.p4_aux Drift.p4_aux xi_step.p4_aux]
+
+theorem eq42b_post_hst_5sec_phase_grouping
+    (N M : ℕ) (Xn Xnext Xhat Drift xi_step : Param5) :
+    dot5 N M Xhat
+      { p5_w   := fun j => Xnext.p5_w j - Xn.p5_w j
+        p5_pi  := fun j => Xnext.p5_pi j - Xn.p5_pi j
+        p5_mu  := fun j => Xnext.p5_mu j - Xn.p5_mu j
+        p5_y   := fun j => Xnext.p5_y j - Xn.p5_y j
+        p5_eta := fun j => Xnext.p5_eta j - Xn.p5_eta j }
+    - dot5 N M Xhat Drift - dot5 N M Xhat xi_step =
+    dot5 N M Xhat
+      { p5_w   := fun j => Xnext.p5_w j - (Xn.p5_w j + Drift.p5_w j + xi_step.p5_w j)
+        p5_pi  := fun j => Xnext.p5_pi j - (Xn.p5_pi j + Drift.p5_pi j + xi_step.p5_pi j)
+        p5_mu  := fun j => Xnext.p5_mu j - (Xn.p5_mu j + Drift.p5_mu j + xi_step.p5_mu j)
+        p5_y   := fun j => Xnext.p5_y j - (Xn.p5_y j + Drift.p5_y j + xi_step.p5_y j)
+        p5_eta := fun j => Xnext.p5_eta j - (Xn.p5_eta j + Drift.p5_eta j + xi_step.p5_eta j) } := by
+  unfold dot5 dot
+  dsimp only
+  have hsec : ∀ (D : ℕ) (xh xn xnx dr xi : Vec),
+      sumN D (fun j => xh j * (xnx j - xn j)) - sumN D (fun j => xh j * dr j) - sumN D (fun j => xh j * xi j) =
+      sumN D (fun j => xh j * (xnx j - (xn j + dr j + xi j))) := by
+    intro D xh xn xnx dr xi
+    rw [← sumN_minus, ← sumN_minus]
+    apply sumN_ext; intro j _; ring
+  linarith [hsec N Xhat.p5_w Xn.p5_w Xnext.p5_w Drift.p5_w xi_step.p5_w,
+            hsec M Xhat.p5_pi Xn.p5_pi Xnext.p5_pi Drift.p5_pi xi_step.p5_pi,
+            hsec M Xhat.p5_mu Xn.p5_mu Xnext.p5_mu Drift.p5_mu xi_step.p5_mu,
+            hsec N Xhat.p5_y Xn.p5_y Xnext.p5_y Drift.p5_y xi_step.p5_y,
+            hsec M Xhat.p5_eta Xn.p5_eta Xnext.p5_eta Drift.p5_eta xi_step.p5_eta]
+
+def mu_mix_pdf (eps m_pi m_mu0 sig_pi sig_mu0 a : ℝ) : ℝ :=
+  (1 - eps) * gauss_pdf m_pi sig_pi a + eps * gauss_pdf m_mu0 sig_mu0 a
+
+def rho_mix_from_densities (eps m_pi m_mu0 sig_pi sig_mu0 a : ℝ) : ℝ :=
+  gauss_pdf m_pi sig_pi a / mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a
+
+def likelihood_pi_over_mu0 (sig_pi sig_mu0 R_pi R_mu0 : ℝ) : ℝ :=
+  (sig_mu0 / sig_pi) * Real.exp (-(R_pi ^ 2) / (2 * sig_pi ^ 2) + (R_mu0 ^ 2) / (2 * sig_mu0 ^ 2))
+
+def rho_mix_rational (eps L_ratio : ℝ) : ℝ :=
+  L_ratio / ((1 - eps) * L_ratio + eps)
+
+theorem eq43_behavior_B_mixture_importance_ratio_and_tight_bound
+    (eps m_pi m_mu0 sig_pi sig_mu0 a : ℝ)
+    (heps0 : 0 < eps) (heps1 : eps < 1) (hspi : 0 < sig_pi) (hsmu0 : 0 < sig_mu0) :
+    let R_pi    := a - m_pi
+    let R_mu0   := a - m_mu0
+    let L_ratio := likelihood_pi_over_mu0 sig_pi sig_mu0 R_pi R_mu0
+    let pi_val  := gauss_pdf m_pi sig_pi a
+    let mu_val  := mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a
+    let rho_val := rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a
+    (rho_val = rho_mix_rational eps L_ratio) ∧
+    (0 < rho_val ∧ rho_val ≤ 1 / (1 - eps)) ∧
+    ((1 : ℝ) / (1 - 1 / 4) = 4 / 3) ∧
+    (mu_val * rho_val = pi_val ∧ mu_val * (rho_val ^ 2) ≤ (1 / (1 - eps)) * pi_val) := by
+  dsimp only
+  have h2pi_pos : 0 < Real.sqrt (2 * Real.pi) := Real.sqrt_pos.mpr (by linarith [Real.pi_pos])
+  have h2pi_ne : Real.sqrt (2 * Real.pi) ≠ 0 := ne_of_gt h2pi_pos
+  have hspi_ne : sig_pi ≠ 0 := ne_of_gt hspi
+  have hsmu0_ne : sig_mu0 ≠ 0 := ne_of_gt hsmu0
+  have hpi_pos : 0 < gauss_pdf m_pi sig_pi a := by
+    unfold gauss_pdf; positivity
+  have hmu0_pos : 0 < gauss_pdf m_mu0 sig_mu0 a := by
+    unfold gauss_pdf; positivity
+  have h1me_pos : 0 < 1 - eps := by linarith
+  have hmu_pos : 0 < mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a := by
+    unfold mu_mix_pdf; nlinarith
+  have hmu_ne : mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a ≠ 0 := ne_of_gt hmu_pos
+  have hmu0_ne : gauss_pdf m_mu0 sig_mu0 a ≠ 0 := ne_of_gt hmu0_pos
+  have hL_eq : likelihood_pi_over_mu0 sig_pi sig_mu0 (a - m_pi) (a - m_mu0) =
+      gauss_pdf m_pi sig_pi a / gauss_pdf m_mu0 sig_mu0 a := by
+    unfold likelihood_pi_over_mu0 gauss_pdf
+    have hexp_ne : Real.exp (-((a - m_mu0) ^ 2) / (2 * sig_mu0 ^ 2)) ≠ 0 := ne_of_gt (Real.exp_pos _)
+    have hexp_div :
+        Real.exp (-((a - m_pi) ^ 2) / (2 * sig_pi ^ 2) + (a - m_mu0) ^ 2 / (2 * sig_mu0 ^ 2)) =
+        Real.exp (-((a - m_pi) ^ 2) / (2 * sig_pi ^ 2)) / Real.exp (-((a - m_mu0) ^ 2) / (2 * sig_mu0 ^ 2)) := by
+      rw [← Real.exp_sub]
+      congr 1; ring
+    rw [hexp_div]
+    field_simp
+    ring
+  have hrat : rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a =
+      rho_mix_rational eps (likelihood_pi_over_mu0 sig_pi sig_mu0 (a - m_pi) (a - m_mu0)) := by
+    rw [hL_eq]
+    unfold rho_mix_from_densities rho_mix_rational mu_mix_pdf
+    have hden_rat : (1 - eps) * (gauss_pdf m_pi sig_pi a / gauss_pdf m_mu0 sig_mu0 a) + eps ≠ 0 := by
+      have hp : 0 < (1 - eps) * (gauss_pdf m_pi sig_pi a / gauss_pdf m_mu0 sig_mu0 a) + eps := by positivity
+      exact ne_of_gt hp
+    field_simp
+  have hrho_pos : 0 < rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a :=
+    div_pos hpi_pos hmu_pos
+  have hrho_ub : rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a ≤ 1 / (1 - eps) := by
+    unfold rho_mix_from_densities
+    rw [div_le_div_iff₀ hmu_pos h1me_pos]
+    unfold mu_mix_pdf
+    nlinarith
+  have hp1 : mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a *
+      rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a = gauss_pdf m_pi sig_pi a := by
+    unfold rho_mix_from_densities
+    field_simp
+  have hp2 : mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a *
+      (rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a ^ 2) ≤
+      (1 / (1 - eps)) * gauss_pdf m_pi sig_pi a := by
+    have hsq : mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a *
+        (rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a ^ 2) =
+        gauss_pdf m_pi sig_pi a * rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a := by
+      calc mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a *
+            (rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a ^ 2)
+        _ = (mu_mix_pdf eps m_pi m_mu0 sig_pi sig_mu0 a *
+              rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a) *
+            rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a := by ring
+        _ = gauss_pdf m_pi sig_pi a * rho_mix_from_densities eps m_pi m_mu0 sig_pi sig_mu0 a := by rw [hp1]
+    rw [hsq]
+    nlinarith
+  exact ⟨hrat, ⟨hrho_pos, hrho_ub⟩, by norm_num, ⟨hp1, hp2⟩⟩
+
+def P_mix_kernel (eps : ℝ) (P_pi P_mu0 : ℕ → ℕ → ℝ) (s sp : ℕ) : ℝ :=
+  (1 - eps) * P_pi s sp + eps * P_mu0 s sp
+
+theorem eq44_dynamic_mixture_markov_kernel_mass_conservation
+    (S_cnt : ℕ) (eps : ℝ) (p_cur : Vec) (P_pi P_mu0 : ℕ → ℕ → ℝ)
+    (hpi : ∀ s, s < S_cnt → sumN S_cnt (fun sp => P_pi s sp) = 1)
+    (hmu0 : ∀ s, s < S_cnt → sumN S_cnt (fun sp => P_mu0 s sp) = 1)
+    (hp : sumN S_cnt p_cur = 1) :
+    (∀ s, s < S_cnt → sumN S_cnt (fun sp => P_mix_kernel eps P_pi P_mu0 s sp) = 1) ∧
+    sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mix_kernel eps P_pi P_mu0 s sp)) = 1 := by
+  have hrow : ∀ s, s < S_cnt → sumN S_cnt (fun sp => P_mix_kernel eps P_pi P_mu0 s sp) = 1 := by
+    intro s hs
+    unfold P_mix_kernel
+    rw [sumN_plus, sumN_scale_l, sumN_scale_l, hpi s hs, hmu0 s hs]
+    ring
+  refine ⟨hrow, ?_⟩
+  rw [sumN_comm]
+  calc sumN S_cnt (fun s => sumN S_cnt (fun sp => p_cur s * P_mix_kernel eps P_pi P_mu0 s sp))
+    _ = sumN S_cnt (fun s => p_cur s * sumN S_cnt (fun sp => P_mix_kernel eps P_pi P_mu0 s sp)) := by
+          apply sumN_ext; intro s _; rw [← sumN_scale_l]
+    _ = sumN S_cnt p_cur := by
+          apply sumN_ext; intro s hs; rw [hrow s hs]; ring
+    _ = 1 := hp
+
+theorem eq45_closed_canonical_covariance_lyapunov_symmetry
+    (D : ℕ) (P A_dyn Sigma_step : Mat) (i k : ℕ)
+    (hi : i < D) (hk : k < D)
+    (hsymP : ∀ r s, r < D → s < D → P r s = P s r)
+    (hsymS : ∀ r s, r < D → s < D → Sigma_step r s = Sigma_step s r) :
+    let P_next := mat_add (mat_mul D (mat_mul D A_dyn P) (mat_trans A_dyn)) Sigma_step
+    mat_trans P_next i k = P_next i k := by
+  dsimp only
+  unfold mat_trans mat_add mat_mul
+  rw [hsymS k i hk hi]
+  congr 1
+  calc sumN D (fun j => sumN D (fun m => A_dyn k m * P m j) * A_dyn i j)
+    _ = sumN D (fun j => sumN D (fun m => A_dyn k m * P m j * A_dyn i j)) := by
+          apply sumN_ext; intro j _; rw [← sumN_scale_r]
+    _ = sumN D (fun m => sumN D (fun j => A_dyn k m * P m j * A_dyn i j)) := sumN_comm D D _
+    _ = sumN D (fun m => sumN D (fun j => A_dyn i j * P j m) * A_dyn k m) := by
+          apply sumN_ext; intro m hm
+          rw [← sumN_scale_r]
+          apply sumN_ext; intro j hj
+          rw [hsymP j m hj hm]; ring
+
+theorem eq46_functional_particle_pushforward_conservation
+    (Q S_cnt : ℕ) (wq : Vec) (ind_state : ℕ → ℕ → ℝ) (z_next : ℕ → Vec) (i k : ℕ)
+    (hw : sumN Q wq = 1)
+    (hind : ∀ q, q < Q → sumN S_cnt (fun s => ind_state q s) = 1) :
+    sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s)) = 1 ∧
+    sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s * z_next q i)) =
+      sumN Q (fun q => wq q * z_next q i) ∧
+    sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s * (z_next q i * z_next q k))) =
+      sumN Q (fun q => wq q * (z_next q i * z_next q k)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [sumN_comm]
+    calc sumN Q (fun q => sumN S_cnt (fun s => wq q * ind_state q s))
+      _ = sumN Q (fun q => wq q * sumN S_cnt (fun s => ind_state q s)) := by
+            apply sumN_ext; intro q _; rw [← sumN_scale_l]
+      _ = sumN Q wq := by apply sumN_ext; intro q hq; rw [hind q hq]; ring
+      _ = 1 := hw
+  · rw [sumN_comm]; apply sumN_ext; intro q hq
+    calc sumN S_cnt (fun s => wq q * ind_state q s * z_next q i)
+      _ = (wq q * z_next q i) * sumN S_cnt (fun s => ind_state q s) := by
+            rw [← sumN_scale_l]; apply sumN_ext; intro s _; ring
+      _ = wq q * z_next q i := by rw [hind q hq]; ring
+  · rw [sumN_comm]; apply sumN_ext; intro q hq
+    calc sumN S_cnt (fun s => wq q * ind_state q s * (z_next q i * z_next q k))
+      _ = (wq q * (z_next q i * z_next q k)) * sumN S_cnt (fun s => ind_state q s) := by
+            rw [← sumN_scale_l]; apply sumN_ext; intro s _; ring
+      _ = wq q * (z_next q i * z_next q k) := by rw [hind q hq]; ring
+
+theorem eq47_ngq_frechet_mean_and_symmetric_covariance_evolution
+    (Q : ℕ) (wq : Vec) (z dz : ℕ → Vec) (i k : ℕ) :
+    let z_bar  := fun r => sumN Q (fun q => wq q * z q r)
+    let dz_bar := fun r => sumN Q (fun q => wq q * dz q r)
+    let Sig_zz := fun r s => sumN Q (fun q => wq q * (z q r - z_bar r) * (z q s - z_bar s))
+    let C_ng   := fun r s => sumN Q (fun q => wq q * (z q r - z_bar r) * (dz q s - dz_bar s))
+    let Sig_dd := fun r s => sumN Q (fun q => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s))
+    let M_next := fun r s => Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s
+    (sumN Q (fun q => wq q * (z q i + dz q i)) = z_bar i + dz_bar i) ∧
+    (sumN Q (fun q => wq q * ((z q i + dz q i) - (z_bar i + dz_bar i)) *
+                             ((z q k + dz q k) - (z_bar k + dz_bar k))) = M_next i k) ∧
+    (M_next k i = M_next i k) := by
+  dsimp only
+  refine ⟨?_, ?_, ?_⟩
+  · rw [← sumN_plus]; apply sumN_ext; intro q _; ring
+  · symm; rw [← sumN_plus, ← sumN_plus, ← sumN_plus]; apply sumN_ext; intro q _; ring
+  · have hzz : sumN Q (fun q => wq q * (z q k - sumN Q (fun q0 => wq q0 * z q0 k)) * (z q i - sumN Q (fun q0 => wq q0 * z q0 i))) =
+        sumN Q (fun q => wq q * (z q i - sumN Q (fun q0 => wq q0 * z q0 i)) * (z q k - sumN Q (fun q0 => wq q0 * z q0 k))) := by
+      apply sumN_ext; intro q _; ring
+    have hdd : sumN Q (fun q => wq q * (dz q k - sumN Q (fun q0 => wq q0 * dz q0 k)) * (dz q i - sumN Q (fun q0 => wq q0 * dz q0 i))) =
+        sumN Q (fun q => wq q * (dz q i - sumN Q (fun q0 => wq q0 * dz q0 i)) * (dz q k - sumN Q (fun q0 => wq q0 * dz q0 k))) := by
+      apply sumN_ext; intro q _; ring
+    linarith
+
+def pos_part_R (x : ℝ) : ℝ := max x 0
+
+def quenched_quantile_raw_weight (F_q F_star cw_norm c_star : ℝ) : ℝ :=
+  (1 + (pos_part_R (|F_q| / F_star - 1)) ^ 2 + (pos_part_R (cw_norm / c_star - 1)) ^ 2)⁻¹
+
+def span_cov_rect_base (S_cnt _N : ℕ) (inv_N : ℝ) (Phi Psi M_s : Mat) : Mat :=
+  fun j1 j2 => inv_N * sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => Phi s1 j1 * M_s s1 s2 * Psi s2 j2))
+
+theorem eq48_quenched_quantile_damping_bessel_and_rect_gram
+    (Q S_cnt N : ℕ) (F_vec cw_norm_vec : Vec) (F_star c_star inv_N : ℝ)
+    (Phi Psi M1 M2 : Mat) (hQ2 : 2 ≤ Q) :
+    let omega_raw := fun q => quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star
+    let Z_norm    := sumN Q omega_raw
+    let w_R_q     := fun q => omega_raw q / Z_norm
+    let P1        := span_cov_rect_base S_cnt N inv_N Phi Psi M1
+    let P2        := span_cov_rect_base S_cnt N inv_N Phi Psi M2
+    let K_L       := gram_from_Phi N inv_N Phi
+    let K_R       := gram_from_Phi N inv_N Psi
+    (∀ q, 0 < omega_raw q ∧ omega_raw q ≤ 1) ∧
+    (0 < Z_norm ∧ sumN Q w_R_q = 1) ∧
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) ∧
+    (frob_inner N P1 P2 =
+     sumN S_cnt (fun s1 => sumN S_cnt (fun s2 =>
+       sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+         K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))) := by
+  dsimp only
+  set omega_raw := fun q => quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star
+  have hom_bd : ∀ q, 0 < omega_raw q ∧ omega_raw q ≤ 1 := by
+    intro q
+    dsimp [omega_raw, quenched_quantile_raw_weight]
+    have hd1 : 1 ≤ 1 + (pos_part_R (|F_vec q| / F_star - 1)) ^ 2 + (pos_part_R (cw_norm_vec q / c_star - 1)) ^ 2 := by
+      nlinarith [sq_nonneg (pos_part_R (|F_vec q| / F_star - 1)), sq_nonneg (pos_part_R (cw_norm_vec q / c_star - 1))]
+    have hd0 : 0 < 1 + (pos_part_R (|F_vec q| / F_star - 1)) ^ 2 + (pos_part_R (cw_norm_vec q / c_star - 1)) ^ 2 := by linarith
+    exact ⟨inv_pos.mpr hd0, inv_le_one_of_one_le₀ hd1⟩
+  have h_sum_ge_pair : ∀ n (g : ℕ → ℝ), 2 ≤ n → (∀ q, 0 ≤ g q) → g 0 + g 1 ≤ sumN n g := by
+    intro n g hn hg
+    obtain ⟨m, rfl⟩ : ∃ m, n = 2 + m := ⟨n - 2, by omega⟩
+    clear hn
+    induction m with
+    | zero => change g 0 + g 1 ≤ sumN 2 g; rw [sumN_succ, sumN_succ, sumN_zero_len]; linarith
+    | succ k ih =>
+      have hstep : 2 + (k + 1) = (2 + k) + 1 := by omega
+      rw [hstep, sumN_succ]; linarith [ih, hg (2 + k)]
+  have h_elem_le_sum : ∀ n (g : ℕ → ℝ) q, q < n → (∀ r, r < n → 0 ≤ g r) → g q ≤ sumN n g := by
+    intro n g
+    induction n with
+    | zero => intro q hq; omega
+    | succ k ih =>
+      intro q hq hg; rw [sumN_succ]
+      by_cases hqk : q = k
+      · rw [hqk]; linarith [sumN_nonneg k g (fun r hr => hg r (Nat.lt_succ_of_lt hr))]
+      · have hq_lt : q < k := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hq) hqk
+        linarith [ih q hq_lt (fun r hr => hg r (Nat.lt_succ_of_lt hr)), hg k (Nat.lt_succ_self k)]
+  have h_elem_lt_sum_of_pos : ∀ n (g : ℕ → ℝ) q, 2 ≤ n → q < n → (∀ r, 0 < g r) → g q < sumN n g := by
+    intro n g q hn hq hg
+    obtain ⟨m, rfl⟩ : ∃ m, n = 2 + m := ⟨n - 2, by omega⟩
+    clear hn
+    induction m with
+    | zero =>
+      change q < 2 at hq; change g q < sumN 2 g; rw [sumN_succ, sumN_succ, sumN_zero_len]
+      have hq01 : q = 0 ∨ q = 1 := by omega
+      rcases hq01 with rfl | rfl <;> linarith [hg 0, hg 1]
+    | succ k ih =>
+      have hstep : 2 + (k + 1) = (2 + k) + 1 := by omega
+      rw [hstep] at hq ⊢; rw [sumN_succ]
+      by_cases hqk : q = 2 + k
+      · subst hqk
+        have hpair := h_sum_ge_pair (2 + k) g (by omega) (fun r => le_of_lt (hg r))
+        linarith [hg 0, hg 1, hpair]
+      · have hq_lt : q < 2 + k := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hq) hqk
+        linarith [ih hq_lt, hg (2 + k)]
+  have hZ_ge : omega_raw 0 + omega_raw 1 ≤ sumN Q omega_raw :=
+    h_sum_ge_pair Q omega_raw hQ2 (fun q => le_of_lt (hom_bd q).1)
+  have hZ_pos : 0 < sumN Q omega_raw := by linarith [(hom_bd 0).1, (hom_bd 1).1, hZ_ge]
+  have hZ_ne : sumN Q omega_raw ≠ 0 := ne_of_gt hZ_pos
+  have hw_sum : sumN Q (fun q => omega_raw q / sumN Q omega_raw) = 1 := by
+    calc sumN Q (fun q => omega_raw q / sumN Q omega_raw)
+      _ = sumN Q (fun q => omega_raw q * (sumN Q omega_raw)⁻¹) := by apply sumN_ext; intro q _; ring
+      _ = sumN Q omega_raw * (sumN Q omega_raw)⁻¹ := sumN_scale_r Q _ _
+      _ = 1 := mul_inv_cancel₀ hZ_ne
+  refine ⟨hom_bd, ⟨hZ_pos, hw_sum⟩, ?_, ?_⟩
+  · set f_term := fun q => (omega_raw q / sumN Q omega_raw) - (omega_raw q / sumN Q omega_raw) ^ 2
+    have hw_lt1 : ∀ q, q < Q → omega_raw q / sumN Q omega_raw < 1 := by
+      intro q hq; rw [div_lt_one hZ_pos]; exact h_elem_lt_sum_of_pos Q omega_raw q hQ2 hq (fun r => (hom_bd r).1)
+    have hf_nn : ∀ q, q < Q → 0 ≤ f_term q := by
+      intro q hq; dsimp [f_term]
+      have h1 : 0 < omega_raw q / sumN Q omega_raw := div_pos (hom_bd q).1 hZ_pos
+      have h2 := hw_lt1 q hq
+      nlinarith
+    have hf0_pos : 0 < f_term 0 := by
+      dsimp [f_term]
+      have h1 : 0 < omega_raw 0 / sumN Q omega_raw := div_pos (hom_bd 0).1 hZ_pos
+      have h2 := hw_lt1 0 (by omega)
+      nlinarith
+    have hf0_le : f_term 0 ≤ sumN Q f_term := h_elem_le_sum Q f_term 0 (by omega) hf_nn
+    have hdiff_pos : 0 < sumN Q f_term := lt_of_lt_of_le hf0_pos hf0_le
+    dsimp [f_term] at hdiff_pos
+    rw [sumN_minus, hw_sum] at hdiff_pos
+    exact hdiff_pos
+  · unfold frob_inner span_cov_rect_base gram_from_Phi
+    have hrow : ∀ i,
+        sumN N (fun j =>
+          (inv_N * sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => Phi s1 i * M1 s1 s2 * Psi s2 j))) *
+          (inv_N * sumN S_cnt (fun t1 => sumN S_cnt (fun t2 => Phi t1 i * M2 t1 t2 * Psi t2 j)))) =
+        sumN S_cnt (fun s1 => sumN S_cnt (fun s2 =>
+          sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+            (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+            (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2)))) := by
+      intro i
+      calc sumN N (fun j =>
+              (inv_N * sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => Phi s1 i * M1 s1 s2 * Psi s2 j))) *
+              (inv_N * sumN S_cnt (fun t1 => sumN S_cnt (fun t2 => Phi t1 i * M2 t1 t2 * Psi t2 j))))
+        _ = sumN N (fun j =>
+              sumN S_cnt (fun s1 => sumN S_cnt (fun t1 =>
+                sumN S_cnt (fun s2 => sumN S_cnt (fun t2 =>
+                  (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+                  (inv_N * (Psi s2 j * Psi t2 j)) * M2 t1 t2))))) := by
+              apply sumN_ext; intro j _
+              have hmul1 :
+                  (inv_N * sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => Phi s1 i * M1 s1 s2 * Psi s2 j))) *
+                  (inv_N * sumN S_cnt (fun t1 => sumN S_cnt (fun t2 => Phi t1 i * M2 t1 t2 * Psi t2 j))) =
+                  (inv_N * inv_N) *
+                    (sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => Phi s1 i * M1 s1 s2 * Psi s2 j)) *
+                     sumN S_cnt (fun t1 => sumN S_cnt (fun t2 => Phi t1 i * M2 t1 t2 * Psi t2 j))) := by ring
+              rw [hmul1, sumN_mul_prod, ← sumN_scale_l]
+              apply sumN_ext; intro s1 _; rw [← sumN_scale_l]
+              apply sumN_ext; intro t1 _; rw [sumN_mul_prod, ← sumN_scale_l]
+              apply sumN_ext; intro s2 _; rw [← sumN_scale_l]
+              apply sumN_ext; intro t2 _; ring
+        _ = sumN S_cnt (fun s1 => sumN N (fun j =>
+              sumN S_cnt (fun t1 => sumN S_cnt (fun s2 => sumN S_cnt (fun t2 =>
+                (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+                (inv_N * (Psi s2 j * Psi t2 j)) * M2 t1 t2))))) := sumN_comm N S_cnt _
+        _ = sumN S_cnt (fun s1 => sumN S_cnt (fun t1 =>
+              sumN S_cnt (fun s2 => sumN S_cnt (fun t2 =>
+                sumN N (fun j =>
+                  (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+                  (inv_N * (Psi s2 j * Psi t2 j)) * M2 t1 t2))))) := by
+              apply sumN_ext; intro s1 _; rw [sumN_comm N S_cnt]
+              apply sumN_ext; intro t1 _; rw [sumN_comm N S_cnt]
+              apply sumN_ext; intro s2 _; rw [sumN_comm N S_cnt]
+        _ = sumN S_cnt (fun s1 => sumN S_cnt (fun s2 =>
+              sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+                (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+                (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2)))) := by
+              apply sumN_ext; intro s1 _; rw [sumN_comm S_cnt S_cnt]
+              apply sumN_ext; intro s2 _; apply sumN_ext; intro t1 _; apply sumN_ext; intro t2 _
+              calc sumN N (fun j => (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 * (inv_N * (Psi s2 j * Psi t2 j)) * M2 t1 t2)
+                _ = sumN N (fun j => ((inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 * inv_N * M2 t1 t2) * (Psi s2 j * Psi t2 j)) := by
+                      apply sumN_ext; intro j _; ring
+                _ = (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 * (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2 := by
+                      rw [sumN_scale_l]; ring
+    calc sumN N (fun i => sumN N (fun j =>
+            (inv_N * sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => Phi s1 i * M1 s1 s2 * Psi s2 j))) *
+            (inv_N * sumN S_cnt (fun t1 => sumN S_cnt (fun t2 => Phi t1 i * M2 t1 t2 * Psi t2 j)))))
+      _ = sumN N (fun i =>
+            sumN S_cnt (fun s1 => sumN S_cnt (fun s2 =>
+              sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+                (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+                (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2))))) := by
+            apply sumN_ext; intro i _; exact hrow i
+      _ = sumN S_cnt (fun s1 => sumN S_cnt (fun s2 =>
+            sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+              sumN N (fun i =>
+                (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+                (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2))))) := by
+            rw [sumN_comm N S_cnt]; apply sumN_ext; intro s1 _
+            rw [sumN_comm N S_cnt]; apply sumN_ext; intro s2 _
+            rw [sumN_comm N S_cnt]; apply sumN_ext; intro t1 _
+            rw [sumN_comm N S_cnt]
+      _ = sumN S_cnt (fun s1 => sumN S_cnt (fun s2 =>
+            sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+              (inv_N * sumN N (fun i => Phi s1 i * Phi t1 i)) * M1 s1 s2 *
+              (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2)))) := by
+            apply sumN_ext; intro s1 _; apply sumN_ext; intro s2 _
+            apply sumN_ext; intro t1 _; apply sumN_ext; intro t2 _
+            calc sumN N (fun i => (inv_N * (Phi s1 i * Phi t1 i)) * M1 s1 s2 * (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2)
+              _ = sumN N (fun i => (inv_N * M1 s1 s2 * (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2) * (Phi s1 i * Phi t1 i)) := by
+                    apply sumN_ext; intro i _; ring
+              _ = (inv_N * sumN N (fun i => Phi s1 i * Phi t1 i)) * M1 s1 s2 * (inv_N * sumN N (fun j => Psi s2 j * Psi t2 j)) * M2 t1 t2 := by
+                    rw [sumN_scale_l]; ring
+
 end DMFTFoundations

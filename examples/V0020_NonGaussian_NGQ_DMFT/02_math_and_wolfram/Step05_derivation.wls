@@ -1,1 +1,13 @@
-DeclarePositive["Ndim","Mdim","kcval","kaval"];phi1 = {{ph11},{ph12}};phi2 = {{ph21},{ph22}};psi1 = {{ps11},{ps12}};psi2 = {{ps21},{ps22}};wvec = {{w1},{w2}};pvec = {{p1},{p2}};h1 = (Dot[Transpose[wvec],phi1])[[1,1]]/Sqrt[Ndim];h2 = (Dot[Transpose[wvec],phi2])[[1,1]]/Sqrt[Ndim];u1 = (Dot[Transpose[pvec],psi1])[[1,1]]/Sqrt[Mdim];u2 = (Dot[Transpose[pvec],psi2])[[1,1]]/Sqrt[Mdim];Hvec = {{kcval*h1},{kcval*h2}};Uvec = {{kaval*Ftr1*u1},{kaval*Ftr2*u2}};QwwTrace = Tr[Dot[Transpose[Hvec],Hvec]]/2;QppTrace = Tr[Dot[Transpose[Uvec],Uvec]]/2;QwpTrace = Tr[Dot[Transpose[Hvec],Uvec]]/2;QwwGrouped = kcval^2*((h1^2+h2^2)/2);QppGrouped = kaval^2*((Ftr1^2*u1^2+Ftr2^2*u2^2)/2);QwpGrouped = kcval*kaval*((Ftr1*h1*u1+Ftr2*h2*u2)/2);AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwTrace-QwwGrouped)+(QppTrace-QppGrouped)+(QwpTrace-QwpGrouped)]];
+kc = 1;
+ka = F1;
+kb = F2;
+z1 = {{kc*h1}, {ka*u1}};
+z2 = {{kc*h2}, {kb*u2}};
+Qmat = Dot[z1, Transpose[z1]] + Dot[z2, Transpose[z2]];
+Qwwmat = Qmat[[1, 1]];
+Qwpmat = Qmat[[1, 2]];
+Qppmat = Qmat[[2, 2]];
+Qwwgrp = kc^2*h1^2 + kc^2*h2^2;
+Qwpgrp = kc*ka*h1*u1 + kc*kb*h2*u2;
+Qppgrp = ka^2*u1^2 + kb^2*u2^2;
+AssertZero["ngq_step05_trace_Q_order_params", Expand[Qwwmat - Qwwgrp + Qwpmat - Qwpgrp + Qppmat - Qppgrp]];

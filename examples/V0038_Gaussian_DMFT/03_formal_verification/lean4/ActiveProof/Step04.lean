@@ -22,3 +22,5 @@ theorem v0038_step04_gaussian_bilinear_expansion
   · exact eq10_post_feature_average_36_term_expansion N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat hsym_pp hsym_ss
 
 end V0038Cert
+
+end

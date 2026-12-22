@@ -6,66 +6,25 @@ namespace V0034Cert
 
 open DMFTFoundations
 
-private def matMul (n k m : ℕ) (A B : Mat) : Mat :=
-  fun i j => sumN k (fun t => A i t * B t j)
-
-private def matTrans (A : Mat) : Mat :=
-  fun i j => A j i
-
-private def matTrace (n : ℕ) (A : Mat) : ℝ :=
-  sumN n (fun i => A i i)
-
-private theorem v0034_step11_matMul_assoc (n m k l : ℕ) (A B C : Mat) :
-    matMul n k l (matMul n m k A B) C =
-    matMul n m l A (matMul m k l B C) := by
-  funext i j
-  simp only [matMul]
-  calc
-    sumN k (fun t => sumN m (fun s => A i s * B s t) * C t j)
-        = sumN k (fun t => sumN m (fun s => (A i s * B s t) * C t j)) := by
-            apply sumN_ext
-            intro t ht
-            rw [sumN_scale_r m (C t j) (fun s => A i s * B s t)]
-    _ = sumN m (fun s => sumN k (fun t => (A i s * B s t) * C t j)) := by
-            rw [sumN_comm k m (fun t s => (A i s * B s t) * C t j)]
-    _ = sumN m (fun s => sumN k (fun t => A i s * (B s t * C t j))) := by
-            apply sumN_ext
-            intro s hs
-            apply sumN_ext
-            intro t ht
-            ring
-    _ = sumN m (fun s => A i s * sumN k (fun t => B s t * C t j)) := by
-            apply sumN_ext
-            intro s hs
-            rw [sumN_scale_l k (A i s) (fun t => B s t * C t j)]
-
 theorem v0034_ngq_step11_cramer_quenched_and_gram_isometry
-    (R : ℕ) (I : ℕ → ℝ)
-    (hS : sumN R (fun q => Real.exp (-(R:ℝ) * I q)) ≠ 0)
-    (Kφ M1 Kψ M2 : Mat) :
-    (sumN R (fun q => Real.exp (-(R:ℝ) * I q) / sumN R (fun r => Real.exp (-(R:ℝ) * I r))) = 1) ∧
-    (matTrace 2 (matMul 2 3 2 (matMul 2 3 3 (matMul 2 2 3 Kφ M1) Kψ) (matTrans M2)) =
-     matTrace 2 (matMul 2 2 2 Kφ (matMul 2 3 2 M1 (matMul 3 3 2 Kψ (matTrans M2))))) := by
-  constructor
-  · let S := sumN R (fun r => Real.exp (-(R:ℝ) * I r))
-    have hS' : S ≠ 0 := by simpa [S] using hS
-    change sumN R (fun q => Real.exp (-(R:ℝ) * I q) / S) = 1
-    have h1 : sumN R (fun q => Real.exp (-(R:ℝ) * I q) / S) =
-              sumN R (fun q => Real.exp (-(R:ℝ) * I q) * S⁻¹) := by
-      apply sumN_ext
-      intro q hq
-      rfl
-    rw [h1, sumN_scale_r R S⁻¹ (fun q => Real.exp (-(R:ℝ) * I q))]
-    rw [show sumN R (fun q => Real.exp (-(R:ℝ) * I q)) = S from rfl]
-    change S / S = 1
-    exact div_self hS'
-  · have h_assoc1 := v0034_step11_matMul_assoc 2 3 3 2 (matMul 2 2 3 Kφ M1) Kψ (matTrans M2)
-    have h_assoc2 := v0034_step11_matMul_assoc 2 2 3 2 Kφ M1 (matMul 3 3 2 Kψ (matTrans M2))
-    calc
-      matTrace 2 (matMul 2 3 2 (matMul 2 3 3 (matMul 2 2 3 Kφ M1) Kψ) (matTrans M2))
-          = matTrace 2 (matMul 2 3 2 (matMul 2 2 3 Kφ M1) (matMul 3 3 2 Kψ (matTrans M2))) := by
-              rw [h_assoc1]
-      _ = matTrace 2 (matMul 2 2 2 Kφ (matMul 2 3 2 M1 (matMul 3 3 2 Kψ (matTrans M2)))) := by
-              rw [h_assoc2]
+    (Q S_cnt N : ℕ) (F_vec cw_norm_vec : Vec)
+    (F_star c_star inv_N : ℝ) (Phi Psi M1 M2 : Mat) (hQ2 : 2 ≤ Q) :
+    let omega_raw := fun q =>
+      quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star
+    let Z_norm := sumN Q omega_raw
+    let w_R_q := fun q => omega_raw q / Z_norm
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2
+    let K_L := gram_from_Phi N inv_N Phi
+    let K_R := gram_from_Phi N inv_N Psi
+    (∀ q, 0 < omega_raw q ∧ omega_raw q ≤ 1) ∧
+      (0 < Z_norm ∧ sumN Q w_R_q = 1) ∧
+      (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) ∧
+      (frob_inner N P1 P2 =
+        sumN S_cnt (fun s1 => sumN S_cnt (fun s2 =>
+          sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+            K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))) := by
+  exact eq48_quenched_quantile_damping_bessel_and_rect_gram
+    Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 hQ2
 
 end V0034Cert

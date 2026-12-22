@@ -1,75 +1,41 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step07_08_Saddle_Causality_HST.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0026_det2 (Hdd Hdt Htt : R) : R :=
-  Hdd * Htt - Hdt ^ 2.
-
-Definition v0026_hst_Cdd (Hdd Hdt Htt : R) : R :=
-  Htt / v0026_det2 Hdd Hdt Htt.
-
-Definition v0026_hst_Cdt (Hdd Hdt Htt : R) : R :=
-  (- Hdt) / v0026_det2 Hdd Hdt Htt.
-
-Definition v0026_hst_Ctt (Hdd Hdt Htt : R) : R :=
-  Hdd / v0026_det2 Hdd Hdt Htt.
-
-Definition v0026_hst_quad_inv (Hdd Hdt Htt uD utau : R) : R :=
-  uD * (v0026_hst_Cdd Hdd Hdt Htt * uD +
-        v0026_hst_Cdt Hdd Hdt Htt * utau) +
-  utau * (v0026_hst_Cdt Hdd Hdt Htt * uD +
-          v0026_hst_Ctt Hdd Hdt Htt * utau).
-
-Definition v0026_hst_quad_closed (Hdd Hdt Htt uD utau : R) : R :=
-  (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2) /
-  v0026_det2 Hdd Hdt Htt.
-
-Definition v0026_phase_residual (Xhat Xnext X Drift zeta : R) : R :=
-  Xhat * (Xnext - X - Drift - zeta).
-
-Definition v0026_phase_grouped (Xhat Xnext X Drift zeta : R) : R :=
-  Xhat * (Xnext - (X + Drift + zeta)).
-
 Theorem v0026_step08_dual_hst_and_langevin_grouping :
-  forall (Hdd Hdt Htt uD utau
-          Xhw Xhpi Xhmu Xheta
-          Xnw Xnpi Xnmu Xneta
-          Xcw Xcpi Xcmu Xceta
-          Dw Dpi Dmu Deta
-          zw zpi zmu zeta : R),
-    0 < Hdd * Htt - Hdt ^ 2 ->
-    v0026_hst_quad_inv Hdd Hdt Htt uD utau =
-      v0026_hst_quad_closed Hdd Hdt Htt uD utau /\
-    v0026_hst_Cdd Hdd Hdt Htt * (Hdd * Htt - Hdt ^ 2) = Htt /\
-    v0026_hst_Cdt Hdd Hdt Htt * (Hdd * Htt - Hdt ^ 2) = - Hdt /\
-    v0026_hst_Ctt Hdd Hdt Htt * (Hdd * Htt - Hdt ^ 2) = Hdd /\
-    (v0026_phase_residual Xhw Xnw Xcw Dw zw +
-     v0026_phase_residual Xhpi Xnpi Xcpi Dpi zpi +
-     v0026_phase_residual Xhmu Xnmu Xcmu Dmu zmu +
-     v0026_phase_residual Xheta Xneta Xceta Deta zeta =
-     v0026_phase_grouped Xhw Xnw Xcw Dw zw +
-     v0026_phase_grouped Xhpi Xnpi Xcpi Dpi zpi +
-     v0026_phase_grouped Xhmu Xnmu Xcmu Dmu zmu +
-     v0026_phase_grouped Xheta Xneta Xceta Deta zeta).
+  forall (N M D4 : nat)
+         (Hdd Hdt Htt uD utau yD ytau : R)
+         (Xn Xnext Xhat Drift xi_step : Param4),
+    Hdd * Htt - Hdt ^ 2 <> 0 ->
+    (let detH := Hdd * Htt - Hdt ^ 2 in
+     let aD := (Htt * uD - Hdt * utau) / detH in
+     let atau := (- Hdt * uD + Hdd * utau) / detH in
+     (- (1 / 2) * ((Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)
+                    - (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2))
+        - (1 / 2) * (uD * aD + utau * atau) =
+      - (1 / 2) * (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)) /\
+     (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau =
+      yD * uD + ytau * utau) /\
+     (- (1 / 2) * (uD * aD + utau * atau) =
+      - (1 / (2 * detH)) * (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)))
+    /\
+    (dot4 N M D4 Xhat
+       {| p4_w := fun j => p4_w Xnext j - p4_w Xn j;
+          p4_pi := fun j => p4_pi Xnext j - p4_pi Xn j;
+          p4_mu := fun j => p4_mu Xnext j - p4_mu Xn j;
+          p4_aux := fun j => p4_aux Xnext j - p4_aux Xn j |}
+     - dot4 N M D4 Xhat Drift
+     - dot4 N M D4 Xhat xi_step =
+     dot4 N M D4 Xhat
+       {| p4_w := fun j => p4_w Xnext j - (p4_w Xn j + p4_w Drift j + p4_w xi_step j);
+          p4_pi := fun j => p4_pi Xnext j - (p4_pi Xn j + p4_pi Drift j + p4_pi xi_step j);
+          p4_mu := fun j => p4_mu Xnext j - (p4_mu Xn j + p4_mu Drift j + p4_mu xi_step j);
+          p4_aux := fun j => p4_aux Xnext j - (p4_aux Xn j + p4_aux Drift j + p4_aux xi_step j) |}).
 Proof.
-  intros Hdd Hdt Htt uD utau
-         Xhw Xhpi Xhmu Xheta
-         Xnw Xnpi Xnmu Xneta
-         Xcw Xcpi Xcmu Xceta
-         Dw Dpi Dmu Deta
-         zw zpi zmu zeta Hdetpos.
-  assert (Hdet : Hdd * Htt - Hdt ^ 2 <> 0) by lra.
-  repeat split.
-  - unfold v0026_hst_quad_inv, v0026_hst_quad_closed,
-           v0026_hst_Cdd, v0026_hst_Cdt, v0026_hst_Ctt, v0026_det2.
-    field; try exact Hdet; lra.
-  - unfold v0026_hst_Cdd, v0026_det2.
-    field; try exact Hdet; lra.
-  - unfold v0026_hst_Cdt, v0026_det2.
-    field; try exact Hdet; lra.
-  - unfold v0026_hst_Ctt, v0026_det2.
-    field; try exact Hdet; lra.
-  - unfold v0026_phase_residual, v0026_phase_grouped.
-    ring.
+  intros N M D4 Hdd Hdt Htt uD utau yD ytau Xn Xnext Xhat Drift xi_step Hdet.
+  split.
+  - exact (eq17_traj_2d_fourier_hst_completion_of_squares
+             Hdd Hdt Htt uD utau yD ytau Hdet).
+  - exact (eq42_post_hst_4sec_phase_grouping
+             N M D4 Xn Xnext Xhat Drift xi_step).
 Qed.

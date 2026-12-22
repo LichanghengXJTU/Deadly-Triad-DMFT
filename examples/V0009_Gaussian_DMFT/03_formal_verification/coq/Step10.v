@@ -1,82 +1,79 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution.
-From V0001DMFT Require Import Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
-Definition frob2 (a b c d : R) : R :=
-  a * a + b * b + c * c + d * d.
-Definition frob_lhs (f11 f12 f21 f22 g11 g12 g21 g22 v11 v12 v21 v22 : R) : R :=
-  frob2
-    (f11 * (v11 * g11 + v12 * g21) + f21 * (v21 * g11 + v22 * g21))
-    (f11 * (v11 * g12 + v12 * g22) + f21 * (v21 * g12 + v22 * g22))
-    (f12 * (v11 * g11 + v12 * g21) + f22 * (v21 * g11 + v22 * g21))
-    (f12 * (v11 * g12 + v12 * g22) + f22 * (v21 * g12 + v22 * g22)).
-Definition frob_rhs (f11 f12 f21 f22 g11 g12 g21 g22 v11 v12 v21 v22 : R) : R :=
-  (((f11 * f11 + f12 * f12)
-      * (v11 * (g11 * g11 + g12 * g12)
-         + v12 * (g11 * g21 + g12 * g22))
-     + (f11 * f21 + f12 * f22)
-      * (v21 * (g11 * g11 + g12 * g12)
-         + v22 * (g11 * g21 + g12 * g22))) * v11)
-  + (((f11 * f11 + f12 * f12)
-      * (v11 * (g11 * g21 + g12 * g22)
-         + v12 * (g21 * g21 + g22 * g22))
-     + (f11 * f21 + f12 * f22)
-      * (v21 * (g11 * g21 + g12 * g22)
-         + v22 * (g21 * g21 + g22 * g22))) * v12)
-  + (((f11 * f21 + f12 * f22)
-      * (v11 * (g11 * g11 + g12 * g12)
-         + v12 * (g11 * g21 + g12 * g22))
-     + (f21 * f21 + f22 * f22)
-      * (v21 * (g11 * g11 + g12 * g12)
-         + v22 * (g11 * g21 + g12 * g22))) * v21)
-  + (((f11 * f21 + f12 * f22)
-      * (v11 * (g11 * g21 + g12 * g22)
-         + v12 * (g21 * g21 + g22 * g22))
-     + (f21 * f21 + f22 * f22)
-      * (v21 * (g11 * g21 + g12 * g22)
-         + v22 * (g21 * g21 + g22 * g22))) * v22).
+
 Theorem v0009_step10_closed_macro_evolution_and_symmetry :
-  forall (B p a q b : R)
-         (p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 : R)
-         (p0 mu0 mu1 W0 W1 cbar c_start h_step i j : R)
-         (f11 f12 f21 f22 g11 g12 g21 g22 v11 v12 v21 v22 : R),
-    B <> 0 ->
-    cbar = p0 * mu0 + (1 - p0) * mu1 ->
-    (and
-      (p + (p * a + a * p) + (1 / B) * (q - b * b)
-         + ((B - 1) / B) * (a * p * a)
-       = (1 + a) * p * (1 + a)
-         + (1 / B) * (q - b * b - a * p * a))
-      (and
-        (p12 + (p11 * a21 + p12 * a22) + (a11 * p12 + a12 * p22)
-           + (1 / B) * (q12 - b1 * b2
-                - ((a11 * p11 + a12 * p12) * a21
-                   + (a11 * p12 + a12 * p22) * a22))
-         = p12 + (p12 * a11 + p22 * a12) + (a21 * p11 + a22 * p12)
-           + (1 / B) * (q12 - b1 * b2
-                - ((a21 * p11 + a22 * p12) * a11
-                   + (a21 * p12 + a22 * p22) * a12)))
-        (and
-          (p0 * (W0 + (mu0 - cbar) * (mu0 - cbar))
-             + (1 - p0) * (W1 + (mu1 - cbar) * (mu1 - cbar))
-           = p0 * (W0 + mu0 * mu0)
-             + (1 - p0) * (W1 + mu1 * mu1)
-             - cbar * cbar)
-          (and
-            (c_start + (i + j) * h_step
-             = (c_start + i * h_step) + j * h_step)
-            (frob_lhs f11 f12 f21 f22 g11 g12 g21 g22 v11 v12 v21 v22
-             = frob_rhs f11 f12 f21 f22 g11 g12 g21 g22 v11 v12 v21 v22))))).
+  forall
+    (D B : nat) (P A Q1 : Mat) (bbar : Vec) (i k : nat)
+    (P45 A_dyn Sigma_step : Mat) (D45 i45 k45 : nat)
+    (S_cnt N : nat) (inv_N : R) (Phi M1 M2 : Mat)
+    (S_cnt34 : nat) (p0 p1 : Vec) (mu0 mu1 : nat -> Vec)
+    (W0 W1 : nat -> Mat) (i34 k34 : nat)
+    (B37 : nat) (c_start : Vec) (h_step : nat -> Vec) (i37 j37 : nat),
+    (0 < B)%nat ->
+    (i < D)%nat -> (k < D)%nat ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r) ->
+    (i45 < D45)%nat -> (k45 < D45)%nat ->
+    (forall r s, (r < D45)%nat -> (s < D45)%nat -> P45 r s = P45 s r) ->
+    (forall r s, (r < D45)%nat -> (s < D45)%nat -> Sigma_step r s = Sigma_step s r) ->
+    sumN S_cnt34 (fun s => p0 s + p1 s) = 1 ->
+    (let B_r := INR B in
+     let R_mat := mat_mul D P (mat_trans A) in
+     let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+     let bbT := mat_outer bbar bbar in
+     let I_p_A := mat_add mat_id A in
+     let D_eff := fun r s : nat => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+     (P i k + R_mat i k + mat_trans R_mat i k +
+        (1 / B_r) * (Q1 i k - bbT i k) + ((B_r - 1) / B_r) * APA i k =
+        mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) /\
+     (B = 1%nat ->
+        mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+        P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k)) /\
+    (let P_next := mat_add (mat_mul D45 (mat_mul D45 A_dyn P45) (mat_trans A_dyn)) Sigma_step in
+     mat_trans P_next i45 k45 = P_next i45 k45) /\
+    (let cbar := fun r : nat => sumN S_cnt34 (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+     sumN S_cnt34 (fun s =>
+       p0 s * (W0 s i34 k34 + mu0 s i34 * mu0 s k34) +
+       p1 s * (W1 s i34 k34 + mu1 s i34 * mu1 s k34)) -
+     cbar i34 * cbar k34 =
+     sumN S_cnt34 (fun s =>
+       p0 s * (W0 s i34 k34 + (mu0 s i34 - cbar i34) * (mu0 s k34 - cbar k34)) +
+       p1 s * (W1 s i34 k34 + (mu1 s i34 - cbar i34) * (mu1 s k34 - cbar k34)))) /\
+    (let C_B := acc_prefix B37 h_step in
+     (c_start i37 + C_B i37) * (c_start j37 + C_B j37) =
+     c_start i37 * c_start j37 + c_start i37 * C_B j37 +
+     C_B i37 * c_start j37 +
+     sumN B37 (fun q =>
+       acc_prefix q h_step i37 * h_step q j37 +
+       h_step q i37 * acc_prefix q h_step j37 +
+       h_step q i37 * h_step q j37)) /\
+    (let P1 := span_cov S_cnt N inv_N Phi M1 in
+     let P2 := span_cov S_cnt N inv_N Phi M2 in
+     let K := gram_from_Phi N inv_N Phi in
+     frob_inner N P1 P2 =
+     sumN S_cnt (fun s1 =>
+       sumN S_cnt (fun s2 =>
+         sumN S_cnt (fun t1 =>
+           sumN S_cnt (fun t2 =>
+             K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2))))).
 Proof.
-  intros B p a q b p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2
-         p0 mu0 mu1 W0 W1 cbar c_start h_step i j
-         f11 f12 f21 f22 g11 g12 g21 g22 v11 v12 v21 v22
-         HB Hcbar.
-  repeat split.
-  - field; lra.
-  - field; lra.
-  - rewrite Hcbar. ring.
-  - ring.
-  - unfold frob_lhs, frob2, frob_rhs. ring.
+  intros D B P A Q1 bbar i k
+         P45 A_dyn Sigma_step D45 i45 k45
+         S_cnt N inv_N Phi M1 M2
+         S_cnt34 p0 p1 mu0 mu1 W0 W1 i34 k34
+         B37 c_start h_step i37 j37
+         HB Hi Hk HP Hi45 Hk45 HP45 HSig Hprob.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - exact (eq30_macroscopic_noise_covariance_evolution_equivalence
+             D B P A Q1 bbar i k HB Hi Hk HP).
+  - exact (eq45_closed_canonical_covariance_lyapunov_symmetry
+             D45 P45 A_dyn Sigma_step i45 k45 Hi45 Hk45 HP45 HSig).
+  - exact (eq34_two_phase_state_conditional_total_covariance
+             S_cnt34 p0 p1 mu0 mu1 W0 W1 i34 k34 Hprob).
+  - exact (eq37_markov_intra_batch_forward_backward_bridge_identity
+             B37 c_start h_step i37 j37).
+  - exact (eq32_highdim_frobenius_gram_isometry
+             S_cnt N inv_N Phi M1 M2).
 Qed.

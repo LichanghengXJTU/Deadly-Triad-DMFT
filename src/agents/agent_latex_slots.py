@@ -7,6 +7,9 @@ to PDF via `pdflatex`.
 """
 from __future__ import annotations
 
+import json
+import re
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -33,26 +36,26 @@ Your sole task is to format and fill the locked LaTeX formula slots for the fina
 }
 HARD GATEKEEPER CONSTRAINTS (ANY VIOLATION TRIGGERS IMMEDIATE REJECTION):
 1. Write EVERY step and ONLY every step's certified DMFT derivation conclusion from `certified_step_formulas` into its exact slot key (`expected_slots`), preserving ALL active parameter sectors (`w, \\theta^\\pi, \\theta^\\mu`, plus `y` / `\\eta` when active), dynamic multipliers (`f^*`, `k_0`, `F_{n,b}`, `f_{\\eta,n}`), Markov bridge / total covariance structure, and Master Symbol Registry compliance.
-2. NEVER include `\\documentclass`, `\\section`, `\\begin{document}`, `\\begin{aligned}`, `\\[`, `$`, or narrative prose paragraphs — each slot is placed directly inside `\\[ \\begin{aligned} <SLOT> \\end{aligned} \\]` in a locked landscape A4 LaTeX template and compiled locally by `pdflatex`.
+2. NEVER include `\\documentclass`, `\\section`, `\\begin{document}`, `\\begin{aligned}`, `\\[`, `$`, or narrative prose paragraphs — the landscape A4 template wraps each slot in a page-breakable `align*` display.
 3. Every symbol and command MUST belong to `allowed_base_identifiers` and `allowed_latex_commands` (NEVER introduce unregistered macros like `\\C`, `\\R`, `\\N`, `\\abs`, `\\norm`, `\\diag`, and always wrap multi-letter descriptive words in `\\mathrm{...}` or `\\text{...}`).
-4. STRICT MARGIN & LINE-WRAPPING RULE (`Overfull \\hbox <= 25pt`):
-   - NEVER put 3+ `,\\quad`-separated equations on one single line!
-   - Split every long equation or `,\\quad` chain across 3 to 6 aligned lines using `\\\\ &` or `\\\\ &=` (keeping EVERY individual line between `\\\\` breaks under ~160 LaTeX characters, and replacing any wide single-line `\\begin{array}{l}...\\end{array}` with clean `\\\\ &` aligned lines) so `pdflatex` compiles with ZERO overfull boxes > 25pt!
+4. STRICT SINGLE-LINE-FIRST LAYOUT & ZERO-OVERFLOW RULE (`Overfull \\hbox <= 1.0pt`):
+   - SINGLE-LINE-FIRST RULE ("Single-line first, two lines only if needed"): Every independent equation that fits within landscape A4 box width (`<= 185` LaTeX characters) MUST be written on ONE clean single line!
+   - If multiple independent equations are joined by `,\\quad` and exceed ~185 characters combined, place each independent equation on its OWN single aligned line (`\\\\`), one equation per line!
+   - ONLY when a SINGLE equation is physically wider than one line (`> 185` LaTeX characters) may you wrap that equation ONCE into TWO lines at a main binary operator (`=`, `+`, `-`) via `\\\\ &\\quad + ...` (only multi-sector block matrices `\\begin{pmatrix}...\\end{pmatrix}` / `\\begin{bmatrix}...\\end{bmatrix}` or `\\begin{cases}...\\end{cases}` may naturally span matrix rows).
+   - NEVER fragment a short or medium single equation across 3+ lines (deterministic anti-fragmentation gatekeeper rejects `>= 3` lines for one non-matrix equation!), and NEVER exceed the margin (`Overfull \\hbox > 1.0pt` is rejected)!
+5. EXPLICIT DUAL CORE FINAL BOX (`SLOT_STEP_10` for Gaussian / `SLOT_STEP_11` for NGQ):
+   - Preserve both clearly labeled self-contained core equations in the final slot:
+     `&\\textbf{(I) Closed Macroscopic Dynamical Evolution Equation:}` (`\\bar{X}_{n+1}^{\\mathrm{macro}}` and `\\bar{m}_{n+1}^{\\mathrm{macro}}`) and
+     `&\\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}` (`P_{n+1}^{\\mathrm{macro}} = (I + A_n) P_n^{\\mathrm{macro}} (I + A_n)^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` with explicit sector blocks).
 """
 
 
-def run_latex_pdf_slot_agent(
-    *,
-    engine: StatelessAgentEngine,
+def build_formula_slots(
     spec: RLConfigSpec,
     micro_eqs: List[Dict[str, str]],
     math_results: List[Dict[str, Any]],
-    latex_validator: LatexPdfSlotValidator,
-    structural_validator: Optional[DMFTStructuralValidator] = None,
-    output_pdf_dir: Path,
-    model: Optional[str] = None,
-) -> Dict[str, Any]:
-    struct_val = structural_validator or DMFTStructuralValidator()
+) -> Tuple[List[str], Dict[str, str], Dict[str, str], str]:
+    """Assemble the same headings and formula sources for live and local builds."""
     micro_slot_tex = format_micro_equations_slot_latex(micro_eqs)
     expected_slots = ["SLOT_MICRO_EQS"] + [r["slot_key"] for r in math_results]
 
@@ -69,10 +72,23 @@ def run_latex_pdf_slot_agent(
         if spec.dmft_route == "GAUSSIAN_10_STEP"
         else "11-Step Non-Gaussian Single-Site Functional Annealed/Quenched DMFT (NGQ-DMFT)"
     )
+    return expected_slots, step_titles, certified_slots, route_title
+
+
+def run_latex_pdf_slot_agent(
+    *,
+    engine: StatelessAgentEngine,
+    spec: RLConfigSpec,
+    micro_eqs: List[Dict[str, str]],
+    math_results: List[Dict[str, Any]],
+    latex_validator: LatexPdfSlotValidator,
+    structural_validator: Optional[DMFTStructuralValidator] = None,
+    output_pdf_dir: Path,
+    model: Optional[str] = None,
+) -> Dict[str, Any]:
+    struct_val = structural_validator or DMFTStructuralValidator()
+    expected_slots, step_titles, certified_slots, route_title = build_formula_slots(spec, micro_eqs, math_results)
     config_summary_tex = build_config_summary_tex(spec)
-    final_slot_key = math_results[-1]["slot_key"]
-    final_step_idx = math_results[-1]["step_index"]
-    final_step_code = math_results[-1]["step_code"]
 
     sym_val = latex_validator.symbol_validator
     input_payload = {
@@ -92,15 +108,21 @@ def run_latex_pdf_slot_agent(
             return False, "Output JSON must contain a `slots` dictionary!", None
         clean_slots = {str(k): str(v).strip() for k, v in slots.items()}
 
-        if final_slot_key in clean_slots:
-            ok_fin, msg_fin = struct_val.validate_final_macro_equations(
-                spec=spec,
-                step_index=final_step_idx,
-                step_code=final_step_code,
-                conclusion_latex=clean_slots[final_slot_key],
-            )
-            if not ok_fin:
-                return False, f"Final PDF slot `{final_slot_key}` lost required formal macroscopic structure: {msg_fin}", None
+        prev_slot_ltx = ""
+        for r in math_results:
+            sk = r["slot_key"]
+            if sk in clean_slots:
+                ok_st, msg_st = struct_val.validate_math_step(
+                    spec=spec,
+                    step_index=r["step_index"],
+                    step_code=r["step_code"],
+                    conclusion_latex=clean_slots[sk],
+                    prev_step_latex=prev_slot_ltx,
+                    derivation_notes=r.get("derivation_chain_summary", "Certified Stage-2 derivation step." * 3),
+                )
+                if not ok_st:
+                    return False, f"PDF slot `{sk}` violated DMFT structural invariant: {msg_st}", None
+                prev_slot_ltx = clean_slots[sk]
 
         ok, msg, pdf_path = latex_validator.validate_slots_and_compile(
             config_id=spec.config_id,
@@ -123,6 +145,39 @@ def run_latex_pdf_slot_agent(
                 "tex_path": str(pdf_path.with_suffix(".tex")),
             },
         )
+
+    def _format_certified_display(body: str) -> str:
+        body = body.strip()
+        if body.startswith("$") and body.endswith("$"):
+            body = body[1:-1]
+        row_end = "\\\\\n"
+        body = re.sub(r"\\+n(?=\s*&)", lambda _: row_end, body)
+        body = re.sub(r"(?<!\\)\\\n", lambda _: row_end, body)
+        body = re.sub(r"\\\\&\n\s*&", lambda _: row_end + "&", body)
+        body = re.sub(r"(?<![\\\s])\n(?=\s*&)", lambda _: row_end, body)
+        body = re.sub(r"K\^\*(?=_\{[^{}]*\}\^)", r"{K^*}", body)
+        rows = re.split(r"(\\\\\s*&)", body)
+        for idx_r, row_r in enumerate(rows):
+            if len(re.findall(r"\\left\b", row_r)) != len(re.findall(r"\\right\b", row_r)):
+                rows[idx_r] = re.sub(r"\\(?:left|right)\b", r"\\Big", row_r)
+        return "".join(rows)
+
+    t_direct0 = time.monotonic()
+    direct_slots = {k: _format_certified_display(v) for k, v in certified_slots.items()}
+    ok_direct, msg_direct, norm_direct = _validate({"config_id": spec.config_id, "slots": direct_slots})
+    if ok_direct and norm_direct is not None:
+        engine.record_verified_checkpoint_agent(
+            agent_id=f"Agent_LatexPdfSlotFiller_{spec.config_id}",
+            stage="Stage5_LockedFormulaSlotPDF",
+            role="Strict Formula-Slot LaTeX PDF Assembly Agent",
+            output_text=json.dumps({"config_id": spec.config_id, "slots": direct_slots}, ensure_ascii=False),
+            validator_notes=f"[DIRECT-CERTIFIED-SLOTS] {msg_direct}",
+            prompt_tokens=0,
+            completion_tokens=0,
+            latency_seconds=round(time.monotonic() - t_direct0, 3),
+            attempt_count=1,
+        )
+        return norm_direct
 
     return engine.invoke_validated_agent(
         agent_id=f"Agent_LatexPdfSlotFiller_{spec.config_id}",

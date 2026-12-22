@@ -1,64 +1,39 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Theorem v0009_step05_grouped_order_parameters :
-  forall (W P M What Phat Mhat D1 T1 Kwp Kwm Kpm Fw Fp Fm : R),
-    (- (Rinv 2)) *
-      ((D1 * W - Fw * What) ^ 2
-       + (- T1 * (P - M) - Fp * Phat) ^ 2
-       + (- Fm * Mhat) ^ 2
-       + 2 * Kwp * (D1 * W - Fw * What) * (- T1 * (P - M) - Fp * Phat)
-       + 2 * Kwm * (D1 * W - Fw * What) * (- Fm * Mhat)
-       + 2 * Kpm * (- T1 * (P - M) - Fp * Phat) * (- Fm * Mhat))
-    =
-    (- (Rinv 2)) *
-      ((D1 ^ 2) * W ^ 2
-       + (- 2 * Kwp * D1 * T1) * W * (P - M)
-       + (T1 ^ 2) * (P - M) ^ 2
-       + (- 2 * D1 * Fw) * W * What
-       + (2 * Kwp * Fw * T1) * What * (P - M)
-       + (- 2 * Kwp * D1 * Fp) * W * Phat
-       + (2 * T1 * Fp) * (P - M) * Phat
-       + (- 2 * Kwm * D1 * Fm) * W * Mhat
-       + (2 * Kpm * T1 * Fm) * (P - M) * Mhat
-       + (Fw ^ 2) * What ^ 2
-       + (Fp ^ 2) * Phat ^ 2
-       + (Fm ^ 2) * Mhat ^ 2
-       + (2 * Kwp * Fw * Fp) * What * Phat
-       + (2 * Kwm * Fw * Fm) * What * Mhat
-       + (2 * Kpm * Fp * Fm) * Phat * Mhat)
-    /\
-    (forall (Aww App Amm Awp Awm Apm kc ka km Gw Gpi Gmu : R),
-      (- (Rinv 2)) *
-        (Aww * (kc * Gw) ^ 2 + App * (ka * Gpi) ^ 2 + Amm * (km * Gmu) ^ 2
-         + 2 * Awp * (kc * Gw) * (ka * Gpi)
-         + 2 * Awm * (kc * Gw) * (km * Gmu)
-         + 2 * Apm * (ka * Gpi) * (km * Gmu))
-      =
-      (- (Rinv 2)) *
-        (kc ^ 2 * (Aww * Gw ^ 2) + ka ^ 2 * (App * Gpi ^ 2) + km ^ 2 * (Amm * Gmu ^ 2)
-         + 2 * kc * ka * (Awp * Gw * Gpi)
-         + 2 * kc * km * (Awm * Gw * Gmu)
-         + 2 * ka * km * (Apm * Gpi * Gmu)))
-    /\
-    (forall (Aww App Amm Awp Awm Apm f Gw Gpi Gmu : R),
-      (- (Rinv 2)) *
-        (Aww * (f * Gw) ^ 2 + App * Gpi ^ 2 + Amm * Gmu ^ 2
-         + 2 * Awp * (f * Gw) * Gpi
-         + 2 * Awm * (f * Gw) * Gmu
-         + 2 * Apm * Gpi * Gmu)
-      =
-      (- (Rinv 2)) *
-        (f ^ 2 * (Aww * Gw ^ 2) + App * Gpi ^ 2 + Amm * Gmu ^ 2
-         + 2 * f * (Awp * Gw * Gpi)
-         + 2 * f * (Awm * Gw * Gmu)
-         + 2 * Apm * Gpi * Gmu)).
+Theorem v0009_step05_grouped_order_parameters
+  (N M : nat) (KB : KernelBlocks)
+  (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R)
+  (w_R : Vec) (X Xhat : Param3)
+  (B : nat) (kc ka : R) (Gw Gp : Vec) :
+  (S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+      (- (1 / 2) * yD^2 * h_DD N KB (inv_sN^2) gamma w_R (p_w X) - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) - (1 / 2) * ytau^2 * h_tautau M KB (inv_sM^2) (p_pi X) (p_mu X))
+     + (- (cw * Fw) * yD * r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) - (cw * Fw) * ytau * r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X)
+        - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) - (cpi * Fpi) * ytau * r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat)
+        - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) - (cmu * Fmu) * ytau * r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat))
+     + (- (1 / 2) * cw^2 * (Fw * Fw) * blin N N (mat_pp KB) (p_w Xhat) (p_w Xhat) - (1 / 2) * cpi^2 * (Fpi * Fpi) * blin M M (mat_ss KB) (p_pi Xhat) (p_pi Xhat) - (1 / 2) * cmu^2 * (Fmu * Fmu) * blin M M (mat_ss KB) (p_mu Xhat) (p_mu Xhat)
+        - cw * cpi * (Fw * Fpi) * blin N M (mat_ppsi KB) (p_w Xhat) (p_pi Xhat) - cw * cmu * (Fw * Fmu) * blin N M (mat_ppsi KB) (p_w Xhat) (p_mu Xhat) - cpi * cmu * (Fpi * Fmu) * blin M M (mat_ss KB) (p_pi Xhat) (p_mu Xhat)))
+  /\
+  (sumN B (fun b : nat =>
+       (kc * Gw b) ^ 2 + 2 * (kc * Gw b) * (ka * Gp b) + (ka * Gp b) ^ 2) =
+   kc ^ 2 * sumN B (fun b : nat => (Gw b) ^ 2) +
+   2 * (kc * ka) * sumN B (fun b : nat => Gw b * Gp b) +
+   ka ^ 2 * sumN B (fun b : nat => (Gp b) ^ 2)).
 Proof.
-  intros.
-  repeat split.
-  - ring.
-  - intros.
-    ring.
-  - intros.
+  split.
+  - exact (eq11_S_GA_grouped_by_order_parameters N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat).
+  - replace (sumN B (fun b : nat =>
+        (kc * Gw b) ^ 2 + 2 * (kc * Gw b) * (ka * Gp b) + (ka * Gp b) ^ 2))
+      with (sumN B (fun b : nat =>
+        kc ^ 2 * (Gw b) ^ 2 +
+        2 * (kc * ka) * (Gw b * Gp b) +
+        ka ^ 2 * (Gp b) ^ 2))
+      by (apply sumN_ext; intros b Hb; ring).
+    rewrite sumN_plus.
+    rewrite sumN_plus.
+    rewrite sumN_scale_l.
+    rewrite sumN_scale_l.
+    rewrite sumN_scale_l.
     ring.
 Qed.

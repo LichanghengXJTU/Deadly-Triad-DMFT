@@ -7,35 +7,26 @@ namespace V0025Cert
 open DMFTFoundations
 
 theorem v0025_ngq_step03_fourier_trace_split
-    (N M B : ℕ)
-    (etaW etaPi gamma rho wcur wnext thpicur thpinext thmucur thmunext
-      ThatW ThatThpi ThatThmu Delta ThatDelta r phi phip psi Fhat Fnext Ftr inext
-      tau bmu bpi ThatTau kzero Ract sigpi2 : ℝ) :
-    (ThatW * (wnext - wcur - etaW * (kzero * rho * Delta) * phi /
-        ((B : ℝ) * Real.sqrt (N : ℝ)))
-      + ThatThpi * (thpinext - thpicur - etaPi *
-          (Ftr * rho * Delta * Ract / sigpi2) * psi /
-          ((B : ℝ) * Real.sqrt (M : ℝ)))
-      + ThatThmu * (thmunext - thmucur)
-      + ThatDelta * (Delta - r - gamma * wcur * phip / Real.sqrt (N : ℝ)
-          + wcur * phi / Real.sqrt (N : ℝ))
-      + ThatTau * (tau - bmu + bpi + (thpicur - thmucur) * psi /
-          Real.sqrt (M : ℝ))
-      + Fhat * (Fnext - inext - gamma * rho * Ftr))
-    =
-    (ThatW * wnext - ThatW * wcur
-      + ThatThpi * thpinext - ThatThpi * thpicur
-      + ThatThmu * thmunext - ThatThmu * thmucur
-      + ThatDelta * Delta - ThatDelta * r
-      + ThatTau * tau - ThatTau * bmu + ThatTau * bpi
-      + Fhat * Fnext - Fhat * inext - gamma * rho * Ftr * Fhat)
-    + ((ThatDelta * wcur / Real.sqrt (N : ℝ)
-          - etaW * ThatW * (kzero * rho * Delta) /
-            ((B : ℝ) * Real.sqrt (N : ℝ))) * phi
-      + (-gamma * ThatDelta * wcur / Real.sqrt (N : ℝ)) * phip
-      + ((ThatTau * (thpicur - thmucur) / Real.sqrt (M : ℝ)
-          - etaPi * ThatThpi * (Ftr * rho * Delta * Ract / sigpi2) /
-            ((B : ℝ) * Real.sqrt (M : ℝ))) * psi)) := by
-  ring
+    (L N M B : ℕ) (gamma b_mu cw cpi cmu : ℝ)
+    (phi psi : ℕ → ℕ → Vec) (w_R : Vec)
+    (X_path Xhat_path J_path : ℕ → Param3)
+    (aux_path : ℕ → AuxFieldsB)
+    (s_of s_next_of : ℕ → ℕ → ℕ) :
+    sumN L (fun n =>
+      S_fourier_step_LHS N M B gamma b_mu cw cpi cmu
+        (phi n) (psi n) w_R
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n)
+        (aux_path n) (s_of n) (s_next_of n)) =
+    sumN L (fun n =>
+      S_kin_src_aux_step N M B b_mu
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n)) +
+    sumN L (fun n =>
+      S_feature_linear_step N M B gamma cw cpi cmu
+        (phi n) (psi n) w_R
+        (X_path n) (Xhat_path n) (aux_path n)
+        (s_of n) (s_next_of n)) := by
+  exact eq07b_multi_iteration_fourier_split
+    L N M B gamma b_mu cw cpi cmu phi psi w_R
+    X_path Xhat_path J_path aux_path s_of s_next_of
 
 end V0025Cert

@@ -1,0 +1,12 @@
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+Fw = cw*rhonb*Deltanb*phiS;
+Fpi = cpi*rhonb*Deltanb*Rn*psiS/sigpi^2;
+reward = wR*phiS/Sqrt[Ndim];
+Sfull = hatw*(wnNext - wn - Fw) + hatp*(thetapiNext - thetapi - Fpi) + hatmu*(thetamuNext - thetamu) + hatDelta*(Deltanb - reward - gamma*wn*phiSp/Sqrt[Ndim] + wn*phiS/Sqrt[Ndim]) + hattau*(taunb - bmu - (thetamu - thetapi)*psiS/Sqrt[Mdim]);
+Skin = hatw*(wnNext - wn) + hatp*(thetapiNext - thetapi) + hatmu*(thetamuNext - thetamu) + hatDelta*Deltanb + hattau*(taunb - bmu);
+Jphi = hatDelta*(wn - wR)/Sqrt[Ndim] - cw*rhonb*Deltanb*hatw;
+Jphip = -gamma*hatDelta*wn/Sqrt[Ndim];
+Jpsi = -hattau*(thetamu - thetapi)/Sqrt[Mdim] - cpi*rhonb*Deltanb*Rn*hatp/sigpi^2;
+Ssplit = Skin + Jphi*phiS + Jphip*phiSp + Jpsi*psiS;
+AssertZero["step03_fourier_current_split", Expand[Sfull - Ssplit]];

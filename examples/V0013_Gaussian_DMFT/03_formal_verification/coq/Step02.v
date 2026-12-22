@@ -1,107 +1,55 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0013_step02_dirac_embedding_and_td_decomp :
-  and
-    (forall (Y1 Y2 : Type) (t1 : Y1) (t2 : Y1 -> Y2)
-            (G : Y1 -> Y2 -> R),
-       dirac_eval t1 (fun y1 => dirac_eval (t2 y1) (fun y2 => G y1 y2)) =
-       G t1 (t2 t1))
-    (and
-      (forall (N : nat) (gamma : R) (phi : nat -> Vec)
-              (w w_R : Vec) (s s_next : nat),
-         0 < INR N ->
-         proj_V N phi w_R s + gamma * proj_V N phi w s_next -
-         proj_V N phi w s =
-         / sqrt (INR N) *
-         (dot N (fun j => w_R j - w j) (phi s) +
-          gamma * dot N w (phi s_next)))
-      (and
-        (forall (B : R) (N M : nat)
-                (eta_w eta_pi eta_mu eta_f cw kw cpi cmu ceta
-                 Fw Fpi Fmu Feta : R),
-           0 < B -> 0 < INR N -> 0 < INR M ->
-           cw = eta_w / (B * sqrt (INR N)) ->
-           kw = sqrt B * cw ->
-           cpi = eta_pi / (B * sqrt (INR M)) ->
-           cmu = eta_mu / (B * sqrt (INR M)) ->
-           ceta = eta_f / (B * sqrt (INR M)) ->
-           cw * Fw + cpi * Fpi + cmu * Fmu + ceta * Feta =
-           (kw / sqrt B) * Fw +
-           (eta_pi / (B * sqrt (INR M))) * Fpi +
-           (eta_mu / (B * sqrt (INR M))) * Fmu +
-           (eta_f / (B * sqrt (INR M))) * Feta)
-        (forall (M : nat)
-                (sigpi eta_psis eta_psisp gamma rho Del phis Ract psis isp
-                 kc ka feta fetap FwA FwB FpiA FpiB
-                 FetaScalarA FetaScalarB FetaVecA FetaVecB : R),
-           0 < INR M -> 0 < sigpi ->
-           kc = 1 + eta_psis / sqrt (INR M) ->
-           ka = 1 ->
-           feta = 1 + eta_psis / sqrt (INR M) ->
-           fetap = 1 + eta_psisp / sqrt (INR M) ->
-           FwA = kc * rho * Del * phis ->
-           FwB = (1 + eta_psis / sqrt (INR M)) * rho * Del * phis ->
-           FpiA = ka * rho * Del * Ract / sigpi ^ 2 * psis ->
-           FpiB = rho * Del * Ract / sigpi ^ 2 * psis ->
-           FetaScalarA = isp + gamma * rho * feta - fetap ->
-           FetaScalarB = isp - 1 + gamma * rho +
-                          gamma * rho * (eta_psis / sqrt (INR M)) -
-                          (eta_psisp / sqrt (INR M)) ->
-           FetaVecA = FetaScalarA * psis ->
-           FetaVecB = FetaScalarB * psis ->
-           and (FwA = FwB)
-             (and (FpiA = FpiB)
-               (and (FetaScalarA = FetaScalarB)
-                    (FetaVecA = FetaVecB)))))).
+  forall (N M : nat) (gamma etaw etapi etaf sig_pi Bbatch : R)
+         (phi psi : nat -> Vec)
+         (w w_R theta_pi theta_mu eta : Vec)
+         (s s_next : nat)
+         (rho Delta R_act f rew fnext : R),
+    0 < INR N ->
+    0 < INR M ->
+    0 < Bbatch ->
+    sig_pi <> 0 ->
+    ( dirac_eval s
+        (fun y1 =>
+           dirac_eval y1
+             (fun y2 => dot N (fun j => w j * phi y1 j) (phi y2)))
+      = dot N (fun j => w j * phi s j) (phi s) )
+    /\
+    ( proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s
+      = / sqrt (INR N) *
+          (dot N (fun j => w_R j - w j) (phi s) +
+           gamma * dot N w (phi s_next)) )
+    /\
+    ( (etaw / (Bbatch * sqrt (INR N))) * (f * rho * Delta) * dot N w (phi s)
+      + (etapi / (Bbatch * sqrt (INR M))) * force_pi sig_pi rho Delta R_act * dot M theta_pi (psi s)
+      + (etaf / (Bbatch * sqrt (INR M))) * (rew + gamma * rho * f - fnext) * dot M eta (psi s)
+      + 0 * dot M theta_mu (psi s)
+      =
+      (sqrt Bbatch * (etaw / (Bbatch * sqrt (INR N)))) *
+        ((f * rho * Delta) / sqrt Bbatch) * dot N w (phi s)
+      + (etapi / (Bbatch * sqrt (INR M))) * force_pi sig_pi rho Delta R_act * dot M theta_pi (psi s)
+      + (etaf / (Bbatch * sqrt (INR M))) * (rew + gamma * rho * f - fnext) * dot M eta (psi s)
+      + 0 * dot M theta_mu (psi s) ).
 Proof.
-  split.
-  - intros Y1 Y2 t1 t2 G.
-    exact (@eq06_dirac_embedding_elimination Y1 Y2 t1 t2 G).
-  - split.
-    + intros N gamma phi w w_R s s_next HN.
-      exact (eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next HN).
-    + split.
-      * intros B N M eta_w eta_pi eta_mu eta_f cw kw cpi cmu ceta
-               Fw Fpi Fmu Feta HB HN HM Hcw Hkw Hcpi Hcmu Hceta.
-        replace (kw / sqrt B) with cw by
-          (rewrite Hkw;
-           field;
-           apply Rgt_not_eq;
-           apply sqrt_lt_R0;
-           lra).
-        rewrite Hcpi.
-        rewrite Hcmu.
-        rewrite Hceta.
-        reflexivity.
-      * intros M sigpi eta_psis eta_psisp gamma rho Del phis Ract psis isp
-               kc ka feta fetap FwA FwB FpiA FpiB
-               FetaScalarA FetaScalarB FetaVecA FetaVecB
-               HM Hsig Hkc Hka Hfeta Hfetap
-               HFwA HFwB HFpiA HFpiB HFscalarA HFscalarB
-               HFvecA HFvecB.
-        split.
-        -- rewrite HFwA.
-           rewrite HFwB.
-           rewrite Hkc.
-           reflexivity.
-        -- split.
-           ++ rewrite HFpiA.
-              rewrite HFpiB.
-              rewrite Hka.
-              field; apply Rgt_not_eq; nra.
-           ++ split.
-              ** rewrite HFscalarA.
-                 rewrite HFscalarB.
-                 rewrite Hfeta.
-                 rewrite Hfetap.
-                 field; apply Rgt_not_eq; apply sqrt_lt_R0; lra.
-              ** rewrite HFvecA.
-                 rewrite HFvecB.
-                 rewrite HFscalarA.
-                 rewrite HFscalarB.
-                 rewrite Hfeta.
-                 rewrite Hfetap.
-                 field; apply Rgt_not_eq; apply sqrt_lt_R0; lra.
+  intros N M gamma etaw etapi etaf sig_pi Bbatch
+         phi psi w w_R theta_pi theta_mu eta
+         s s_next rho Delta R_act f rew fnext
+         HN HM HB Hsig.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - exact (@eq06_dirac_embedding_elimination nat nat s
+             (fun y => y)
+             (fun y1 y2 => dot N (fun j => w j * phi y1 j) (phi y2))).
+  - exact (eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next HN).
+  - assert (Hsig2 : sig_pi ^ 2 <> 0) by (intro Hzero; apply Hsig; nra).
+    assert (HsN_pos : 0 < sqrt (INR N)) by (apply sqrt_lt_R0; exact HN).
+    assert (HsM_pos : 0 < sqrt (INR M)) by (apply sqrt_lt_R0; exact HM).
+    assert (HsB_pos : 0 < sqrt Bbatch) by (apply sqrt_lt_R0; exact HB).
+    field; repeat split; try lra; try nra; try assumption;
+      try (apply Rgt_not_eq; nra);
+      try (apply Rgt_not_eq, sqrt_lt_R0; lra).
 Qed.

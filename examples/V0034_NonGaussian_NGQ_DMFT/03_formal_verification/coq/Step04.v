@@ -1,18 +1,18 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0034_ngq_step04_trace_36_term_expansion :
-  forall (Kstar J1 J2 J3 J4 J5 J6 : R),
-    (1 / 2) * Kstar * (J1 + J2 + J3 + J4 + J5 + J6) ^ 2 =
-    (1 / 2) * Kstar *
-      (J1 * J1 + J1 * J2 + J1 * J3 + J1 * J4 + J1 * J5 + J1 * J6 +
-       J2 * J1 + J2 * J2 + J2 * J3 + J2 * J4 + J2 * J5 + J2 * J6 +
-       J3 * J1 + J3 * J2 + J3 * J3 + J3 * J4 + J3 * J5 + J3 * J6 +
-       J4 * J1 + J4 * J2 + J4 * J3 + J4 * J4 + J4 * J5 + J4 * J6 +
-       J5 * J1 + J5 * J2 + J5 * J3 + J5 * J4 + J5 * J5 + J5 * J6 +
-       J6 * J1 + J6 * J2 + J6 * J3 + J6 * J4 + J6 * J5 + J6 * J6).
+  forall (N M : nat) (KB : KernelBlocks)
+         (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R)
+         (w_R : Vec) (X Xhat : Param3),
+    (forall i j, (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
+    (forall i j, (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
+    S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+    S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat.
 Proof.
-  intros Kstar J1 J2 J3 J4 J5 J6.
-  remember (1 / 2) as c.
-  ring.
+  intros N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat Hpp Hss.
+  exact (eq10_post_feature_average_36_term_expansion
+           N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM
+           w_R X Xhat Hpp Hss).
 Qed.

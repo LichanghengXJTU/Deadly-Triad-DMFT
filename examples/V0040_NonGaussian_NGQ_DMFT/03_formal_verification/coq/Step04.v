@@ -1,24 +1,18 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0040_ngq_step04_trace_36_term_expansion :
-  forall (Kphi Kpsi q1 q2 q3 q4 q5 q6 : R),
-  - (1 / 2) * (Kphi * (q1 + q2 + q3) ^ 2 + Kpsi * (q4 + q5 + q6) ^ 2)
-  =
-  - (1 / 2) *
-    (Kphi * q1 * q1 + Kphi * q1 * q2 + Kphi * q1 * q3 +
-     Kphi * q2 * q1 + Kphi * q2 * q2 + Kphi * q2 * q3 +
-     Kphi * q3 * q1 + Kphi * q3 * q2 + Kphi * q3 * q3 +
-     0 * q1 * q4 + 0 * q1 * q5 + 0 * q1 * q6 +
-     0 * q2 * q4 + 0 * q2 * q5 + 0 * q2 * q6 +
-     0 * q3 * q4 + 0 * q3 * q5 + 0 * q3 * q6 +
-     0 * q4 * q1 + 0 * q4 * q2 + 0 * q4 * q3 +
-     0 * q5 * q1 + 0 * q5 * q2 + 0 * q5 * q3 +
-     0 * q6 * q1 + 0 * q6 * q2 + 0 * q6 * q3 +
-     Kpsi * q4 * q4 + Kpsi * q4 * q5 + Kpsi * q4 * q6 +
-     Kpsi * q5 * q4 + Kpsi * q5 * q5 + Kpsi * q5 * q6 +
-     Kpsi * q6 * q4 + Kpsi * q6 * q5 + Kpsi * q6 * q6).
+  forall (N M : nat) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R)
+    (w_R : Vec) (X Xhat : Param3),
+    (forall i j, (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
+    (forall i j, (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
+    S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+    S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat.
 Proof.
-  intros.
-  field; try lra; try ring.
+  intros N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat Hpp Hss.
+  exact (eq10_post_feature_average_36_term_expansion
+           N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM
+           w_R X Xhat Hpp Hss).
 Qed.

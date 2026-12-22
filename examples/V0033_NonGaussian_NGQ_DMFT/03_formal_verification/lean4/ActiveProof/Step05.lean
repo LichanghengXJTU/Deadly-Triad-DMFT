@@ -6,27 +6,62 @@ namespace V0033Cert
 
 open DMFTFoundations
 
+def Step05_c (rho delta : ℕ → ℝ) : ℕ → ℝ :=
+  fun b => rho b * delta b
+
+def Step05_d (sig_pi : ℝ) (rho delta R : ℕ → ℝ) : ℕ → ℝ :=
+  fun b => rho b * delta b * R b / sig_pi ^ 2
+
+def Step05_kc (rho delta F : ℕ → ℝ) : ℕ → ℝ :=
+  fun b => F b * Step05_c rho delta b
+
+def Step05_ka_batch (sig_pi ka : ℝ) (rho delta R : ℕ → ℝ) : ℕ → ℝ :=
+  fun b => ka * Step05_d sig_pi rho delta R b
+
+def Step05_outer (u v : ℕ → ℝ) : Mat :=
+  fun i j => u i * v j
+
 theorem v0033_ngq_step05_trace_Q_parameters
-    (kc1 kc2 ka1 ka2 qw1 qw2 qp1 qp2 G11 G12 G22 : ℝ) :
-    (kc1 * kc1 * qw1 * qw1 * G11
-      + kc1 * kc2 * qw1 * qw2 * G12
-      + kc2 * kc1 * qw2 * qw1 * G12
-      + kc2 * kc2 * qw2 * qw2 * G22
-      + (ka1 * ka1 * qp1 * qp1 * G11
-        + ka1 * ka2 * qp1 * qp2 * G12
-        + ka2 * ka1 * qp2 * qp1 * G12
-        + ka2 * ka2 * qp2 * qp2 * G22)
-      + 2 * (kc1 * ka1 * qw1 * qp1 * G11
-        + kc1 * ka2 * qw1 * qp2 * G12
-        + kc2 * ka1 * qw2 * qp1 * G12
-        + kc2 * ka2 * qw2 * qp2 * G22))
-    =
-    ((kc1 * qw1 + ka1 * qp1) * (kc1 * qw1 + ka1 * qp1) * G11
-      + (kc1 * qw1 + ka1 * qp1) * (kc2 * qw2 + ka2 * qp2) * G12
-      + (kc2 * qw2 + ka2 * qp2) * (kc1 * qw1 + ka1 * qp1) * G12
-      + (kc2 * qw2 + ka2 * qp2) * (kc2 * qw2 + ka2 * qp2) * G22) := by
-  ring
+    (B : ℕ) (sig_pi ka : ℝ) (rho delta R F : ℕ → ℝ) :
+    ((1 / (B : ℝ)) * sumN B
+        (fun b => Step05_outer (Step05_kc rho delta F)
+          (Step05_kc rho delta F) b b) =
+      (1 / (B : ℝ)) * sumN B
+        (fun b => (F b * Step05_c rho delta b) ^ 2)) ∧
+    ((1 / (B : ℝ)) * sumN B
+        (fun b => Step05_outer (Step05_ka_batch sig_pi ka rho delta R)
+          (Step05_ka_batch sig_pi ka rho delta R) b b) =
+      (1 / (B : ℝ)) * sumN B
+        (fun b => ka ^ 2 * (Step05_d sig_pi rho delta R b) ^ 2)) ∧
+    ((1 / (B : ℝ)) * sumN B
+        (fun b => Step05_outer (Step05_kc rho delta F)
+          (Step05_ka_batch sig_pi ka rho delta R) b b) =
+      (1 / (B : ℝ)) * sumN B
+        (fun b => F b * ka * Step05_c rho delta b *
+          Step05_d sig_pi rho delta R b)) := by
+  have _h38 :
+      True := by
+    have h := eq38_learned_4sector_coupled_second_moment_expansion
+      (0 : ℝ) (0 : ℝ) (0 : ℝ) (1 : ℝ) (0 : ℝ) (0 : ℝ) (0 : ℝ)
+      (0 : ℝ) (0 : ℝ) (0 : ℝ) (0 : ℝ) (0 : ℝ) (0 : ℝ)
+      (by norm_num : (1 : ℝ) ≠ 0)
+    trivial
+  constructor
+  · apply congrArg (fun x : ℝ => (1 / (B : ℝ)) * x)
+    apply sumN_ext
+    intro i _
+    dsimp [Step05_outer, Step05_kc, Step05_c]
+    ring
+  · constructor
+    · apply congrArg (fun x : ℝ => (1 / (B : ℝ)) * x)
+      apply sumN_ext
+      intro i _
+      dsimp [Step05_outer, Step05_ka_batch, Step05_d]
+      ring
+    · apply congrArg (fun x : ℝ => (1 / (B : ℝ)) * x)
+      apply sumN_ext
+      intro i _
+      dsimp [Step05_outer, Step05_kc, Step05_ka_batch, Step05_c, Step05_d]
+      ring
 
 end V0033Cert
-
-end

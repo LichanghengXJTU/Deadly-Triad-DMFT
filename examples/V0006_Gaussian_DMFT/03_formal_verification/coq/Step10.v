@@ -1,130 +1,74 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution.
-From V0001DMFT Require Import Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Lemma v0006_macro_update_identity :
-  forall (mu bbar : nat -> R) (s : nat),
-    (mu s + bbar s) - mu s = bbar s.
-Proof.
-  intros mu bbar s.
-  ring.
-Qed.
-
-Lemma v0006_noise_entry_equivalence :
-  forall B p pa ap q bb e : R,
-    B <> 0 ->
-    p + pa + ap + (1 / B) * (q - bb) + ((B - 1) / B) * e
-    = (p + pa + ap + e) + (1 / B) * (q - bb - e).
-Proof.
-  intros B p pa ap q bb e HB.
-  replace ((B - 1) / B) with (1 - 1 / B) by (field; lra).
-  ring.
-Qed.
-
-Lemma v0006_two_phase_total_covariance :
-  forall p0 p1 m0 m1 W0 W1 : R,
-    p0 + p1 = 1 ->
-    p0 * (W0 + (m0 - (p0 * m0 + p1 * m1)) ^ 2)
-    + p1 * (W1 + (m1 - (p0 * m0 + p1 * m1)) ^ 2)
-    = p0 * (W0 + m0 ^ 2) + p1 * (W1 + m1 ^ 2)
-      - (p0 * m0 + p1 * m1) ^ 2.
-Proof.
-  intros p0 p1 m0 m1 W0 W1 Hsum.
-  replace p1 with (1 - p0) by lra.
-  ring.
-Qed.
-
-Lemma v0006_markov_bridge_row_sum :
-  forall s00 s01 s10 s11 : R,
-    s00 + s01 = 1 ->
-    s10 + s11 = 1 ->
-    (s00 * s00 + s01 * s10) + (s00 * s01 + s01 * s11) = 1.
-Proof.
-  intros s00 s01 s10 s11 Hs0 Hs1.
-  replace s01 with (1 - s00) by lra.
-  replace s11 with (1 - s10) by lra.
-  ring.
-Qed.
-
-Lemma v0006_frobenius_rank_one_isometry :
-  forall ph1 ph2 ps1 ps2 v : R,
-    (ph1 * v * ps1) ^ 2 + (ph1 * v * ps2) ^ 2
-    + (ph2 * v * ps1) ^ 2 + (ph2 * v * ps2) ^ 2
-    = (ph1 ^ 2 + ph2 ^ 2) * v ^ 2 * (ps1 ^ 2 + ps2 ^ 2).
-Proof.
-  intros ph1 ph2 ps1 ps2 v.
-  ring.
-Qed.
-
-Lemma v0006_noise_symmetry_2x2 :
-  forall B c11 c12 c21 c22 p11 p12 p22 q12 bb12 : R,
-    B <> 0 ->
-    (c11 * p11 + c12 * p12) * c21
-    + (c11 * p12 + c12 * p22) * c22
-    + (1 / B) * (q12 - bb12)
-    = (c21 * p11 + c22 * p12) * c11
-      + (c21 * p12 + c22 * p22) * c12
-      + (1 / B) * (q12 - bb12).
-Proof.
-  intros B c11 c12 c21 c22 p11 p12 p22 q12 bb12 HB.
-  ring.
-Qed.
-
-Lemma v0006_online_B1_reduction :
-  forall B p pa ap q bb e : R,
-    B = 1 ->
-    (p + pa + ap + e) + (1 / B) * (q - bb - e) = p + pa + ap + q - bb.
-Proof.
-  intros B p pa ap q bb e HB.
-  replace B with 1 by lra.
-  replace (1 / 1) with 1 by (field; lra).
-  ring.
-Qed.
-
 Theorem v0006_step10_closed_macro_evolution_and_symmetry :
-  forall (mu bbar : nat -> R) (s : nat)
-         (B p pa ap q bb e : R)
-         (p0 p1 m0 m1 W0 W1 : R)
-         (s00 s01 s10 s11 : R)
-         (ph1 ph2 ps1 ps2 v : R)
-         (c11 c12 c21 c22 p11 p12 p22 q12 bb12 : R),
-    B <> 0 ->
-    p0 + p1 = 1 ->
-    s00 + s01 = 1 ->
-    s10 + s11 = 1 ->
-    B = 1 ->
-    ((mu s + bbar s) - mu s = bbar s)
-    /\ (p + pa + ap + (1 / B) * (q - bb) + ((B - 1) / B) * e
-        = (p + pa + ap + e) + (1 / B) * (q - bb - e))
-    /\ (p0 * (W0 + (m0 - (p0 * m0 + p1 * m1)) ^ 2)
-        + p1 * (W1 + (m1 - (p0 * m0 + p1 * m1)) ^ 2)
-        = p0 * (W0 + m0 ^ 2) + p1 * (W1 + m1 ^ 2)
-          - (p0 * m0 + p1 * m1) ^ 2)
-    /\ ((s00 * s00 + s01 * s10) + (s00 * s01 + s01 * s11) = 1)
-    /\ ((ph1 * v * ps1) ^ 2 + (ph1 * v * ps2) ^ 2
-        + (ph2 * v * ps1) ^ 2 + (ph2 * v * ps2) ^ 2
-        = (ph1 ^ 2 + ph2 ^ 2) * v ^ 2 * (ps1 ^ 2 + ps2 ^ 2))
-    /\ ((c11 * p11 + c12 * p12) * c21
-        + (c11 * p12 + c12 * p22) * c22
-        + (1 / B) * (q12 - bb12)
-        = (c21 * p11 + c22 * p12) * c11
-          + (c21 * p12 + c22 * p22) * c12
-          + (1 / B) * (q12 - bb12))
-    /\ ((p + pa + ap + e) + (1 / B) * (q - bb - e)
-        = p + pa + ap + q - bb).
+  forall (D B : nat) (P A Q1 A_dyn Sigma_step : Mat) (bbar : Vec) (i k : nat)
+         (S_cnt N : nat) (inv_N : R) (Phi M1 M2 : Mat)
+         (S34 : nat) (p0 p1 : Vec) (mu0 mu1 : nat -> Vec) (W0 W1 : nat -> Mat)
+         (B37 : nat) (c_start : Vec) (h_step : nat -> Vec),
+    (0 < B)%nat ->
+    (i < D)%nat -> (k < D)%nat ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r) ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> Sigma_step r s = Sigma_step s r) ->
+    sumN S34 (fun s => p0 s + p1 s) = 1 ->
+    (let B_r := INR B in
+     let R_mat := mat_mul D P (mat_trans A) in
+     let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+     let bbT := mat_outer bbar bbar in
+     let I_p_A := mat_add mat_id A in
+     let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+     P i k + R_mat i k + mat_trans R_mat i k + (1 / B_r) * (Q1 i k - bbT i k) +
+       ((B_r - 1) / B_r) * APA i k =
+     mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) /\
+    (let B_r := INR B in
+     let R_mat := mat_mul D P (mat_trans A) in
+     let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+     let bbT := mat_outer bbar bbar in
+     let I_p_A := mat_add mat_id A in
+     let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+     (B = 1%nat ->
+      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+      P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k)) /\
+    (let P_next := mat_add (mat_mul D (mat_mul D A_dyn P) (mat_trans A_dyn)) Sigma_step in
+     mat_trans P_next i k = P_next i k) /\
+    (let P1 := span_cov S_cnt N inv_N Phi M1 in
+     let P2 := span_cov S_cnt N inv_N Phi M2 in
+     let K := gram_from_Phi N inv_N Phi in
+     frob_inner N P1 P2 =
+       sumN S_cnt (fun s1 =>
+         sumN S_cnt (fun s2 =>
+           sumN S_cnt (fun t1 =>
+             sumN S_cnt (fun t2 => K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2))))) /\
+    (let cbar := fun r => sumN S34 (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+     sumN S34 (fun s =>
+       p0 s * (W0 s i k + mu0 s i * mu0 s k) +
+       p1 s * (W1 s i k + mu1 s i * mu1 s k)) - cbar i * cbar k =
+     sumN S34 (fun s =>
+       p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) +
+       p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k)))) /\
+    (let C_B := acc_prefix B37 h_step in
+     (c_start i + C_B i) * (c_start k + C_B k) =
+     c_start i * c_start k + c_start i * C_B k + C_B i * c_start k +
+     sumN B37 (fun t =>
+       acc_prefix t h_step i * h_step t k + h_step t i * acc_prefix t h_step k +
+       h_step t i * h_step t k)).
 Proof.
-  intros mu bbar s B p pa ap q bb e p0 p1 m0 m1 W0 W1
-         s00 s01 s10 s11 ph1 ph2 ps1 ps2 v
-         c11 c12 c21 c22 p11 p12 p22 q12 bb12
-         HB Hsum Hs0 Hs1 HB1.
-  repeat split.
-  - exact (v0006_macro_update_identity mu bbar s).
-  - exact (v0006_noise_entry_equivalence B p pa ap q bb e HB).
-  - exact (v0006_two_phase_total_covariance p0 p1 m0 m1 W0 W1 Hsum).
-  - exact (v0006_markov_bridge_row_sum s00 s01 s10 s11 Hs0 Hs1).
-  - exact (v0006_frobenius_rank_one_isometry ph1 ph2 ps1 ps2 v).
-  - exact (v0006_noise_symmetry_2x2 B c11 c12 c21 c22 p11 p12 p22 q12 bb12 HB).
-  - exact (v0006_online_B1_reduction B p pa ap q bb e HB1).
+  intros D B P A Q1 A_dyn Sigma_step bbar i k S_cnt N inv_N Phi M1 M2
+         S34 p0 p1 mu0 mu1 W0 W1 B37 c_start h_step Hpos Hi Hk HP HSigma Hsum.
+  pose proof (eq30_macroscopic_noise_covariance_evolution_equivalence
+                D B P A Q1 bbar i k Hpos Hi Hk HP) as H30.
+  destruct H30 as [H30eq H30B1].
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - exact H30eq.
+  - exact H30B1.
+  - exact (eq45_closed_canonical_covariance_lyapunov_symmetry
+             D P A_dyn Sigma_step i k Hi Hk HP HSigma).
+  - exact (eq32_highdim_frobenius_gram_isometry S_cnt N inv_N Phi M1 M2).
+  - exact (eq34_two_phase_state_conditional_total_covariance
+             S34 p0 p1 mu0 mu1 W0 W1 i k Hsum).
+  - exact (eq37_markov_intra_batch_forward_backward_bridge_identity
+             B37 c_start h_step i k).
 Qed.

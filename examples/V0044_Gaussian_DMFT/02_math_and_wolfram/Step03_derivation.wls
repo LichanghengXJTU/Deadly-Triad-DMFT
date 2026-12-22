@@ -1,0 +1,10 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "etaw", "etapi", "sigpi", "sigmu", "gamma", "qmu", "dcur"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+fstar = dcur/qmu;
+SfourierLHS = wHat*(wNext - w - cw*rho*Deltafield*phis) + piHat*(piNext - pi - cpi*fstar*rho*Deltafield*Rfield*psis/sigpi^2) + muHat*(muNext - mu) + DeltaHat*(Deltafield - rfield - (gamma*w*phisp - w*phis)/Sqrt[Ndim]) + tauHat*(taufield - bmu - mu*psis/Sqrt[Mdim] + pi*psis/Sqrt[Mdim]);
+Skin = wHat*(wNext - w) + piHat*(piNext - pi) + muHat*(muNext - mu) + DeltaHat*(Deltafield - rfield) + tauHat*(taufield - bmu);
+Jphi = -cw*wHat*rho*Deltafield + DeltaHat*w/Sqrt[Ndim];
+Jphip = -gamma*DeltaHat*w/Sqrt[Ndim];
+Jpsi = -cpi*piHat*fstar*rho*Deltafield*Rfield/sigpi^2 + tauHat*(pi - mu)/Sqrt[Mdim];
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis)]];

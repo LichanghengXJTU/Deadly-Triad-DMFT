@@ -6,41 +6,26 @@ namespace V0035Cert
 
 open DMFTFoundations
 
-private def step11_matMul (k : ℕ) (A B : Mat) : Mat :=
-  fun i j => sumN k (fun l => A i l * B l j)
-
-private def step11_trace (n : ℕ) (A : Mat) : ℝ :=
-  sumN n (fun i => A i i)
-
-private def step11_frob (m n : ℕ) (A B : Mat) : ℝ :=
-  sumN m (fun i => sumN n (fun j => A i j * B i j))
-
 theorem v0035_ngq_step11_cramer_quenched_and_gram_isometry
-    (R : ℝ) (rate : ℕ → ℝ) (N : ℕ)
-    (hZ : sumN N (fun q => Real.exp (-R * rate q)) ≠ 0)
-    (K M1 Kpsi M2 : Mat) :
-    (sumN N (fun q =>
-      Real.exp (-R * rate q) / sumN N (fun q' => Real.exp (-R * rate q'))) = 1) ∧
-    (step11_frob 2 3
-      (step11_matMul 2 K M1)
-      (step11_matMul 3 M2 (fun i j => Kpsi j i))
-     =
-     step11_trace 2
-      (step11_matMul 3
-        (step11_matMul 2 K M1)
-        (step11_matMul 3 Kpsi (fun i j => M2 j i)))) := by
-  constructor
-  · calc
-      sumN N (fun q => Real.exp (-R * rate q) / sumN N (fun q' => Real.exp (-R * rate q')))
-          = sumN N (fun q => Real.exp (-R * rate q) * (sumN N (fun q' => Real.exp (-R * rate q')))⁻¹) := by
-              apply sumN_ext
-              intro q hq
-              rw [div_eq_mul_inv]
-      _ = (sumN N (fun q => Real.exp (-R * rate q))) * (sumN N (fun q' => Real.exp (-R * rate q')))⁻¹ := by
-              rw [sumN_scale_r]
-      _ = 1 := by
-              exact mul_inv_cancel₀ hZ
-  · dsimp [step11_frob, step11_trace, step11_matMul, sumN]
-    ring
+    (Q S_cnt N : ℕ) (F_vec cw_norm_vec : Vec)
+    (F_star c_star inv_N : ℝ) (Phi Psi M1 M2 : Mat) (hQ2 : 2 ≤ Q) :
+    let omega_raw := fun q => quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star
+    let Z_norm := sumN Q omega_raw
+    let w_R_q := fun q => omega_raw q / Z_norm
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2
+    let K_L := gram_from_Phi N inv_N Phi
+    let K_R := gram_from_Phi N inv_N Psi
+    (∀ q, 0 < omega_raw q ∧ omega_raw q ≤ 1) ∧
+    (0 < Z_norm ∧ sumN Q w_R_q = 1) ∧
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) ∧
+    (frob_inner N P1 P2 =
+      sumN S_cnt (fun s1 =>
+        sumN S_cnt (fun s2 =>
+          sumN S_cnt (fun t1 =>
+            sumN S_cnt (fun t2 =>
+              K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))) := by
+  exact eq48_quenched_quantile_damping_bessel_and_rect_gram
+    Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 hQ2
 
 end V0035Cert

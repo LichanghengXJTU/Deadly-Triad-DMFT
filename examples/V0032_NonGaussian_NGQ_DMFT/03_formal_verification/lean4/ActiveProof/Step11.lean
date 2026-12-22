@@ -7,38 +7,28 @@ namespace V0032Cert
 open DMFTFoundations
 
 theorem v0032_ngq_step11_cramer_quenched_and_gram_isometry
-    (N M B : ℕ) (sig_pi sig_mu tau xi : ℝ)
-    (e1 e2 e3 e4 : ℝ)
-    (hsum : e1 + e2 + e3 + e4 ≠ 0)
-    (kp11 kp12 kp21 kp22 : ℝ)
-    (m1a m1b m1c m1d m1e m1f : ℝ)
-    (ks11 ks12 ks13 ks21 ks22 ks23 ks31 ks32 ks33 : ℝ)
-    (m2a m2b m2c m2d m2e m2f : ℝ) :
-    ((e1 / (e1 + e2 + e3 + e4) +
-      e2 / (e1 + e2 + e3 + e4) +
-      e3 / (e1 + e2 + e3 + e4) +
-      e4 / (e1 + e2 + e3 + e4) = 1) ∧
-     (let p11 : ℝ := kp11 * m1a + kp12 * m1d;
-      let p12 : ℝ := kp11 * m1b + kp12 * m1e;
-      let p13 : ℝ := kp11 * m1c + kp12 * m1f;
-      let p21 : ℝ := kp21 * m1a + kp22 * m1d;
-      let p22 : ℝ := kp21 * m1b + kp22 * m1e;
-      let p23 : ℝ := kp21 * m1c + kp22 * m1f;
-      p11 * (m2a * ks11 + m2b * ks12 + m2c * ks13) +
-      p12 * (m2a * ks21 + m2b * ks22 + m2c * ks23) +
-      p13 * (m2a * ks31 + m2b * ks32 + m2c * ks33) +
-      p21 * (m2d * ks11 + m2e * ks12 + m2f * ks13) +
-      p22 * (m2d * ks21 + m2e * ks22 + m2f * ks23) +
-      p23 * (m2d * ks31 + m2e * ks32 + m2f * ks33)
-      =
-      p11 * (ks11 * m2a + ks12 * m2b + ks13 * m2c) +
-      p12 * (ks21 * m2a + ks22 * m2b + ks23 * m2c) +
-      p13 * (ks31 * m2a + ks32 * m2b + ks33 * m2c) +
-      p21 * (ks11 * m2d + ks12 * m2e + ks13 * m2f) +
-      p22 * (ks21 * m2d + ks22 * m2e + ks23 * m2f) +
-      p23 * (ks31 * m2d + ks32 * m2e + ks33 * m2f))) := by
-  constructor
-  · field_simp [hsum] <;> ring
-  · dsimp only <;> ring
+    (Q S_cnt N : ℕ)
+    (F_vec cw_norm_vec : Vec)
+    (F_star c_star inv_N : ℝ)
+    (Phi Psi M1 M2 : Mat)
+    (hQ2 : 2 ≤ Q) :
+    let omega_raw := fun q => quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star
+    let Z_norm := sumN Q omega_raw
+    let w_R_q := fun q => omega_raw q / Z_norm
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2
+    let K_L := gram_from_Phi N inv_N Phi
+    let K_R := gram_from_Phi N inv_N Psi
+    (∀ q, 0 < omega_raw q ∧ omega_raw q ≤ 1) ∧
+    (0 < Z_norm ∧ sumN Q w_R_q = 1) ∧
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) ∧
+    (frob_inner N P1 P2 =
+      sumN S_cnt (fun s1 =>
+        sumN S_cnt (fun s2 =>
+          sumN S_cnt (fun t1 =>
+            sumN S_cnt (fun t2 =>
+              K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))) := by
+  exact eq48_quenched_quantile_damping_bessel_and_rect_gram
+    Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 hQ2
 
 end V0032Cert

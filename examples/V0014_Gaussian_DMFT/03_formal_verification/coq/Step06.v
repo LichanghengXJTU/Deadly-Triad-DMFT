@@ -1,136 +1,32 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0014_H (B : nat) (h : nat -> nat -> R) (n : nat) : R :=
-  (1 / INR B) * sumN B (fun b => h n b * h n b).
-
-Definition v0014_U (B : nat) (z h : nat -> nat -> R) (n : nat) : R :=
-  (1 / INR B) * sumN B (fun b => z n b * h n b).
-
-Definition v0014_Q (B : nat) (z : nat -> nat -> R) (n : nat) : R :=
-  (1 / INR B) * sumN B (fun b => z n b * z n b).
-
-Definition v0014_S_pair (N : nat) (LH LU LQ H U Q : nat -> R) : R :=
-  sumN N (fun n => LH n * H n + 2 * LU n * U n + LQ n * Q n).
-
-Definition v0014_S_AC (N : nat) (Xh X H U Q : nat -> R) : R :=
-  (- (1 / 2)) * sumN N (fun n =>
-    Xh n * Xh n * H n + 2 * Xh n * U n * X n + X n * X n * Q n).
-
-Definition v0014_S_traj (N B : nat) (LH LU LQ : nat -> R) (Sk : nat -> R)
-  (h z : nat -> nat -> R) : R :=
-  sumN B Sk -
-  (1 / INR B) * sumN N (fun n =>
-    LH n * sumN B (fun b => h n b * h n b) +
-    2 * LU n * sumN B (fun b => z n b * h n b) +
-    LQ n * sumN B (fun b => z n b * z n b)).
-
-Definition v0014_Qmicro (N : nat) (Xh X : nat -> R)
-  (h z : nat -> nat -> R) (b : nat) : R :=
-  sumN N (fun n =>
-    (Xh n * h n b + X n * z n b) *
-    (Xh n * h n b + X n * z n b)).
-
-Definition v0014_AAC (B : nat) (Xh X : nat -> R)
-  (h z : nat -> nat -> R) (n : nat) : R :=
-  Xh n * Xh n * v0014_H B h n +
-  2 * Xh n * v0014_U B z h n * X n +
-  X n * X n * v0014_Q B z n.
-
-Definition v0014_S_GA (N B : nat) (Xh X : nat -> R) (Sk : nat -> R)
-  (h z : nat -> nat -> R) : R :=
-  sumN B (fun b =>
-    Sk b - (1 / 2) * (1 / INR B) * v0014_Qmicro N Xh X h z b).
-
-Lemma v0014_micro_batch_expand :
-  forall (B : nat) (xh x : R) (h z : nat -> R),
-    sumN B (fun b => (xh * h b + x * z b) * (xh * h b + x * z b))
-    = xh * xh * sumN B (fun b => h b * h b) +
-      2 * xh * x * sumN B (fun b => z b * h b) +
-      x * x * sumN B (fun b => z b * z b).
-Proof.
-  intros B xh x h z.
-  replace (sumN B (fun b => (xh * h b + x * z b) * (xh * h b + x * z b)))
-    with (sumN B (fun b =>
-      (xh * xh) * (h b * h b) +
-      (2 * xh * x) * (z b * h b) +
-      (x * x) * (z b * z b)))
-    by (apply sumN_ext; intros b Hb; ring).
-  rewrite sumN_plus.
-  rewrite sumN_plus.
-  rewrite sumN_scale_l.
-  rewrite sumN_scale_l.
-  rewrite sumN_scale_l.
-  ring.
-Qed.
-
 Theorem v0014_step06_macro_action_three_part_split :
-  forall (N B : nat) (LH LU LQ Xh X : nat -> R)
-         (Sk : nat -> R) (h z : nat -> nat -> R),
+  forall (N M B : nat) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : R)
+    (w_R : Vec) (X Xhat : Param3) (yD ytau Fw Fpi Fmu : nat -> R)
+    (OP : CollectiveOP) (L : ConjugateOP),
     (0 < B)%nat ->
-    v0014_S_pair N LH LU LQ (v0014_H B h) (v0014_U B z h) (v0014_Q B z)
-    + v0014_S_AC N Xh X (v0014_H B h) (v0014_U B z h) (v0014_Q B z)
-    + v0014_S_traj N B LH LU LQ Sk h z
-    = v0014_S_GA N B Xh X Sk h z.
+    let B_r := INR B in let cw := kw / sqrt B_r in let cpi := kpi / sqrt B_r in let cmu := kmu / sqrt B_r in
+    H_DD OP = h_DD N KB (inv_sN^2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM^2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+    B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+    B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+    B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+    B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+    B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+    S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros N B LH LU LQ Xh X Sk h z Hpos.
-  assert (Hpair :
-    v0014_S_pair N LH LU LQ (v0014_H B h) (v0014_U B z h) (v0014_Q B z)
-    = (1 / INR B) *
-      sumN N (fun n =>
-        LH n * sumN B (fun b => h n b * h n b) +
-        2 * LU n * sumN B (fun b => z n b * h n b) +
-        LQ n * sumN B (fun b => z n b * z n b))).
-  {
-    unfold v0014_S_pair, v0014_H, v0014_U, v0014_Q.
-    rewrite <- (sumN_scale_l N (1 / INR B)
-      (fun n =>
-        LH n * sumN B (fun b => h n b * h n b) +
-        2 * LU n * sumN B (fun b => z n b * h n b) +
-        LQ n * sumN B (fun b => z n b * z n b))).
-    apply sumN_ext.
-    intros n Hn.
-    ring.
-  }
-  assert (HGA :
-    v0014_S_GA N B Xh X Sk h z =
-    sumN B Sk -
-    (1 / 2) * sumN N (fun n => v0014_AAC B Xh X h z n)).
-  {
-    unfold v0014_S_GA, v0014_Qmicro.
-    rewrite sumN_minus.
-    rewrite sumN_scale_l.
-    rewrite (sumN_comm B N (fun b n =>
-      (Xh n * h n b + X n * z n b) *
-      (Xh n * h n b + X n * z n b))).
-    assert (Hcoef :
-      ((1 / 2) * (1 / INR B)) *
-        sumN N (fun n =>
-          sumN B (fun b =>
-            (Xh n * h n b + X n * z n b) *
-            (Xh n * h n b + X n * z n b)))
-      = (1 / 2) * sumN N (fun n => v0014_AAC B Xh X h z n)).
-    {
-      rewrite <- (sumN_scale_l N ((1 / 2) * (1 / INR B))
-        (fun n =>
-          sumN B (fun b =>
-            (Xh n * h n b + X n * z n b) *
-            (Xh n * h n b + X n * z n b)))).
-      rewrite <- (sumN_scale_l N (1 / 2)
-        (fun n => v0014_AAC B Xh X h z n)).
-      apply sumN_ext.
-      intros n Hn.
-      rewrite v0014_micro_batch_expand.
-      unfold v0014_AAC, v0014_H, v0014_U, v0014_Q.
-      ring.
-    }
-    rewrite Hcoef.
-    reflexivity.
-  }
-  unfold v0014_S_AC, v0014_S_traj.
-  rewrite Hpair.
-  rewrite HGA.
-  unfold v0014_AAC.
-  ring.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L HB.
+  exact (eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L HB).
 Qed.

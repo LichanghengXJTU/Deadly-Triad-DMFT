@@ -1,1 +1,15 @@
-DeclarePositive["p1", "p2", "p3"]; w1 = p1/(p1 + p2 + p3); w2 = p2/(p1 + p2 + p3); w3 = p3/(p1 + p2 + p3); zbar = w1*z1 + w2*z2 + w3*z3; dbar = w1*d1 + w2*d2 + w3*d3; znextbar = w1*(z1 + d1) + w2*(z2 + d2) + w3*(z3 + d3); meanrhs = zbar + dbar; AssertZero["ngq_step10_frechet_mean_evolution", Simplify[znextbar - meanrhs]]; Zc = {{z11, z12}, {z21, z22}}; Dc = {{d11, d12}, {d21, d22}}; SigZZ = Dot[Zc, Transpose[Zc]]; Cng = Dot[Zc, Transpose[Dc]]; CngT = Transpose[Cng]; SigDD = Dot[Dc, Transpose[Dc]]; Mlhs = Dot[Zc + Dc, Transpose[Zc + Dc]]; Mrhs = SigZZ + Cng + CngT + SigDD; AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Mlhs - Mrhs]];
+wTot = q1 + q2;
+baseMean = (q1*z1 + q2*z2)/wTot;
+deltaMean = (q1*d1 + q2*d2)/wTot;
+directMean = (q1*(z1 + d1) + q2*(z2 + d2))/wTot;
+AssertZero["ngq_step10_frechet_mean_evolution", Expand[directMean - (baseMean + deltaMean)]];
+zc = {{a}, {b}};
+dc = {{c}, {d}};
+SigZZ = Dot[zc, Transpose[zc]];
+Cng = Dot[zc, Transpose[dc]];
+CngT = Transpose[Cng];
+SigDD = Dot[dc, Transpose[dc]];
+covDirect = Dot[zc + dc, Transpose[zc + dc]];
+covRHS = SigZZ + Cng + CngT + SigDD;
+diff = covDirect - covRHS;
+AssertZero["ngq_step10_frechet_cov_evolution", Expand[Tr[Dot[diff, Transpose[diff]]]]];

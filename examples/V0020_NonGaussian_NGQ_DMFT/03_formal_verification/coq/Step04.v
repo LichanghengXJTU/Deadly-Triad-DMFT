@@ -1,46 +1,18 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Theorem v0020_ngq_step04_trace_36_term_expansion :
-  forall (f1 f2 f3 f4 f5 f6 j1 j2 j3 j4 j5 j6 : R),
-    (f1 * j1 + f2 * j2 + f3 * j3 + f4 * j4 + f5 * j5 + f6 * j6) ^ 2 =
-    f1 * f1 * j1 * j1 +
-    f1 * f2 * j1 * j2 +
-    f1 * f3 * j1 * j3 +
-    f1 * f4 * j1 * j4 +
-    f1 * f5 * j1 * j5 +
-    f1 * f6 * j1 * j6 +
-    f2 * f1 * j2 * j1 +
-    f2 * f2 * j2 * j2 +
-    f2 * f3 * j2 * j3 +
-    f2 * f4 * j2 * j4 +
-    f2 * f5 * j2 * j5 +
-    f2 * f6 * j2 * j6 +
-    f3 * f1 * j3 * j1 +
-    f3 * f2 * j3 * j2 +
-    f3 * f3 * j3 * j3 +
-    f3 * f4 * j3 * j4 +
-    f3 * f5 * j3 * j5 +
-    f3 * f6 * j3 * j6 +
-    f4 * f1 * j4 * j1 +
-    f4 * f2 * j4 * j2 +
-    f4 * f3 * j4 * j3 +
-    f4 * f4 * j4 * j4 +
-    f4 * f5 * j4 * j5 +
-    f4 * f6 * j4 * j6 +
-    f5 * f1 * j5 * j1 +
-    f5 * f2 * j5 * j2 +
-    f5 * f3 * j5 * j3 +
-    f5 * f4 * j5 * j4 +
-    f5 * f5 * j5 * j5 +
-    f5 * f6 * j5 * j6 +
-    f6 * f1 * j6 * j1 +
-    f6 * f2 * j6 * j2 +
-    f6 * f3 * j6 * j3 +
-    f6 * f4 * j6 * j4 +
-    f6 * f5 * j6 * j5 +
-    f6 * f6 * j6 * j6.
+Theorem v0020_ngq_step04_trace_36_term_expansion
+  (N M : nat) (KB : KernelBlocks)
+  (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R)
+  (w_R : Vec) (X Xhat : Param3) :
+  (forall i j, (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
+  (forall i j, (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
+  S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+  S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat.
 Proof.
-  intros.
-  ring.
+  intros Hpp Hss.
+  exact (eq10_post_feature_average_36_term_expansion
+           N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM
+           w_R X Xhat Hpp Hss).
 Qed.

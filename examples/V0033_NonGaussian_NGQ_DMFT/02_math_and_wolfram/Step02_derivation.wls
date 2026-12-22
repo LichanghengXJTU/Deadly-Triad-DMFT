@@ -1,1 +1,12 @@
-DeclarePositive["Fcur", "rho", "Delta", "Ract", "sigpi", "kzero"]; Gw = rho*Delta; Gpi = rho*Delta*Ract/sigpi^2; fwTrace = Fcur*Gw; fpiTrace = kzero*Gpi; fwDirect = Fcur*rho*Delta; fpiDirect = kzero*rho*Delta*Ract/sigpi^2; traceTotal = fwTrace + fpiTrace; directTotal = fwDirect + fpiDirect; AssertZero["ngq_step02_trace_force_factorization", Simplify[traceTotal - directTotal]]; DeclarePositive["inext", "gam", "rhoc"]; Fnext = inext + gam*rhoc*Fcur; secondLHS = Fnext^2; secondRHS = inext^2 + 2*gam*inext*rhoc*Fcur + gam^2*rhoc^2*Fcur^2; AssertZero["ngq_step02_kesten_recursion_step", Expand[secondLHS - secondRHS]];
+DeclarePositive["rho", "sigpi", "gamma", "kzero"];
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+Fw = Fcur*Gw;
+Fpi = kzero*Gpi;
+forceDirect = Fcur*rho*Delta + kzero*rho*Delta*Ract/sigpi^2;
+sigpi2 = sigpi^2;
+forceFactorCleared = sigpi2*Fw + sigpi2*Fpi;
+AssertZero["ngq_step02_trace_force_factorization", Together[sigpi2*forceDirect - forceFactorCleared]];
+KestenLHS = (inext + gamma*rho*Fcur)^2;
+KestenRHS = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[KestenLHS - KestenRHS]];

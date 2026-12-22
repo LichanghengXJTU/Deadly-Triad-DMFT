@@ -1,42 +1,26 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+
 Open Scope R_scope.
 
-Definition V0030Mat : Type := nat -> nat -> R.
-
-Definition V0030_cov_lhs (N : nat) (x y : V0030Mat) (i j : nat) : R :=
-  sumN N (fun k : nat => (x i k + y i k) * (x j k + y j k)).
-
-Definition V0030_cov_rhs (N : nat) (x y : V0030Mat) (i j : nat) : R :=
-  sumN N (fun k : nat => x i k * x j k)
-  + sumN N (fun k : nat => x i k * y j k)
-  + sumN N (fun k : nat => y i k * x j k)
-  + sumN N (fun k : nat => y i k * y j k).
-
-Lemma v0030_ngq_step10_frechet_mean_evolution :
-  forall (alpha : R) (z dz1 dz2 : Vec) (i : nat),
-    alpha * (z i + dz1 i) + (1 - alpha) * (z i + dz2 i)
-    = z i + alpha * dz1 i + (1 - alpha) * dz2 i.
-Proof.
-  intros alpha z dz1 dz2 i.
-  ring.
-Qed.
-
 Theorem v0030_ngq_step10_frechet_covariance_evolution :
-  forall (N : nat) (x y : V0030Mat) (i j : nat),
-    V0030_cov_lhs N x y i j = V0030_cov_rhs N x y i j.
+  forall (Q : nat) (wq : Vec) (z dz : nat -> Vec) (i k : nat),
+    let z_bar := fun r => sumN Q (fun q => wq q * z q r) in
+    let dz_bar := fun r => sumN Q (fun q => wq q * dz q r) in
+    let Sig_zz := fun r s =>
+      sumN Q (fun q => wq q * (z q r - z_bar r) * (z q s - z_bar s)) in
+    let C_ng := fun r s =>
+      sumN Q (fun q => wq q * (z q r - z_bar r) * (dz q s - dz_bar s)) in
+    let Sig_dd := fun r s =>
+      sumN Q (fun q => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s)) in
+    let M_next := fun r s => Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s in
+    (sumN Q (fun q => wq q * (z q i + dz q i)) = z_bar i + dz_bar i) /\
+    (sumN Q (fun q =>
+       wq q * ((z q i + dz q i) - (z_bar i + dz_bar i)) *
+               ((z q k + dz q k) - (z_bar k + dz_bar k))) = M_next i k) /\
+    (M_next k i = M_next i k).
 Proof.
-  intros N x y i j.
-  unfold V0030_cov_lhs, V0030_cov_rhs.
-  assert (Hpoint :
-    forall k : nat,
-      (x i k + y i k) * (x j k + y j k)
-      = x i k * x j k + x i k * y j k + y i k * x j k + y i k * y j k).
-  { intro k. ring. }
-  rewrite (sumN_ext N
-    (fun k : nat => (x i k + y i k) * (x j k + y j k))
-    (fun k : nat => x i k * x j k + x i k * y j k + y i k * x j k + y i k * y j k)
-    (fun k Hk => Hpoint k)).
-  repeat rewrite sumN_plus.
-  ring.
+  intros Q wq z dz i k.
+  exact (eq47_ngq_frechet_mean_and_symmetric_covariance_evolution
+           Q wq z dz i k).
 Qed.

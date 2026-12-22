@@ -7,37 +7,35 @@ namespace V0014Cert
 open DMFTFoundations
 
 theorem v0014_step03_multi_iteration_fourier_split
-    (L N M B D : ℕ) (gamma b_mu cw cpi cmu : ℝ)
-    (phi psi : ℕ → ℕ → Vec) (w_R : Vec)
-    (X_path Xhat_path J_path : ℕ → Param3)
+    (L N M D4 B : ℕ)
+    (gamma b_mu b_aux4 cw cpi cmu c4 : ℝ)
+    (phi psi feat4 : ℕ → ℕ → Vec)
+    (w_R : Vec)
+    (X_path Xhat_path J_path : ℕ → Param4)
     (aux_path : ℕ → AuxFieldsB)
-    (s_of s_next_of : ℕ → ℕ → ℕ)
-    (coef : ℕ → ℕ → ℝ) (feat : ℕ → ℕ → Vec) :
+    (F4_path fl4_path fhat4_path : ℕ → ℕ → ℝ)
+    (s_of s_next_of s4_of : ℕ → ℕ → ℕ) :
     sumN L (fun n =>
-      S_fourier_step_LHS N M B gamma b_mu cw cpi cmu
-        (phi n) (psi n) w_R (X_path n) (X_path (n + 1))
-        (Xhat_path n) (J_path n) (aux_path n)
-        (s_of n) (s_next_of n)
-      + dot D w_R (fun j => cw * sumN B (fun b => coef n b * feat n b j))) =
+      S_fourier_4sec_step_LHS N M D4 B gamma b_mu b_aux4 cw cpi cmu c4
+        (phi n) (psi n) (feat4 n) w_R
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n)
+        (aux_path n) (F4_path n) (fl4_path n) (fhat4_path n)
+        (s_of n) (s_next_of n) (s4_of n)) =
     sumN L (fun n =>
-      S_kin_src_aux_step N M B b_mu (X_path n) (X_path (n + 1))
-        (Xhat_path n) (J_path n) (aux_path n))
-    + sumN L (fun n =>
-      S_feature_linear_step N M B gamma cw cpi cmu
-        (phi n) (psi n) w_R (X_path n) (Xhat_path n)
-        (aux_path n) (s_of n) (s_next_of n))
-    + sumN L (fun n =>
-      sumN B (fun b => dot D (fun j => cw * coef n b * w_R j) (feat n b))) := by
-  rw [sumN_plus]
-  rw [eq07b_multi_iteration_fourier_split]
-  have hdot :
-      sumN L (fun n =>
-        dot D w_R (fun j => cw * sumN B (fun b => coef n b * feat n b j))) =
-      sumN L (fun n =>
-        sumN B (fun b => dot D (fun j => cw * coef n b * w_R j) (feat n b))) := by
-    apply sumN_ext
-    intro n _hn
-    exact dot_sumN_swap D B cw w_R (fun b => coef n b) (fun b => feat n b)
-  rw [hdot]
+      S_kin_4sec_step N M D4 B b_mu b_aux4
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n)
+        (aux_path n) (fl4_path n) (fhat4_path n)) +
+    sumN L (fun n =>
+      S_feature_4sec_step N M D4 B gamma cw cpi cmu c4
+        (phi n) (psi n) (feat4 n) w_R
+        (X_path n) (Xhat_path n) (aux_path n)
+        (F4_path n) (fhat4_path n)
+        (s_of n) (s_next_of n) (s4_of n)) := by
+  exact eq41_multi_iteration_fourier_4sec_split
+    L N M D4 B gamma b_mu b_aux4 cw cpi cmu c4
+    phi psi feat4 w_R X_path Xhat_path J_path aux_path
+    F4_path fl4_path fhat4_path s_of s_next_of s4_of
 
 end V0014Cert
+
+end

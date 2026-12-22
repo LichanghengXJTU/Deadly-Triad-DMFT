@@ -1,26 +1,49 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0004_step02_dirac_embedding_and_td_decomp :
-  forall (Y1 Y2 : Type)
-         (t1 : Y1) (t2 : Y1 -> Y2) (G : Y1 -> Y2 -> R)
-         (N M : nat) (gamma : R) (phi : nat -> Vec)
-         (w w_R : Vec) (s s_next : nat)
-         (iA rho eta_n psi_s psi_p Delta Rres sigma_pi : R),
+  forall (N M : nat) (gamma : R) (phi : nat -> Vec) (w w_R : Vec) (s s_next : nat)
+         (t1 : nat) (t2 : nat -> nat) (G : nat -> nat -> R)
+         (B_batch eta_w eta_pi eta_eta rho Delta R_act sig_pi
+          f_eta f_eta_next ind kw kpi keta : R),
     0 < INR N ->
-    sqrt (INR M) <> 0 ->
-    sigma_pi <> 0 ->
-    sigma_pi ^ 2 <> 0 ->
-    (dirac_eval t1 (fun y1 : Y1 => dirac_eval (t2 y1) (fun y2 : Y2 => G y1 y2)) = G t1 (t2 t1)) /\ (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s = / sqrt (INR N) * (dot N (fun j : nat => w_R j - w j) (phi s) + gamma * dot N w (phi s_next))) /\ (iA + gamma * rho * (1 + eta_n * psi_s / sqrt (INR M)) - (1 + eta_n * psi_p / sqrt (INR M)) = iA - 1 + gamma * rho + (gamma * rho * eta_n * psi_s - eta_n * psi_p) / sqrt (INR M)) /\ ((1 + eta_n * psi_s / sqrt (INR M)) * rho * Delta * Rres * psi_p / (sigma_pi ^ 2) = rho * Delta * Rres * psi_p / (sigma_pi ^ 2) + (eta_n * psi_s / sqrt (INR M)) * rho * Delta * Rres * psi_p / (sigma_pi ^ 2)).
+    0 < INR M ->
+    0 < B_batch ->
+    kw = sqrt B_batch * (eta_w / (B_batch * sqrt (INR N))) ->
+    kpi = sqrt B_batch * (eta_pi / (B_batch * sqrt (INR M))) ->
+    keta = sqrt B_batch * (eta_eta / (B_batch * sqrt (INR M))) ->
+    (dirac_eval t1 (fun y1 => dirac_eval (t2 y1) (fun y2 => G y1 y2)) = G t1 (t2 t1)) /\
+    (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
+      / sqrt (INR N) *
+        (dot N (fun j => w_R j - w j) (phi s) +
+         gamma * dot N w (phi s_next))) /\
+    ((eta_w / (B_batch * sqrt (INR N))) * (rho * Delta * proj_V N phi w s) +
+     (eta_pi / (B_batch * sqrt (INR M))) *
+       (f_eta * force_pi sig_pi rho Delta R_act) +
+     (eta_eta / (B_batch * sqrt (INR M))) *
+       (ind + gamma * rho * f_eta - f_eta_next) =
+     (kw * (rho * Delta * proj_V N phi w s) +
+      kpi * (f_eta * force_pi sig_pi rho Delta R_act) +
+      keta * (ind + gamma * rho * f_eta - f_eta_next)) / sqrt B_batch).
 Proof.
-  intros Y1 Y2 t1 t2 G N M gamma phi w w_R s s_next
-         iA rho eta_n psi_s psi_p Delta Rres sigma_pi HN HM Hsig Hsig2.
-  split.
-  - exact (@eq06_dirac_embedding_elimination Y1 Y2 t1 t2 G).
-  - split.
-    + exact (eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next HN).
-    + split.
-      * unfold Rdiv. ring.
-      * unfold Rdiv. ring.
+  intros N M gamma phi w w_R s s_next t1 t2 G
+         B_batch eta_w eta_pi eta_eta rho Delta R_act sig_pi
+         f_eta f_eta_next ind kw kpi keta HN HM HB Hkw Hkpi Hketa.
+  repeat match goal with |- _ /\ _ => split end.
+  - apply eq06_dirac_embedding_elimination.
+  - apply eq03_v0001_td_residual_decomp.
+    exact HN.
+  - set (Fw := rho * Delta * proj_V N phi w s).
+    set (Fpi := f_eta * force_pi sig_pi rho Delta R_act).
+    set (Feta := ind + gamma * rho * f_eta - f_eta_next).
+    set (cw := eta_w / (B_batch * sqrt (INR N))) in *.
+    set (cpi := eta_pi / (B_batch * sqrt (INR M))) in *.
+    set (ceta := eta_eta / (B_batch * sqrt (INR M))) in *.
+    set (sB := sqrt B_batch) in *.
+    assert (HsB : sB <> 0).
+    { unfold sB. apply Rgt_not_eq, sqrt_lt_R0. lra. }
+    rewrite Hkw, Hkpi, Hketa.
+    field; repeat split; try exact HsB; try lra; try nra;
+      try (apply Rgt_not_eq, sqrt_lt_R0; lra).
 Qed.

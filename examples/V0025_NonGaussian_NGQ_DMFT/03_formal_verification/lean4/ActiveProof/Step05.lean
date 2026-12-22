@@ -7,22 +7,79 @@ namespace V0025Cert
 open DMFTFoundations
 
 theorem v0025_ngq_step05_trace_Q_parameters
-    (kc ka rho1 delta1 ratio1 rho2 delta2 ratio2 : ℝ) :
-    let gw1 : ℝ := kc * rho1 * delta1
-    let gw2 : ℝ := kc * rho2 * delta2
-    let gpi1 : ℝ := ka * rho1 * delta1 * ratio1
-    let gpi2 : ℝ := ka * rho2 * delta2 * ratio2
-    let Qww : ℝ := (gw1 ^ 2 + gw2 ^ 2) / 2
-    let Qpp : ℝ := (gpi1 ^ 2 + gpi2 ^ 2) / 2
-    let Qwp : ℝ := (gw1 * gpi1 + gw2 * gpi2) / 2
-    let Qsum : ℝ := Qww + 2 * Qwp + Qpp
-    let TraceSquare : ℝ :=
-      ((kc * rho1 * delta1 + ka * rho1 * delta1 * ratio1) ^ 2 +
-        (kc * rho2 * delta2 + ka * rho2 * delta2 * ratio2) ^ 2) / 2
-    Qsum = TraceSquare := by
-  have h2 : (2 : ℝ) ≠ 0 := by norm_num
-  dsimp only
-  field_simp [h2]
-  ring
+    (B : ℕ)
+    (kc ka rho delta R : ℕ → ℝ)
+    (sig_pi2 : ℝ)
+    (hspi : sig_pi2 ≠ 0) :
+    ((1 / (B : ℝ)) *
+        sumN B (fun b => (kc b * rho b * delta b) * (kc b * rho b * delta b))
+      = (1 / (B : ℝ)) *
+        sumN B (fun b => kc b ^ 2 * rho b ^ 2 * delta b ^ 2)) ∧
+    ((1 / (B : ℝ)) *
+        sumN B (fun b =>
+          (kc b * rho b * delta b) *
+            (ka b * rho b * delta b * R b / sig_pi2))
+      = (1 / (B : ℝ)) *
+        sumN B (fun b =>
+          kc b * ka b * rho b ^ 2 * delta b ^ 2 * R b / sig_pi2)) ∧
+    ((1 / (B : ℝ)) *
+        sumN B (fun b =>
+          (ka b * rho b * delta b * R b / sig_pi2) *
+            (ka b * rho b * delta b * R b / sig_pi2))
+      = (1 / (B : ℝ)) *
+        sumN B (fun b =>
+          ka b ^ 2 * rho b ^ 2 * delta b ^ 2 * R b ^ 2 / sig_pi2 ^ 2)) ∧
+    ((1 / (B : ℝ)) *
+        sumN B (fun b =>
+          (ka b * rho b * delta b * R b / sig_pi2) *
+            (kc b * rho b * delta b))
+      = (1 / (B : ℝ)) *
+        sumN B (fun b =>
+          kc b * ka b * rho b ^ 2 * delta b ^ 2 * R b / sig_pi2)) := by
+  constructor
+  · have hsum :
+        sumN B (fun b => (kc b * rho b * delta b) * (kc b * rho b * delta b))
+          = sumN B (fun b => kc b ^ 2 * rho b ^ 2 * delta b ^ 2) := by
+      apply sumN_ext
+      intro b hb
+      ring
+    rw [hsum]
+  · constructor
+    · have hsum :
+          sumN B (fun b =>
+            (kc b * rho b * delta b) *
+              (ka b * rho b * delta b * R b / sig_pi2))
+            = sumN B (fun b =>
+              kc b * ka b * rho b ^ 2 * delta b ^ 2 * R b / sig_pi2) := by
+        apply sumN_ext
+        intro b hb
+        field_simp [hspi]
+        ring
+      rw [hsum]
+    · constructor
+      · have hsum :
+            sumN B (fun b =>
+              (ka b * rho b * delta b * R b / sig_pi2) *
+                (ka b * rho b * delta b * R b / sig_pi2))
+              = sumN B (fun b =>
+                ka b ^ 2 * rho b ^ 2 * delta b ^ 2 * R b ^ 2 / sig_pi2 ^ 2) := by
+          apply sumN_ext
+          intro b hb
+          field_simp [hspi]
+          ring
+        rw [hsum]
+      · have hsum :
+            sumN B (fun b =>
+              (ka b * rho b * delta b * R b / sig_pi2) *
+                (kc b * rho b * delta b))
+              = sumN B (fun b =>
+                kc b * ka b * rho b ^ 2 * delta b ^ 2 * R b / sig_pi2) := by
+          apply sumN_ext
+          intro b hb
+          field_simp [hspi]
+          ring
+        rw [hsum]
 
 end V0025Cert
+
+end

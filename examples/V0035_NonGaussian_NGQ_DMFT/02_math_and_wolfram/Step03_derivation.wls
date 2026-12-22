@@ -1,8 +1,8 @@
-DeclarePositive["gammar", "rhotr", "Ftr", "etaw", "etapi", "Ndim", "Mdim", "Bbatch"];
-SkinNGQ = Expand[Fhat*(Fnext - inext - gammar*rhotr*Ftr) + Dhat*(Dtr - rstep) + tauhat*(tautr - bpi + bmu) + what*(wnext - wcur) + whatpi*(thetapiNext - thetapiCur) + whatmu*(thetamuNext - thetamuCur)];
-Jphi = Dhat*wcrit - etaw*Fcurw*what/(Bbatch*Sqrt[Ndim]);
-Jphip = -gammar*Dhat*wcrit;
-Jpsi = -etapi*Fcurpi*whatpi/(Bbatch*Sqrt[Mdim]) + tauhat*(thetamu - thetapi)/Sqrt[Mdim];
-SfeatNGQ = Expand[Jphi*phiv + Jphip*phipv + Jpsi*psiv];
-StotLHS = Expand[Fhat*(Fnext - inext - gammar*rhotr*Ftr) + Dhat*(Dtr - rstep) + tauhat*(tautr - bpi + bmu) + what*(wnext - wcur) + whatpi*(thetapiNext - thetapiCur) + whatmu*(thetamuNext - thetamuCur) + (Dhat*wcrit - etaw*Fcurw*what/(Bbatch*Sqrt[Ndim]))*phiv + (-gammar*Dhat*wcrit)*phipv + (-etapi*Fcurpi*whatpi/(Bbatch*Sqrt[Mdim]) + tauhat*(thetamu - thetapi)/Sqrt[Mdim])*psiv];
+DeclarePositive["gamma", "rho", "Ndim", "Mdim", "Bbatch", "sigpi", "etaw", "etapi"];
+StotLHS = What*(Wnext - Wcur) - (etaw/(Bbatch*Sqrt[Ndim]))*What*Ftr*rho*DeltaVar*phi + Thetapihat*(ThetapiNext - ThetapiCur) - (etapi/(Bbatch*Sqrt[Mdim]))*Thetapihat*Ftr*rho*DeltaVar*Ract/sigpi^2*psi + Thetamuhat*(ThetamuNext - ThetamuCur) + Fhat*(Fnext - inext - gamma*rho*Ftr) + Deltahat*(DeltaVar - rval - gamma*Wcur*phip/Sqrt[Ndim] + Wcur*phi/Sqrt[Ndim]) + tauhat*(tauVar - bmu + (ThetapiCur - ThetamuCur)*psi/Sqrt[Mdim]) + Rhat*(Ract - aval + ThetapiCur*psi/Sqrt[Mdim]);
+Jphi = Deltahat*Wcur - (etaw/Bbatch)*What*Ftr*rho*DeltaVar;
+Jphip = -gamma*Deltahat*Wcur;
+Jpsi = -(etapi/Bbatch)*Thetapihat*Ftr*rho*DeltaVar*Ract/sigpi^2 + tauhat*(ThetapiCur - ThetamuCur) + Rhat*ThetapiCur;
+SkinNGQ = What*(Wnext - Wcur) + Thetapihat*(ThetapiNext - ThetapiCur) + Thetamuhat*(ThetamuNext - ThetamuCur) + Fhat*(Fnext - inext - gamma*rho*Ftr) + Deltahat*(DeltaVar - rval) + tauhat*(tauVar - bmu) + Rhat*(Ract - aval);
+SfeatNGQ = Jphi*phi/Sqrt[Ndim] + Jphip*phip/Sqrt[Ndim] + Jpsi*psi/Sqrt[Mdim];
 AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

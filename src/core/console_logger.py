@@ -31,6 +31,29 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tupl
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
 _CELL_PROGRESS_RE = re.compile(r"^\[(?P<idx>\d+)/(?P<tot>\d+)\]\s+(?P<cell_id>\S+)")
 _SUITE_HEADER_RE = re.compile(r"^---\s*\[Suite\s+(?P<suite_id>[^:\]]+):\s*(?P<suite_title>[^\]]+)\]\s*---")
+_REPO_ROOT_STR = str(Path(__file__).resolve().parents[2])
+_SSH_HOST_REDACT_RE = re.compile(r"\b[\w.-]+@(?:[\w.-]+\.[A-Za-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?::\d+)?")
+_CLOUD_DOMAIN_REDACT_RE = re.compile(
+    r"\b(?:[\w-]+\.)*(?:matpool|seetacloud|autodl|gpuhub|featurize)\.(?:com|pro|cn|net)(?::\d+)?\b",
+    re.IGNORECASE,
+)
+_PUBLIC_IPV4_PORT_REDACT_RE = re.compile(r"\b(?!127\.0\.0\.1\b)(?!0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}(?::\d{2,5})\b")
+_USER_HOME_REDACT_RE = re.compile(r"/(?:Users|home)/[\w.-]+/")
+_ROOT_WORK_REDACT_RE = re.compile(r"/root/[\w.-]+/")
+_API_KEY_REDACT_RE = re.compile(r"sk-[A-Za-z0-9_-]{16,}")
+
+
+def sanitize_public_log_text(text: str) -> str:
+    if not text:
+        return text
+    out = text.replace(_REPO_ROOT_STR + "/", "").replace(_REPO_ROOT_STR, ".")
+    out = _SSH_HOST_REDACT_RE.sub("<REMOTE_GPU_HOST>", out)
+    out = _CLOUD_DOMAIN_REDACT_RE.sub("<REMOTE_GPU_HOST>", out)
+    out = _PUBLIC_IPV4_PORT_REDACT_RE.sub("<REMOTE_GPU_HOST>", out)
+    out = _USER_HOME_REDACT_RE.sub("<USER_HOME>/", out)
+    out = _ROOT_WORK_REDACT_RE.sub("<REMOTE_WORK_ROOT>/", out)
+    out = _API_KEY_REDACT_RE.sub("<REDACTED_KEY>", out)
+    return out
 
 
 class AnsiPalette:
@@ -103,7 +126,7 @@ class BackgroundMicroMCStreamTracker:
         ts = _dt.datetime.now().strftime("%H:%M:%S.%f")[:-3]
         try:
             with self.stream_log_path.open("a", encoding="utf-8") as fh:
-                fh.write(f"[{ts}] {raw_line.rstrip()}\n")
+                fh.write(f"[{ts}] {sanitize_public_log_text(raw_line.rstrip())}\n")
         except OSError:
             pass
 
@@ -275,7 +298,7 @@ class WorkflowConsoleLogger:
                     text, with_ts = item, default_with_timestamp
                 rendered = self._format_single(text, with_timestamp=with_ts, lane_override=lane_override)
                 out_chunks.append(rendered)
-                plain_chunks.append(strip_ansi(rendered))
+                plain_chunks.append(sanitize_public_log_text(strip_ansi(rendered)))
 
             if not out_chunks:
                 return

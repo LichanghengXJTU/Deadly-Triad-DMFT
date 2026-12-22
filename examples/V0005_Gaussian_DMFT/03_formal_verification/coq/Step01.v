@@ -1,13 +1,13 @@
-From Coq Require Import Reals Lra.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
 Open Scope R_scope.
 
 Theorem v0005_step01_fgf_and_rho_identity :
-  forall {Omega : Type} (E : NormExpectation Omega)
-         (L N M : nat) (X_traj : Omega -> nat -> Param3)
-         (m_pi m_mu sig_pi sig_mu xi : R)
-         (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
+  forall {Omega : Type} (E : NormExpectation Omega) (L N M : nat)
+         (X_traj : Omega -> nat -> Param3)
+         (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R)
+         (m_pi m_mu sig_pi sig_mu xi : R),
     0 < sig_pi ->
     0 < sig_mu ->
     (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
@@ -17,12 +17,12 @@ Theorem v0005_step01_fgf_and_rho_identity :
     sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
       sumN S_cnt p_cur.
 Proof.
-  intros Omega E L N M X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu Hsigpi Hsigmu Hmarkov.
-  repeat split.
+  intros Omega E L N M X_traj S_cnt p_cur P_mu m_pi m_mu sig_pi sig_mu xi Hsigpi Hsigmu Hmarkov.
+  repeat match goal with
+         | |- ?A /\ ?B => split
+         end.
   - exact (eq05_fgf_zero_source_normalization E L N M X_traj).
-  - pose proof (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi Hsigpi Hsigmu) as Hrho.
-    destruct Hrho as [Hrho1 Hrho2].
-    rewrite Hrho1.
-    exact Hrho2.
+  - pose proof (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi Hsigpi Hsigmu) as [Hc He].
+    exact (eq_trans Hc He).
   - exact (v0032_eq00_markov_marginal_mass_conservation S_cnt p_cur P_mu Hmarkov).
 Qed.

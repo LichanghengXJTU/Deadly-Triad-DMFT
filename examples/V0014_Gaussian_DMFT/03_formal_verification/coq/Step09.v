@@ -1,35 +1,37 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+
 Open Scope R_scope.
 
 Theorem v0014_step09_tilted_gaussian_and_wick_moments :
-  forall (sig_pi sig_mu tau xi h mD mt Cdd Cdt Ctt : R),
+  forall (Omega : Type) (B2 : BiStdNormal Omega)
+         (sig_pi sig_mu tau0 xi mD mtau s_t a_d b_d : R),
     sig_pi <> 0 ->
-    sig_mu <> 0 ->
-    h = 2 * sig_mu ^ 2 - sig_pi ^ 2 ->
-    0 < h ->
-    ( (- (xi ^ 2) / 2)
-        + ((- ((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2))
-           + xi ^ 2 / 2)
-      = (- (1 / 2)) *
-        (((sig_mu / sig_pi) * (xi + tau / sig_mu)) ^ 2) )
-    /\ ( (- (xi ^ 2) / 2)
-           + 2 * ((- ((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2))
-                  + xi ^ 2 / 2)
-         = (- (h / (2 * sig_pi ^ 2))) *
-             ((xi + (2 * sig_mu / h) * tau) ^ 2)
-           + tau ^ 2 / h )
-    /\ ( mD ^ 2 * mt ^ 2 + mD ^ 2 * Ctt + Cdd * mt ^ 2 + Cdd * Ctt
-           + 4 * mD * mt * Cdt + 2 * Cdt ^ 2
-         = (mD ^ 2 + Cdd) * (mt ^ 2 + Ctt)
-           + 4 * mD * mt * Cdt + 2 * Cdt ^ 2 ).
+    (2 * sig_mu ^ 2 - sig_pi ^ 2) <> 0 ->
+    (let h := 2 * sig_mu ^ 2 - sig_pi ^ 2 in
+     (- (xi ^ 2) / 2 + 2 * (- ((tau0 + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + (xi ^ 2) / 2) =
+      - (h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau0) ^ 2 + (tau0 ^ 2) / h)) /\
+    (let E := BSN_E Omega B2 in
+     let Z1 := BSN_Z1 Omega B2 in
+     let Z2 := BSN_Z2 Omega B2 in
+     let tau := fun w => mtau + s_t * Z1 w in
+     let Delta := fun w => mD + a_d * Z1 w + b_d * Z2 w in
+     let v_tau := s_t ^ 2 in
+     let c_Dt := a_d * s_t in
+     let v_D := a_d ^ 2 + b_d ^ 2 in
+     E_val Omega E Delta = mD /\
+     E_val Omega E tau = mtau /\
+     E_val Omega E (fun w => Delta w * tau w) = mD * mtau + c_Dt /\
+     E_val Omega E (fun w => (Delta w) ^ 2) = mD ^ 2 + v_D /\
+     E_val Omega E (fun w => (Delta w) ^ 2 * tau w) = (mD ^ 2 + v_D) * mtau + 2 * mD * c_Dt /\
+     E_val Omega E (fun w => (Delta w) ^ 2 * (tau w) ^ 2) =
+       (mD ^ 2 + v_D) * (mtau ^ 2 + v_tau) + 4 * mD * mtau * c_Dt + 2 * c_Dt ^ 2).
 Proof.
-  intros sig_pi sig_mu tau xi h mD mt Cdd Cdt Ctt Hspi Hsm Hhdef Hhpos.
-  replace h with (2 * sig_mu ^ 2 - sig_pi ^ 2) in * by lra.
-  assert (Hspi2 : sig_pi ^ 2 <> 0) by (intro H; apply Hspi; nra).
-  assert (Hh0 : 2 * sig_mu ^ 2 - sig_pi ^ 2 <> 0) by lra.
-  repeat split.
-  - field; repeat split; nra.
-  - field; repeat split; nra.
-  - ring.
+  intros Omega B2 sig_pi sig_mu tau0 xi mD mtau s_t a_d b_d Hsig Hh.
+  split.
+  - pose proof
+      (eq22_action_exponent_p2_completion_of_squares sig_pi sig_mu tau0 xi Hsig Hh)
+      as H22.
+    exact (proj1 H22).
+  - exact (eq25_wick_2d_gaussian_moments_1_to_4 B2 mD mtau s_t a_d b_d).
 Qed.

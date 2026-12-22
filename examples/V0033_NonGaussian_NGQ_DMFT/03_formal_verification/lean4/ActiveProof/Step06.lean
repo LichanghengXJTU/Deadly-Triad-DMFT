@@ -7,47 +7,46 @@ namespace V0033Cert
 open DMFTFoundations
 
 theorem v0033_ngq_step06_weighted_macro_split
-    (N B : ℕ) (Q Qinv : Mat) (X Lam : ℕ → Vec) (H U : Vec) (Xhat : ℕ → Vec)
-    (hLam : ∀ b j, Lam b j = sumN N (fun k => Q j k * X b k))
-    (hInv : ∀ b j, sumN N (fun k => Qinv j k * Lam b k) = X b j) :
-    sumN B (fun b =>
-      -(1 / 2) * dot N (Lam b) (fun j => sumN N (fun k => Qinv j k * Lam b k))
-      + dot N (Lam b) (X b)
-      + (-(dot N H (X b)) + dot N U (Xhat b)))
-    =
-    sumN B (fun b =>
-      (1 / 2) * dot N (X b) (fun j => sumN N (fun k => Q j k * X b k))
-      - dot N H (X b) + dot N U (Xhat b)) := by
-  apply sumN_ext
-  intro b hb
-  dsimp only
-  have hinv_dot :
-      dot N (Lam b) (fun j => sumN N (fun k => Qinv j k * Lam b k))
-        = dot N (Lam b) (X b) := by
-    unfold dot
-    apply sumN_ext
-    intro i hi
-    show Lam b i * sumN N (fun k => Qinv i k * Lam b k) = Lam b i * X b i
-    rw [hInv b i]
-  have hlam_dot :
-      dot N (X b) (fun j => sumN N (fun k => Q j k * X b k))
-        = dot N (X b) (Lam b) := by
-    unfold dot
-    apply sumN_ext
-    intro i hi
-    show X b i * sumN N (fun k => Q i k * X b k) = X b i * Lam b i
-    rw [hLam b i]
-  have hdot_comm : ∀ u v : Vec, dot N u v = dot N v u := by
-    intro u v
-    unfold dot
-    apply sumN_ext
-    intro i hi
-    show u i * v i = v i * u i
-    ring
-  have hcomm : dot N (X b) (Lam b) = dot N (Lam b) (X b) := hdot_comm (X b) (Lam b)
-  rw [hinv_dot, hlam_dot, hcomm]
-  linarith
+    (N M B : ℕ) (KB : KernelBlocks)
+    (inv_sN inv_sM gamma kw kpi kmu : ℝ)
+    (w_R : Vec) (X Xhat : Param3)
+    (yD ytau Fw Fpi Fmu : ℕ → ℝ)
+    (OP : CollectiveOP) (L : ConjugateOP)
+    (hB : 0 < B)
+    (h_DD_eq : OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w)
+    (h_Dtau_eq : OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu)
+    (h_tautau_eq : OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu)
+    (h_U_wD_eq : OP.U_wD = r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w)
+    (h_U_wtau_eq : OP.U_wtau = r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu)
+    (h_U_piD_eq : OP.U_piD = r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi)
+    (h_U_pitau_eq : OP.U_pitau = r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi)
+    (h_U_muD_eq : OP.U_muD = r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu)
+    (h_U_mutau_eq : OP.U_mutau = r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu)
+    (h_Qww : (B : ℝ) * OP.Q_ww = sumN B (fun b => Fw b * Fw b))
+    (h_Qpipi : (B : ℝ) * OP.Q_pipi = sumN B (fun b => Fpi b * Fpi b))
+    (h_Qmumu : (B : ℝ) * OP.Q_mumu = sumN B (fun b => Fmu b * Fmu b))
+    (h_Qwpi : (B : ℝ) * OP.Q_wpi = sumN B (fun b => Fw b * Fpi b))
+    (h_Qwmu : (B : ℝ) * OP.Q_wmu = sumN B (fun b => Fw b * Fmu b))
+    (h_Qpimu : (B : ℝ) * OP.Q_pimu = sumN B (fun b => Fpi b * Fmu b)) :
+    S_collective_pair (B : ℝ) OP L +
+        S_AC_exponent N M KB (B : ℝ) inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+        sumN B (fun b =>
+          S_traj_single_exponent
+            (kw / Real.sqrt (B : ℝ))
+            (kpi / Real.sqrt (B : ℝ))
+            (kmu / Real.sqrt (B : ℝ))
+            (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+      sumN B (fun b =>
+        S_GA_expanded_RHS N M KB
+          (kw / Real.sqrt (B : ℝ)) (Fw b) (yD b) inv_sN gamma
+          (kpi / Real.sqrt (B : ℝ)) (Fpi b)
+          (kmu / Real.sqrt (B : ℝ)) (Fmu b) (ytau b) inv_sM
+          w_R X Xhat) := by
+  exact eq12_macro_action_three_part_split
+    N M B KB inv_sN inv_sM gamma kw kpi kmu
+    w_R X Xhat yD ytau Fw Fpi Fmu OP L hB
+    h_DD_eq h_Dtau_eq h_tautau_eq
+    h_U_wD_eq h_U_wtau_eq h_U_piD_eq h_U_pitau_eq h_U_muD_eq h_U_mutau_eq
+    h_Qww h_Qpipi h_Qmumu h_Qwpi h_Qwmu h_Qpimu
 
 end V0033Cert
-
-end

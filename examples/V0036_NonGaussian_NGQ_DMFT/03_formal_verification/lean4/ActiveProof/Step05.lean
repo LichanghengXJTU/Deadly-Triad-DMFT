@@ -7,136 +7,81 @@ namespace V0036Cert
 open DMFTFoundations
 
 theorem v0036_ngq_step05_trace_Q_parameters
-    (B : ℕ) (kc ka ceta : ℝ)
-    (a b e : ℕ → ℝ) (P : ℕ → ℕ → ℝ) :
-    (kc ^ 2 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * a i * a j))
-      = (1 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (kc * a j))) ∧
-    (ka ^ 2 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * b i * b j))
-      = (1 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * (ka * b i) * (ka * b j))) ∧
-    ((kc * ka) / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * a i * b j))
-      = (1 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (ka * b j))) ∧
-    ((kc * ceta) / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * a i * e j))
-      = (1 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (ceta * e j))) ∧
-    (ceta ^ 2 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * e i * e j))
-      = (1 / (B : ℝ) ^ 2) * sumN B (fun i => sumN B (fun j => P i j * (ceta * e i) * (ceta * e j))) := by
+    (B : ℕ)
+    (F rho Delta feta R i_sp f_s f_sp x fw fpi fQ : Vec)
+    (sig_pi2 gamma : ℝ) (hsig : sig_pi2 ≠ 0)
+    (hfw : ∀ b, fw b = F b * rho b * Delta b)
+    (hfpi : ∀ b, fpi b = (((1 / sig_pi2) * feta b) * rho b * Delta b) * R b)
+    (hfQ : ∀ b, fQ b = (i_sp b - f_sp b) + gamma * rho b * f_s b) :
+    (sumN B (fun b => sumN B (fun c => fw b * fw c * (1 + x b * x c)))
+      = (sumN B fw) * (sumN B fw)
+        + (sumN B (fun b => fw b * x b)) * (sumN B (fun c => fw c * x c)))
+    ∧
+    (sumN B (fun b =>
+        fQ b ^ 2 + 2 * (fw b * fQ b) + 2 * (fpi b * fQ b)
+          + fw b ^ 2 + 2 * (fw b * fpi b) + fpi b ^ 2)
+      = sumN B (fun b =>
+        ((i_sp b - f_sp b) ^ 2
+          + 2 * gamma * rho b * f_s b * (i_sp b - f_sp b)
+          + gamma ^ 2 * (rho b) ^ 2 * (f_s b) ^ 2)
+        + 2 * (F b * rho b * Delta b * (i_sp b - f_sp b)
+               + gamma * F b * (rho b) ^ 2 * Delta b * f_s b)
+        + 2 * ((1 / sig_pi2) *
+               (feta b * rho b * Delta b * R b * (i_sp b - f_sp b)
+                + gamma * feta b * (rho b) ^ 2 * Delta b * R b * f_s b))
+        + fw b ^ 2 + 2 * (fw b * fpi b) + fpi b ^ 2)) := by
   constructor
-  · have h_inner : ∀ i, sumN B (fun j => P i j * (kc * a i) * (kc * a j))
-          = kc ^ 2 * sumN B (fun j => P i j * a i * a j) := by
-      intro i
-      calc
-        sumN B (fun j => P i j * (kc * a i) * (kc * a j))
-            = sumN B (fun j => kc ^ 2 * (P i j * a i * a j)) := by
-              apply sumN_ext
-              intro j hj
-              ring
-        _ = kc ^ 2 * sumN B (fun j => P i j * a i * a j) := by
-              rw [sumN_scale_l]
-    have h_outer : sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (kc * a j)))
-          = kc ^ 2 * sumN B (fun i => sumN B (fun j => P i j * a i * a j)) := by
-      calc
-        sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (kc * a j)))
-            = sumN B (fun i => kc ^ 2 * sumN B (fun j => P i j * a i * a j)) := by
-              apply sumN_ext
-              intro i hi
-              exact h_inner i
-        _ = kc ^ 2 * sumN B (fun i => sumN B (fun j => P i j * a i * a j)) := by
-              rw [sumN_scale_l]
-    rw [h_outer]
-    ring
-  · constructor
-    · have h_inner : ∀ i, sumN B (fun j => P i j * (ka * b i) * (ka * b j))
-            = ka ^ 2 * sumN B (fun j => P i j * b i * b j) := by
-        intro i
+  · have hpair : ∀ u v : Vec,
+        sumN B (fun b => sumN B (fun c => u b * v c * (1 + x b * x c)))
+          = (sumN B u) * (sumN B v)
+            + (sumN B (fun b => u b * x b))
+              * (sumN B (fun c => v c * x c)) := by
+      intro u v
+      have hInner : ∀ b,
+          sumN B (fun c => u b * v c * (1 + x b * x c))
+            = u b * sumN B v
+              + (u b * x b) * sumN B (fun c => v c * x c) := by
+        intro b
         calc
-          sumN B (fun j => P i j * (ka * b i) * (ka * b j))
-              = sumN B (fun j => ka ^ 2 * (P i j * b i * b j)) := by
-                apply sumN_ext
-                intro j hj
-                ring
-          _ = ka ^ 2 * sumN B (fun j => P i j * b i * b j) := by
-                rw [sumN_scale_l]
-      have h_outer : sumN B (fun i => sumN B (fun j => P i j * (ka * b i) * (ka * b j)))
-            = ka ^ 2 * sumN B (fun i => sumN B (fun j => P i j * b i * b j)) := by
-        calc
-          sumN B (fun i => sumN B (fun j => P i j * (ka * b i) * (ka * b j)))
-              = sumN B (fun i => ka ^ 2 * sumN B (fun j => P i j * b i * b j)) := by
-                apply sumN_ext
-                intro i hi
-                exact h_inner i
-          _ = ka ^ 2 * sumN B (fun i => sumN B (fun j => P i j * b i * b j)) := by
-                rw [sumN_scale_l]
-      rw [h_outer]
-      ring
-    · constructor
-      · have h_inner : ∀ i, sumN B (fun j => P i j * (kc * a i) * (ka * b j))
-              = (kc * ka) * sumN B (fun j => P i j * a i * b j) := by
-          intro i
-          calc
-            sumN B (fun j => P i j * (kc * a i) * (ka * b j))
-                = sumN B (fun j => (kc * ka) * (P i j * a i * b j)) := by
+          sumN B (fun c => u b * v c * (1 + x b * x c))
+              = sumN B (fun c => u b * v c + (u b * x b) * (v c * x c)) := by
                   apply sumN_ext
-                  intro j hj
+                  intro c hc
                   ring
-            _ = (kc * ka) * sumN B (fun j => P i j * a i * b j) := by
-                  rw [sumN_scale_l]
-        have h_outer : sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (ka * b j)))
-              = (kc * ka) * sumN B (fun i => sumN B (fun j => P i j * a i * b j)) := by
-          calc
-            sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (ka * b j)))
-                = sumN B (fun i => (kc * ka) * sumN B (fun j => P i j * a i * b j)) := by
-                  apply sumN_ext
-                  intro i hi
-                  exact h_inner i
-            _ = (kc * ka) * sumN B (fun i => sumN B (fun j => P i j * a i * b j)) := by
-                  rw [sumN_scale_l]
-        rw [h_outer]
-        ring
-      · constructor
-        · have h_inner : ∀ i, sumN B (fun j => P i j * (kc * a i) * (ceta * e j))
-                = (kc * ceta) * sumN B (fun j => P i j * a i * e j) := by
-            intro i
-            calc
-              sumN B (fun j => P i j * (kc * a i) * (ceta * e j))
-                  = sumN B (fun j => (kc * ceta) * (P i j * a i * e j)) := by
-                    apply sumN_ext
-                    intro j hj
-                    ring
-              _ = (kc * ceta) * sumN B (fun j => P i j * a i * e j) := by
-                    rw [sumN_scale_l]
-          have h_outer : sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (ceta * e j)))
-                = (kc * ceta) * sumN B (fun i => sumN B (fun j => P i j * a i * e j)) := by
-            calc
-              sumN B (fun i => sumN B (fun j => P i j * (kc * a i) * (ceta * e j)))
-                  = sumN B (fun i => (kc * ceta) * sumN B (fun j => P i j * a i * e j)) := by
-                    apply sumN_ext
-                    intro i hi
-                    exact h_inner i
-              _ = (kc * ceta) * sumN B (fun i => sumN B (fun j => P i j * a i * e j)) := by
-                    rw [sumN_scale_l]
-          rw [h_outer]
-          ring
-        · have h_inner : ∀ i, sumN B (fun j => P i j * (ceta * e i) * (ceta * e j))
-                = ceta ^ 2 * sumN B (fun j => P i j * e i * e j) := by
-            intro i
-            calc
-              sumN B (fun j => P i j * (ceta * e i) * (ceta * e j))
-                  = sumN B (fun j => ceta ^ 2 * (P i j * e i * e j)) := by
-                    apply sumN_ext
-                    intro j hj
-                    ring
-              _ = ceta ^ 2 * sumN B (fun j => P i j * e i * e j) := by
-                    rw [sumN_scale_l]
-          have h_outer : sumN B (fun i => sumN B (fun j => P i j * (ceta * e i) * (ceta * e j)))
-                = ceta ^ 2 * sumN B (fun i => sumN B (fun j => P i j * e i * e j)) := by
-            calc
-              sumN B (fun i => sumN B (fun j => P i j * (ceta * e i) * (ceta * e j)))
-                  = sumN B (fun i => ceta ^ 2 * sumN B (fun j => P i j * e i * e j)) := by
-                    apply sumN_ext
-                    intro i hi
-                    exact h_inner i
-              _ = ceta ^ 2 * sumN B (fun i => sumN B (fun j => P i j * e i * e j)) := by
-                    rw [sumN_scale_l]
-          rw [h_outer]
-          ring
+          _ = sumN B (fun c => u b * v c)
+                + sumN B (fun c => (u b * x b) * (v c * x c)) := by
+                  rw [sumN_plus]
+          _ = u b * sumN B v
+                + (u b * x b) * sumN B (fun c => v c * x c) := by
+                  rw [sumN_scale_l, sumN_scale_l]
+      calc
+        sumN B (fun b => sumN B (fun c => u b * v c * (1 + x b * x c)))
+            = sumN B (fun b =>
+                u b * sumN B v
+                  + (u b * x b) * sumN B (fun c => v c * x c)) := by
+                apply sumN_ext
+                intro b hb
+                exact hInner b
+        _ = sumN B (fun b => u b * sumN B v)
+              + sumN B (fun b =>
+                  (u b * x b) * sumN B (fun c => v c * x c)) := by
+                rw [sumN_plus]
+        _ = (sumN B u) * (sumN B v)
+              + (sumN B (fun b => u b * x b))
+                * (sumN B (fun c => v c * x c)) := by
+                rw [sumN_scale_r, sumN_scale_r]
+    exact hpair fw fw
+  · apply sumN_ext
+    intro b hb
+    rw [hfQ b, hfw b, hfpi b]
+    have h38 := eq38_learned_4sector_coupled_second_moment_expansion
+      1 1 1 sig_pi2 (F b) (feta b) (rho b) (Delta b) (R b)
+      (i_sp b) (f_s b) (f_sp b) gamma hsig
+    dsimp only at h38
+    simp only [one_mul, one_pow] at h38
+    have h1 := h38.1
+    have h2 := h38.2.1
+    have h3 := h38.2.2
+    rw [h1, h2, h3]
 
 end V0036Cert

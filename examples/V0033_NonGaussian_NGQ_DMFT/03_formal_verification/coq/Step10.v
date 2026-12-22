@@ -1,30 +1,25 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Theorem v0033_ngq_step10_frechet_covariance_evolution :
-  forall (z11 z12 z21 z22 d11 d12 d21 d22 : R),
-    (((z11 + d11) * (z11 + d11) + (z12 + d12) * (z12 + d12)) =
-     ((z11 * z11 + z12 * z12) +
-      (z11 * d11 + z12 * d12) +
-      (d11 * z11 + d12 * z12) +
-      (d11 * d11 + d12 * d12))) /\
-    (((z11 + d11) * (z21 + d21) + (z12 + d12) * (z22 + d22)) =
-     ((z11 * z21 + z12 * z22) +
-      (z11 * d21 + z12 * d22) +
-      (d11 * z21 + d12 * z22) +
-      (d11 * d21 + d12 * d22))) /\
-    (((z21 + d21) * (z21 + d21) + (z22 + d22) * (z22 + d22)) =
-     ((z21 * z21 + z22 * z22) +
-      (z21 * d21 + z22 * d22) +
-      (d21 * z21 + d22 * z22) +
-      (d21 * d21 + d22 * d22))) /\
-    (((z21 + d21) * (z11 + d11) + (z22 + d22) * (z12 + d12)) =
-     ((z21 * z11 + z22 * z12) +
-      (z21 * d11 + z22 * d12) +
-      (d21 * z11 + d22 * z12) +
-      (d21 * d11 + d22 * d12))).
+Theorem v0033_ngq_step10_frechet_covariance_evolution
+  (Q : nat) (wq : Vec) (z dz : nat -> Vec) (i k : nat) :
+  let z_bar := fun r => sumN Q (fun q => wq q * z q r) in
+  let dz_bar := fun r => sumN Q (fun q => wq q * dz q r) in
+  let Sig_zz := fun r s =>
+    sumN Q (fun q => wq q * (z q r - z_bar r) * (z q s - z_bar s)) in
+  let C_ng := fun r s =>
+    sumN Q (fun q => wq q * (z q r - z_bar r) * (dz q s - dz_bar s)) in
+  let Sig_dd := fun r s =>
+    sumN Q (fun q => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s)) in
+  let M_next := fun r s => Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s in
+  (sumN Q (fun q => wq q * (z q i + dz q i)) = z_bar i + dz_bar i) /\
+  (sumN Q
+     (fun q =>
+        wq q *
+        ((z q i + dz q i) - (z_bar i + dz_bar i)) *
+        ((z q k + dz q k) - (z_bar k + dz_bar k))) = M_next i k) /\
+  (M_next k i = M_next i k).
 Proof.
-  intros z11 z12 z21 z22 d11 d12 d21 d22.
-  repeat split; ring.
+  exact (eq47_ngq_frechet_mean_and_symmetric_covariance_evolution Q wq z dz i k).
 Qed.

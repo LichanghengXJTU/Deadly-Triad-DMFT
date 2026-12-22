@@ -1,7 +1,9 @@
 import DMFTFoundations
 
 noncomputable section
+
 namespace V0017Cert
+
 open DMFTFoundations
 
 theorem v0017_step06_macro_action_three_part_split
@@ -10,10 +12,10 @@ theorem v0017_step06_macro_action_three_part_split
     (w_R : Vec) (X Xhat : Param3)
     (yD ytau Fw Fpi Fmu : ℕ → ℝ)
     (OP : CollectiveOP) (L : ConjugateOP) (hB : 0 < B) :
-    let B_r := (B : ℝ);
-    let cw := kw / Real.sqrt B_r;
-    let cpi := kpi / Real.sqrt B_r;
-    let cmu := kmu / Real.sqrt B_r;
+    let B_r := (B : ℝ)
+    let cw := kw / Real.sqrt B_r
+    let cpi := kpi / Real.sqrt B_r
+    let cmu := kmu / Real.sqrt B_r
     OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w →
     OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu →
     OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu →
@@ -31,8 +33,12 @@ theorem v0017_step06_macro_action_three_part_split
     B_r * OP.Q_pimu = sumN B (fun b => Fpi b * Fmu b) →
     S_collective_pair B_r OP L +
       S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
-      sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
-    sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat) := by
-  exact eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L hB
+      sumN B (fun b =>
+        S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b =>
+      S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b)
+        (ytau b) inv_sM w_R X Xhat) := by
+  exact eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu
+    w_R X Xhat yD ytau Fw Fpi Fmu OP L hB
 
 end V0017Cert

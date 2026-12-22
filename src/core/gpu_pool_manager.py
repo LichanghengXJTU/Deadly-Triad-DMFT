@@ -104,8 +104,8 @@ def load_effective_pool_config(wf_cfg: Dict[str, Any]) -> Dict[str, Any]:
         "same_host_merge_burst_wait_sec": 12.0,
         "connect_timeout_sec": int(base_single.get("connect_timeout_sec", 25)),
         "keepalive_interval_sec": int(base_single.get("keepalive_interval_sec", 10)),
-        "keepalive_count_max": int(base_single.get("keepalive_count_max", 1080)),
-        "execution_timeout_sec": int(base_single.get("execution_timeout_sec", 10800)),
+        "keepalive_count_max": int(base_single.get("keepalive_count_max", 2880)),
+        "execution_timeout_sec": int(base_single.get("execution_timeout_sec", 28800)),
         "ssh_handshake_spacing_sec": 1.0,
         "servers": [],
     }
@@ -158,6 +158,10 @@ def load_effective_pool_config(wf_cfg: Dict[str, Any]) -> Dict[str, Any]:
     return pool_cfg
 
 
+def is_local_direct_host(host: str) -> bool:
+    return str(host or "").strip().lower() in ("local", "localhost", "127.0.0.1", "::1")
+
+
 def _run_ssh_bash_script(
     *,
     server_cfg: Dict[str, Any],
@@ -165,6 +169,17 @@ def _run_ssh_bash_script(
     timeout_sec: int = 420,
 ) -> Tuple[int, str, str]:
     host = str(server_cfg["host"])
+    if is_local_direct_host(host) or bool(server_cfg.get("local_direct", False)):
+        proc = subprocess.run(
+            ["bash", "-s"],
+            input=bash_script,
+            text=True,
+            env=dict(os.environ),
+            capture_output=True,
+            timeout=timeout_sec,
+        )
+        return proc.returncode, (proc.stdout or ""), (proc.stderr or "")
+
     port = int(server_cfg["port"])
     user = str(server_cfg["user"])
     password = resolve_server_password(server_cfg)
@@ -556,22 +571,35 @@ def _probe_single_server(server_entry: Dict[str, Any], pool_defaults: Dict[str, 
     for g in probe_json["gpus"]:
         vram_tot = float(g["vram_total_gb"])
         g_idx = int(g["gpu_index"])
+        is_fp64_dc = any(
+            tag in str(g["gpu_name"]).upper()
+            for tag in ("A100", "H100", "H200", "V100", "P100", "A800", "H800")
+        )
         if vram_tot >= 70.0:
             primary_slots = 2
             cell_workers = 2
             allow_burst = True
         elif vram_tot >= 20.0:
-            is_fp64_dc = any(tag in str(g["gpu_name"]).upper() for tag in ("A100", "H100", "H200", "V100", "A800", "H800"))
             primary_slots = 3 if is_fp64_dc else 2
             cell_workers = 2
             allow_burst = True
+        elif vram_tot >= 15.0:
+            # 16 GB datacenter FP64 GPUs (e.g. NVIDIA Tesla P100-SXM2-16GB / V100-16GB):
+            # 1 primary config slot and 1 shard worker per physical card (8 cards = 8 parallel
+            # GPU workers, ~6.8-7.8 GiB / 15.89 GiB peak VRAM on 3/4/5-sector Sampling=M at B=50).
+            # Disable burst stacking and 2nd shard worker on 16 GB cards so two 7.8 GiB processes
+            # never exceed 15.89 GiB VRAM.
+            primary_slots = 1
+            cell_workers = 1
+            allow_burst = False
         else:
             primary_slots = 1
             cell_workers = 1
             allow_burst = False
 
         tot_host_workers = max(1, n_gpu * primary_slots * cell_workers)
-        torch_threads = max(2, min(6, cpu_cores // tot_host_workers))
+        max_thr_cap = 10 if (vram_tot < 22.0 and cell_workers == 1) else 6
+        torch_threads = max(2, min(max_thr_cap, cpu_cores // tot_host_workers))
 
         card = GPUCardSpec(
             card_uid=f"{sid}:gpu{g_idx}",
@@ -699,6 +727,22 @@ class DynamicGPUPoolManager:
         ]
         if not self.cards:
             raise RuntimeError("GPU Pool manifest contains 0 active configured GPU cards!")
+
+        srv_cores_map = {
+            str(s.get("server_id")): int(s.get("cpu_cores", 16))
+            for s in manifest.get("servers", [])
+        }
+        cards_per_srv: Dict[str, int] = {}
+        for c in self.cards:
+            cards_per_srv[c.server_id] = cards_per_srv.get(c.server_id, 0) + 1
+        for c in self.cards:
+            if c.vram_total_gb < 22.0 or self.pool_cfg.get("single_worker_per_gpu", False):
+                c.primary_slots = 1
+                c.allow_merge_burst = False
+                c.remote_cell_workers = 1
+                n_c = max(1, cards_per_srv.get(c.server_id, 1))
+                h_cores = srv_cores_map.get(c.server_id, 16)
+                c.remote_torch_threads = max(4, min(10, h_cores // n_c))
 
     @classmethod
     def from_workflow_config(
@@ -860,12 +904,25 @@ class DynamicGPUPoolManager:
         base["gpu_name"] = card.gpu_name
         base["remote_python"] = card.remote_python
         base["remote_work_root"] = card.remote_work_root
-        if subslot_kind == "merge_burst":
+        if self.pool_cfg.get("single_worker_per_gpu", False):
+            base["remote_cell_workers"] = 1
+            base["remote_torch_threads"] = min(6, card.remote_torch_threads)
+        elif card.vram_total_gb < 22.0:
+            # 16 GB FP64 GPUs (Tesla P100-16GB / V100-16GB): strictly enforce 1 shard worker
+            # per physical card (~6.8-7.8 GiB / 15.89 GiB peak VRAM on D=384/512 at B=50)
+            # with up to 10 CPU threads for fast LAPACK eigensolvers and zero VRAM OOMs.
+            base["remote_cell_workers"] = 1
+            base["remote_torch_threads"] = max(4, min(10, card.remote_torch_threads))
+        elif subslot_kind == "merge_burst":
             base["remote_cell_workers"] = 1
             base["remote_torch_threads"] = max(2, card.remote_torch_threads // 2)
         elif phase == "macro-and-merge":
-            is_fp64_dc = any(tag in card.gpu_name.upper() for tag in ("A100", "H100", "H200", "V100", "A800", "H800"))
-            base["remote_cell_workers"] = max(4 if is_fp64_dc else 3, card.remote_cell_workers)
+            is_fp64_dc = any(
+                tag in card.gpu_name.upper()
+                for tag in ("A100", "H100", "H200", "V100", "P100", "A800", "H800")
+            )
+            max_mac_workers = 4 if is_fp64_dc else 3
+            base["remote_cell_workers"] = max(max_mac_workers, card.remote_cell_workers)
             base["remote_torch_threads"] = max(2, min(4, card.remote_torch_threads))
         else:
             base["remote_cell_workers"] = card.remote_cell_workers
@@ -953,7 +1010,7 @@ class DynamicGPUPoolManager:
                 # while prioritizing faster high-VRAM datacenter GPUs (RTX 6000D / A100-40GB) on ties & beyond 3 rounds!
                 def _fp64_tier(c: GPUCardSpec) -> int:
                     gn = c.gpu_name.upper()
-                    if any(tag in gn for tag in ("A100", "H100", "H200", "V100", "A800", "H800")):
+                    if any(tag in gn for tag in ("A100", "H100", "H200", "V100", "P100", "A800", "H800")):
                         return 0
                     return 1 if c.vram_total_gb >= 20.0 else 2
 

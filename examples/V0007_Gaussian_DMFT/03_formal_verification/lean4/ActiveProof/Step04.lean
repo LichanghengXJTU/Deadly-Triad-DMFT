@@ -7,8 +7,8 @@ namespace V0007Cert
 open DMFTFoundations
 
 theorem v0007_step04_gaussian_bilinear_expansion
-    (D K_dim : ℕ) (L_mat : Mat) (q : Vec)
-    (N M : ℕ) (KB : KernelBlocks)
+    (N M D K_dim : ℕ)
+    (KB : KernelBlocks) (L_mat : Mat) (q : Vec)
     (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ)
     (w_R : Vec) (X Xhat : Param3)
     (hsym_pp : ∀ i j, i < N → j < N → KB.mat_pp i j = KB.mat_pp j i)

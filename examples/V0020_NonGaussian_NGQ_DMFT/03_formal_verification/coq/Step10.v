@@ -1,62 +1,25 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition nc10_zbar (p1 p2 : R) (z1 z2 : Vec) : Vec :=
-  fun i => p1 * z1 i + p2 * z2 i.
-
-Definition nc10_dbar (p1 p2 : R) (d1 d2 : Vec) : Vec :=
-  fun i => p1 * d1 i + p2 * d2 i.
-
-Definition nc10_za (p1 p2 : R) (z1 z2 : Vec) : Vec :=
-  fun i => z1 i - nc10_zbar p1 p2 z1 z2 i.
-
-Definition nc10_zb (p1 p2 : R) (z1 z2 : Vec) : Vec :=
-  fun i => z2 i - nc10_zbar p1 p2 z1 z2 i.
-
-Definition nc10_da (p1 p2 : R) (d1 d2 : Vec) : Vec :=
-  fun i => d1 i - nc10_dbar p1 p2 d1 d2 i.
-
-Definition nc10_db (p1 p2 : R) (d1 d2 : Vec) : Vec :=
-  fun i => d2 i - nc10_dbar p1 p2 d1 d2 i.
-
-Definition nc10_SigZZ (p1 p2 : R) (z1 z2 : Vec) : nat -> nat -> R :=
-  fun i j =>
-    p1 * (nc10_za p1 p2 z1 z2 i * nc10_za p1 p2 z1 z2 j) +
-    p2 * (nc10_zb p1 p2 z1 z2 i * nc10_zb p1 p2 z1 z2 j).
-
-Definition nc10_SigDD (p1 p2 : R) (d1 d2 : Vec) : nat -> nat -> R :=
-  fun i j =>
-    p1 * (nc10_da p1 p2 d1 d2 i * nc10_da p1 p2 d1 d2 j) +
-    p2 * (nc10_db p1 p2 d1 d2 i * nc10_db p1 p2 d1 d2 j).
-
-Definition nc10_C (p1 p2 : R) (z1 z2 d1 d2 : Vec) : nat -> nat -> R :=
-  fun i j =>
-    p1 * (nc10_za p1 p2 z1 z2 i * nc10_da p1 p2 d1 d2 j) +
-    p2 * (nc10_zb p1 p2 z1 z2 i * nc10_db p1 p2 d1 d2 j).
-
-Definition nc10_Ctr (p1 p2 : R) (z1 z2 d1 d2 : Vec) : nat -> nat -> R :=
-  fun i j =>
-    p1 * (nc10_da p1 p2 d1 d2 i * nc10_za p1 p2 z1 z2 j) +
-    p2 * (nc10_db p1 p2 d1 d2 i * nc10_zb p1 p2 z1 z2 j).
-
-Definition nc10_SigNext (p1 p2 : R) (z1 z2 d1 d2 : Vec) : nat -> nat -> R :=
-  fun i j =>
-    p1 * ((nc10_za p1 p2 z1 z2 i + nc10_da p1 p2 d1 d2 i) *
-          (nc10_za p1 p2 z1 z2 j + nc10_da p1 p2 d1 d2 j)) +
-    p2 * ((nc10_zb p1 p2 z1 z2 i + nc10_db p1 p2 d1 d2 i) *
-          (nc10_zb p1 p2 z1 z2 j + nc10_db p1 p2 d1 d2 j)).
-
 Theorem v0020_ngq_step10_frechet_covariance_evolution :
-  forall (p1 p2 : R) (z1 z2 d1 d2 : Vec) (i j : nat),
-    nc10_SigNext p1 p2 z1 z2 d1 d2 i j =
-    nc10_SigZZ p1 p2 z1 z2 i j +
-    nc10_C p1 p2 z1 z2 d1 d2 i j +
-    nc10_Ctr p1 p2 z1 z2 d1 d2 i j +
-    nc10_SigDD p1 p2 d1 d2 i j.
+  forall (Q : nat) (wq : Vec) (z dz : nat -> Vec) (i k : nat),
+    let z_bar := fun r : nat => sumN Q (fun q : nat => wq q * z q r) in
+    let dz_bar := fun r : nat => sumN Q (fun q : nat => wq q * dz q r) in
+    let Sig_zz := fun r s : nat =>
+      sumN Q (fun q : nat => wq q * (z q r - z_bar r) * (z q s - z_bar s)) in
+    let C_ng := fun r s : nat =>
+      sumN Q (fun q : nat => wq q * (z q r - z_bar r) * (dz q s - dz_bar s)) in
+    let Sig_dd := fun r s : nat =>
+      sumN Q (fun q : nat => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s)) in
+    let M_next := fun r s : nat =>
+      Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s in
+    (sumN Q (fun q : nat => wq q * (z q i + dz q i)) = z_bar i + dz_bar i) /\
+    (sumN Q (fun q : nat =>
+       wq q * ((z q i + dz q i) - (z_bar i + dz_bar i)) *
+              ((z q k + dz q k) - (z_bar k + dz_bar k))) = M_next i k) /\
+    (M_next k i = M_next i k).
 Proof.
-  intros p1 p2 z1 z2 d1 d2 i j.
-  unfold nc10_SigNext, nc10_SigZZ, nc10_C, nc10_Ctr, nc10_SigDD,
-         nc10_za, nc10_zb, nc10_da, nc10_db, nc10_zbar, nc10_dbar.
-  ring.
+  intros Q wq z dz i k.
+  exact (eq47_ngq_frechet_mean_and_symmetric_covariance_evolution Q wq z dz i k).
 Qed.

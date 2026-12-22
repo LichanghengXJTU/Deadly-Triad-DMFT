@@ -1,139 +1,98 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
-From V0001DMFT Require Import Step07_08_Saddle_Causality_HST.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition Hstar07 (Hhat dH : R) : R := Hhat + (dH - dH).
-Definition Ustar07 (Uhat dU : R) : R := Uhat + (dU - dU).
-Definition Qstar07 (Qhat dQ : R) : R := Qhat + (dQ - dQ).
-Definition Ucausal07 (dU : R) : R := dU - dU.
-Definition LHstar07 (a : R) : R := a - a.
-Definition LQstar07 (a : R) : R := a - a.
-Definition LUstar07 (I dLU : R) : R := (1 / 2) * I + (dLU - dLU).
-Definition sumQ07 (sumH : R) : R := - sumH.
-Definition S_pair_reduced07 (sumH Lambda : R) : R :=
-  (- (1 / 2)) * (sumH + sumQ07 sumH) + Lambda * (sumH + sumQ07 sumH).
+Definition Step07_feature_embed (Srows : nat) (inv_s : R) (Phi : Mat) (c : Vec) : Vec :=
+  fun r => inv_s * sumN Srows (fun s => Phi s r * c s).
 
-Definition w1_s (s phi11 phi21 c1 c2 : R) : R :=
-  (1 / s) * (phi11 * c1 + phi21 * c2).
+Definition Step07_kernel_span_output (Srows Nfeat : nat) (inv_s : R) (Phi : Mat) (c : Vec) : Vec :=
+  fun s => inv_s * sumN Nfeat (fun r => Phi s r * Step07_feature_embed Srows inv_s Phi c r).
 
-Definition w2_s (s phi12 phi22 c1 c2 : R) : R :=
-  (1 / s) * (phi12 * c1 + phi22 * c2).
+Definition Step07_kernel_image (Srows Nfeat : nat) (inv_s : R) (Phi : Mat) (c : Vec) : Vec :=
+  fun s => sumN Srows (fun t => gram_from_Phi Nfeat (inv_s * inv_s) Phi s t * c t).
 
-Definition Vw1_s (s phi11 phi12 phi21 phi22 c1 c2 : R) : R :=
-  (1 / s) * (phi11 * w1_s s phi11 phi21 c1 c2 +
-             phi12 * w2_s s phi12 phi22 c1 c2).
-
-Definition Vw2_s (s phi11 phi12 phi21 phi22 c1 c2 : R) : R :=
-  (1 / s) * (phi21 * w1_s s phi11 phi21 c1 c2 +
-             phi22 * w2_s s phi12 phi22 c1 c2).
-
-Definition K11_N (Ndim phi11 phi12 : R) : R :=
-  (1 / Ndim) * (phi11 * phi11 + phi12 * phi12).
-
-Definition K12_N (Ndim phi11 phi12 phi21 phi22 : R) : R :=
-  (1 / Ndim) * (phi11 * phi21 + phi12 * phi22).
-
-Definition K21_N (Ndim phi11 phi12 phi21 phi22 : R) : R :=
-  (1 / Ndim) * (phi21 * phi11 + phi22 * phi12).
-
-Definition K22_N (Ndim phi21 phi22 : R) : R :=
-  (1 / Ndim) * (phi21 * phi21 + phi22 * phi22).
-
-Definition Kcw1_N (Ndim phi11 phi12 phi21 phi22 c1 c2 : R) : R :=
-  K11_N Ndim phi11 phi12 * c1 +
-  K12_N Ndim phi11 phi12 phi21 phi22 * c2.
-
-Definition Kcw2_N (Ndim phi11 phi12 phi21 phi22 c1 c2 : R) : R :=
-  K21_N Ndim phi11 phi12 phi21 phi22 * c1 +
-  K22_N Ndim phi21 phi22 * c2.
-
-Lemma kernel_projection_left :
-  forall (s Ndim phi11 phi12 phi21 phi22 c1 c2 : R),
-    s <> 0 ->
-    s * s = Ndim ->
-    Vw1_s s phi11 phi12 phi21 phi22 c1 c2 =
-    Kcw1_N Ndim phi11 phi12 phi21 phi22 c1 c2.
+Lemma Step07_kernel_span_projection :
+  forall (Srows Nfeat : nat) (inv_s : R) (Phi : Mat) (c : Vec) (s : nat),
+    Step07_kernel_span_output Srows Nfeat inv_s Phi c s =
+    Step07_kernel_image Srows Nfeat inv_s Phi c s.
 Proof.
-  intros s Ndim phi11 phi12 phi21 phi22 c1 c2 Hs_ne Hs_sq.
-  unfold Vw1_s, Kcw1_N, K11_N, K12_N, w1_s, w2_s.
-  replace Ndim with (s * s) by lra.
-  field; repeat split; nra.
-Qed.
-
-Lemma kernel_projection_right :
-  forall (s Ndim phi11 phi12 phi21 phi22 c1 c2 : R),
-    s <> 0 ->
-    s * s = Ndim ->
-    Vw2_s s phi11 phi12 phi21 phi22 c1 c2 =
-    Kcw2_N Ndim phi11 phi12 phi21 phi22 c1 c2.
-Proof.
-  intros s Ndim phi11 phi12 phi21 phi22 c1 c2 Hs_ne Hs_sq.
-  unfold Vw2_s, Kcw2_N, K21_N, K22_N, w1_s, w2_s.
-  replace Ndim with (s * s) by lra.
-  field; repeat split; nra.
+  intros Srows Nfeat inv_s Phi c s.
+  unfold Step07_kernel_span_output, Step07_feature_embed,
+         Step07_kernel_image, gram_from_Phi.
+  rewrite <- (sumN_scale_l Nfeat inv_s
+       (fun r => Phi s r * (inv_s * sumN Srows (fun t => Phi t r * c t)))).
+  assert (Hinner :
+    forall r,
+      inv_s * (Phi s r * (inv_s * sumN Srows (fun t => Phi t r * c t))) =
+      sumN Srows (fun t => inv_s * (Phi s r * (inv_s * (Phi t r * c t))))).
+  { intros r.
+    rewrite <- (sumN_scale_l Srows inv_s (fun t => Phi t r * c t)).
+    rewrite <- (sumN_scale_l Srows (Phi s r)
+                  (fun t => inv_s * (Phi t r * c t))).
+    rewrite <- (sumN_scale_l Srows inv_s
+                  (fun t => Phi s r * (inv_s * (Phi t r * c t)))).
+    reflexivity. }
+  transitivity (sumN Nfeat
+    (fun r => sumN Srows
+       (fun t => inv_s * (Phi s r * (inv_s * (Phi t r * c t)))))).
+  - apply sumN_ext; intros r Hr; apply Hinner.
+  - rewrite sumN_comm.
+    apply sumN_ext; intros t Ht.
+    rewrite <- (sumN_scale_l Nfeat (inv_s * inv_s)
+                  (fun r => Phi s r * Phi t r)).
+    rewrite <- (sumN_scale_r Nfeat (c t)
+                  (fun r => (inv_s * inv_s) * (Phi s r * Phi t r))).
+    apply sumN_ext; intros r Hr.
+    ring.
 Qed.
 
 Theorem v0002_step07_causal_saddle_reduction :
-  forall (N M : nat) (KB : KernelBlocks)
-         (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : R)
-         (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : R)
-         (LUwd LUwt LUpd LUpt LUmd LUmt : R)
-         (w_R : Vec) (X Xhat : Param3)
-         (hHat uHat qHat aH aU dH dU dQ aL dLU I sumH : R)
-         (Ndim phi11 phi12 phi21 phi22 c1 c2 : R),
-  0 < Ndim ->
-  Hstar07 hHat dH - hHat = 0 /\
-  Ustar07 uHat dU - uHat = 0 /\
-  Qstar07 qHat dQ - qHat = 0 /\
-  Ucausal07 dU = 0 /\
-  LHstar07 aH = 0 /\
-  LQstar07 aU = 0 /\
-  LUstar07 I dLU = (1 / 2) * I /\
-  sumH + sumQ07 sumH = 0 /\
-  S_pair_reduced07 sumH aL = 0 /\
-  S_pair_reduced07 sumH aL = (- (1 / 2)) * (sumH + sumQ07 sumH) /\
-  S_collective_pair B_r
-    (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
-    (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) = 0 /\
-  Vw1_s (sqrt Ndim) phi11 phi12 phi21 phi22 c1 c2 =
-    Kcw1_N Ndim phi11 phi12 phi21 phi22 c1 c2 /\
-  Vw2_s (sqrt Ndim) phi11 phi12 phi21 phi22 c1 c2 =
-    Kcw2_N Ndim phi11 phi12 phi21 phi22 c1 c2.
+  forall (Srows N M : nat) (KB : KernelBlocks)
+    (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : R)
+    (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : R)
+    (LUwd LUwt LUpd LUpt LUmd LUmt : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (Phi Psi : Mat) (c_w c_pi : Vec),
+  let OP0 := zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm in
+  let L0 := zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt in
+  ( S_collective_pair B_r OP0 L0 = 0
+    /\ S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu OP0 L0 =
+         - (1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt)
+    /\ S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP0 L0 =
+       - B_r * (LUwd * r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat)
+              + LUwt * r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X)
+              + LUpd * r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat)
+              + LUpt * r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat)
+              + LUmd * r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat)
+              + LUmt * r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat))
+       - (1 / 2) * (kw ^ 2 * Qww * blin N N (mat_pp KB) (p_w Xhat) (p_w Xhat)
+                  + kpi ^ 2 * Qpp * blin M M (mat_ss KB) (p_pi Xhat) (p_pi Xhat)
+                  + kmu ^ 2 * Qmm * blin M M (mat_ss KB) (p_mu Xhat) (p_mu Xhat)
+                  + 2 * kw * kpi * Qwp * blin N M (mat_ppsi KB) (p_w Xhat) (p_pi Xhat)
+                  + 2 * kw * kmu * Qwm * blin N M (mat_ppsi KB) (p_w Xhat) (p_mu Xhat)
+                  + 2 * kpi * kmu * Qpm * blin M M (mat_ss KB) (p_pi Xhat) (p_mu Xhat))
+    /\ (forall s : nat,
+          Step07_kernel_span_output Srows N inv_sN Phi c_w s =
+          Step07_kernel_image Srows N inv_sN Phi c_w s)
+    /\ (forall s : nat,
+          Step07_kernel_span_output Srows M inv_sM Psi c_pi s =
+          Step07_kernel_image Srows M inv_sM Psi c_pi s)
+  ).
 Proof.
-  intros N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
+  intros Srows N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
          Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
-         LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat
-         hHat uHat qHat aH aU dH dU dQ aL dLU I sumH
-         Ndim phi11 phi12 phi21 phi22 c1 c2 Hpos.
-  repeat split.
-  - unfold Hstar07. ring.
-  - unfold Ustar07. ring.
-  - unfold Qstar07. ring.
-  - unfold Ucausal07. ring.
-  - unfold LHstar07. ring.
-  - unfold LQstar07. ring.
-  - unfold LUstar07. field; lra.
-  - unfold sumQ07. ring.
-  - unfold S_pair_reduced07, sumQ07. field; lra.
-  - unfold S_pair_reduced07, sumQ07. field; lra.
-  - destruct (eq16_causal_saddle_traj_and_susceptibility_reduction
-       N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
-       Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
-       LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat)
-      as [Htraj [Hpair HAC]].
-    exact Hpair.
-  - apply kernel_projection_left.
-    + intro Hzero.
-      assert (Hsqrtpos : 0 < sqrt Ndim) by (apply sqrt_lt_R0; lra).
-      rewrite Hzero in Hsqrtpos.
-      lra.
-    + apply sqrt_sqrt. lra.
-  - apply kernel_projection_right.
-    + intro Hzero.
-      assert (Hsqrtpos : 0 < sqrt Ndim) by (apply sqrt_lt_R0; lra).
-      rewrite Hzero in Hsqrtpos.
-      lra.
-    + apply sqrt_sqrt. lra.
+         LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat Phi Psi c_w c_pi.
+  pose proof (eq16_causal_saddle_traj_and_susceptibility_reduction
+    N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
+    Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+    LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat) as Heq16.
+  cbv zeta in Heq16.
+  destruct Heq16 as [Htraj [Hpair Hac]].
+  cbv zeta.
+  repeat match goal with |- _ /\ _ => split end.
+  - exact Hpair.
+  - exact Htraj.
+  - exact Hac.
+  - intros s; apply Step07_kernel_span_projection.
+  - intros s; apply Step07_kernel_span_projection.
 Qed.

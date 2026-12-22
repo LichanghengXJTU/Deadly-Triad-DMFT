@@ -1,27 +1,42 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0035_ngq_step08_functional_measure_pushforward :
-  forall (s11 s12 s22 x1 x2 w1 w2 t12 t22 : R),
-    s11 * s22 - s12 ^ 2 <> 0 ->
-    (x1 * ((s22 * x1 - s12 * x2) / (s11 * s22 - s12 ^ 2)) +
-     x2 * ((s11 * x2 - s12 * x1) / (s11 * s22 - s12 ^ 2))
-     = (s22 * x1 ^ 2 - 2 * s12 * x1 * x2 + s11 * x2 ^ 2) /
-       (s11 * s22 - s12 ^ 2)) /\
-    (((1 - t12) * w1 + (1 - t22) * w2) +
-     (t12 * w1 + t22 * w2) = w1 + w2) /\
-    (w1 + w2 = 1 ->
-     (((1 - t12) * w1 + (1 - t22) * w2) +
-      (t12 * w1 + t22 * w2) = 1)).
+  forall (Hdd Hdt Htt uD utau : R) (Q S_cnt : nat)
+         (wq : Vec) (ind_state : nat -> nat -> R)
+         (z_next : nat -> Vec) (i k : nat),
+    Hdd * Htt - Hdt ^ 2 <> 0 ->
+    sumN Q wq = 1 ->
+    (forall q, (q < Q)%nat -> sumN S_cnt (fun s => ind_state q s) = 1) ->
+    (let detH := Hdd * Htt - Hdt ^ 2 in
+     let aD := (Htt * uD - Hdt * utau) / detH in
+     let atau := (- Hdt * uD + Hdd * utau) / detH in
+     - (1 / 2) * (uD * aD + utau * atau) =
+     - (1 / (2 * detH)) *
+       (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2))
+    /\
+    sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s)) = 1
+    /\
+    sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s * z_next q i)) =
+      sumN Q (fun q => wq q * z_next q i)
+    /\
+    sumN S_cnt
+      (fun s => sumN Q (fun q => wq q * ind_state q s *
+                             (z_next q i * z_next q k))) =
+      sumN Q (fun q => wq q * (z_next q i * z_next q k)).
 Proof.
-  intros s11 s12 s22 x1 x2 w1 w2 t12 t22 Hdet.
-  split.
-  - field; exact Hdet.
-  - split.
-    + ring.
-    + intros Hw.
-      replace (((1 - t12) * w1 + (1 - t22) * w2) +
-               (t12 * w1 + t22 * w2)) with (w1 + w2) by ring.
-      exact Hw.
+  intros Hdd Hdt Htt uD utau Q S_cnt wq ind_state z_next i k Hdet Hw Hind.
+  pose proof (eq46_functional_particle_pushforward_conservation
+                Q S_cnt wq ind_state z_next i k Hw Hind) as H46.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - simpl.
+    exact (proj2 (proj2
+      (eq17_traj_2d_fourier_hst_completion_of_squares
+         Hdd Hdt Htt uD utau 0 0 Hdet))).
+  - destruct H46 as [H1 [H2 H3]]; exact H1.
+  - destruct H46 as [H1 [H2 H3]]; exact H2.
+  - destruct H46 as [H1 [H2 H3]]; exact H3.
 Qed.

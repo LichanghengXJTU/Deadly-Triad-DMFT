@@ -1,96 +1,102 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition S_collective_pair (B LH LQ U H Q LU : R) : R :=
-  - (B / 2) * LH * H - B * LU * U - (B / 2) * LQ * Q.
-
-Definition S_t_derivative_at_zero
-  (B dLH dLU dLQ H U Q h r Fsq : R) : R :=
-  - (B / 2) * dLH * H - B * dLU * U - (B / 2) * dLQ * Q
-  + (B / 2) * dLH * h + B * dLU * r + (B / 2) * dLQ * Fsq
-  + (B * dLH * (H - h) + 2 * B * dLU * (U - r) + B * dLQ * (Q - Fsq)).
-
-Definition self_consistency_variation
-  (B dLH dLU dLQ H U Q h r Fsq : R) : R :=
-  (B / 2) * dLH * (H - h) + B * dLU * (U - r)
-  + (B / 2) * dLQ * (Q - Fsq).
-
-Definition kernel_lhs (p11 p12 p21 p22 cw1 cw2 s : R) : R :=
-  (1 / s) *
-    (p11 * ((1 / s) * (p11 * cw1 + p21 * cw2)) +
-     p12 * ((1 / s) * (p12 * cw1 + p22 * cw2))).
-
-Definition kernel_rhs (p11 p12 p21 p22 cw1 cw2 N : R) : R :=
-  (1 / N) *
-    (((p11 * p11 + p12 * p12) * cw1) +
-     ((p11 * p21 + p12 * p22) * cw2)).
-
-Lemma step07_pair_zero :
-  forall B LH LQ U H Q LU : R,
-    LH = 0 -> LQ = 0 -> U = 0 ->
-    S_collective_pair B LH LQ U H Q LU = 0.
-Proof.
-  intros B LH LQ U H Q LU HL HQ HU.
-  unfold S_collective_pair.
-  rewrite HL, HQ, HU.
-  ring.
-Qed.
-
-Lemma step07_gateaux_variation :
-  forall B dLH dLU dLQ H U Q h r Fsq : R,
-    S_t_derivative_at_zero B dLH dLU dLQ H U Q h r Fsq =
-    self_consistency_variation B dLH dLU dLQ H U Q h r Fsq.
-Proof.
-  intros.
-  unfold S_t_derivative_at_zero, self_consistency_variation.
-  field; lra.
-Qed.
-
-Lemma step07_variation_zero :
-  forall B dLH dLU dLQ H U Q h r Fsq : R,
-    H = h -> U = r -> Q = Fsq ->
-    self_consistency_variation B dLH dLU dLQ H U Q h r Fsq = 0.
-Proof.
-  intros B dLH dLU dLQ H U Q h r Fsq HH HU HQ.
-  unfold self_consistency_variation.
-  rewrite HH, HU, HQ.
-  ring.
-Qed.
-
-Lemma step07_kernel_span :
-  forall p11 p12 p21 p22 cw1 cw2 N s : R,
-    N <> 0 -> s <> 0 -> s * s = N ->
-    kernel_lhs p11 p12 p21 p22 cw1 cw2 s =
-    kernel_rhs p11 p12 p21 p22 cw1 cw2 N.
-Proof.
-  intros p11 p12 p21 p22 cw1 cw2 N s _HN Hs0 Hsq.
-  assert (Hs2 : s * s <> 0).
-  { intro H.
-    apply Hs0.
-    destruct (Rmult_integral s s H) as [H0 | H0]; exact H0. }
-  unfold kernel_lhs, kernel_rhs.
-  rewrite <- Hsq.
-  field; try assumption; lra.
-Qed.
-
 Theorem v0038_step07_causal_saddle_reduction :
-  forall (B LH LQ LU U H Q dLH dLU dLQ h r Fsq
-          p11 p12 p21 p22 cw1 cw2 N s : R),
-    (LH = 0 -> LQ = 0 -> U = 0 ->
-       S_collective_pair B LH LQ U H Q LU = 0)
-    /\ (S_t_derivative_at_zero B dLH dLU dLQ H U Q h r Fsq =
-        self_consistency_variation B dLH dLU dLQ H U Q h r Fsq)
-    /\ (H = h -> U = r -> Q = Fsq ->
-        self_consistency_variation B dLH dLU dLQ H U Q h r Fsq = 0)
-    /\ (N <> 0 -> s <> 0 -> s * s = N ->
-        kernel_lhs p11 p12 p21 p22 cw1 cw2 s =
-        kernel_rhs p11 p12 p21 p22 cw1 cw2 N).
+  forall (N M Kdim : nat) (KB : KernelBlocks)
+    (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : R)
+    (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : R)
+    (LUwd LUwt LUpd LUpt LUmd LUmt : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (Phi : Mat) (inv_Phi : R) (c_phi : Vec),
+    let OP0 := zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm in
+    let L0 := zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt in
+    S_collective_pair B_r OP0 L0 = 0 /\
+    (forall s : nat,
+      inv_Phi * sumN N (fun j : nat =>
+        Phi s j * (inv_Phi * sumN Kdim (fun t : nat => Phi t j * c_phi t)))
+      = sumN Kdim (fun t : nat =>
+          gram_from_Phi N (inv_Phi * inv_Phi) Phi s t * c_phi t)).
 Proof.
-  intros B LH LQ LU U H Q dLH dLU dLQ h r Fsq
-         p11 p12 p21 p22 cw1 cw2 N s.
-  repeat split.
-  - apply step07_pair_zero.
-  - apply step07_gateaux_variation.
-  - apply step07_variation_zero.
-  - apply step07_kernel_span.
+  intros N M Kdim KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
+         Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+         LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat Phi inv_Phi c_phi.
+  cbv zeta.
+  repeat match goal with |- _ /\ _ => split end.
+  - pose proof (eq16_causal_saddle_traj_and_susceptibility_reduction
+        N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
+        Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+        LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat) as Heq16.
+    cbv zeta in Heq16.
+    destruct Heq16 as [Htraj [Hpair Hac]].
+    exact Hpair.
+  - intros s.
+    unfold gram_from_Phi.
+    assert (HL :
+      inv_Phi * sumN N (fun j : nat =>
+        Phi s j * (inv_Phi * sumN Kdim (fun t : nat => Phi t j * c_phi t)))
+      = (inv_Phi * inv_Phi) * sumN N (fun j : nat =>
+          Phi s j * sumN Kdim (fun t : nat => Phi t j * c_phi t))).
+    {
+      assert (Hext :
+        sumN N (fun j : nat =>
+          Phi s j * (inv_Phi * sumN Kdim (fun t : nat => Phi t j * c_phi t)))
+        = sumN N (fun j : nat =>
+            inv_Phi * (Phi s j * sumN Kdim (fun t : nat => Phi t j * c_phi t)))).
+      { apply sumN_ext. intros j Hj. ring. }
+      rewrite Hext.
+      rewrite sumN_scale_l.
+      ring.
+    }
+    assert (HR :
+      sumN Kdim (fun t : nat =>
+        ((inv_Phi * inv_Phi) * sumN N (fun j : nat => Phi s j * Phi t j)) * c_phi t)
+      = (inv_Phi * inv_Phi) * sumN N (fun j : nat =>
+          Phi s j * sumN Kdim (fun t : nat => Phi t j * c_phi t))).
+    {
+      assert (HR1 :
+        sumN Kdim (fun t : nat =>
+          ((inv_Phi * inv_Phi) * sumN N (fun j : nat => Phi s j * Phi t j)) * c_phi t)
+        = (inv_Phi * inv_Phi) * sumN Kdim (fun t : nat =>
+            (sumN N (fun j : nat => Phi s j * Phi t j)) * c_phi t)).
+      {
+        transitivity (sumN Kdim (fun t : nat =>
+          (inv_Phi * inv_Phi) *
+            ((sumN N (fun j : nat => Phi s j * Phi t j)) * c_phi t))).
+        { apply sumN_ext. intros t Ht. ring. }
+        rewrite sumN_scale_l.
+        reflexivity.
+      }
+      rewrite HR1.
+      assert (HR2 :
+        sumN Kdim (fun t : nat =>
+          (sumN N (fun j : nat => Phi s j * Phi t j)) * c_phi t)
+        = sumN Kdim (fun t : nat =>
+            sumN N (fun j : nat => (Phi s j * Phi t j) * c_phi t))).
+      {
+        apply sumN_ext. intros t Ht.
+        rewrite <- (sumN_scale_r N (c_phi t) (fun j : nat => Phi s j * Phi t j)).
+        reflexivity.
+      }
+      rewrite HR2.
+      rewrite (sumN_comm Kdim N (fun t j => (Phi s j * Phi t j) * c_phi t)).
+      assert (Hinner :
+        sumN N (fun j : nat =>
+          sumN Kdim (fun t : nat => (Phi s j * Phi t j) * c_phi t))
+        = sumN N (fun j : nat =>
+            Phi s j * sumN Kdim (fun t : nat => Phi t j * c_phi t))).
+      {
+        apply sumN_ext. intros j Hj.
+        transitivity (sumN Kdim (fun t : nat =>
+          Phi s j * (Phi t j * c_phi t))).
+        { apply sumN_ext. intros t Ht. ring. }
+        rewrite sumN_scale_l.
+        reflexivity.
+      }
+      rewrite Hinner.
+      reflexivity.
+    }
+    rewrite HL.
+    symmetry.
+    exact HR.
 Qed.

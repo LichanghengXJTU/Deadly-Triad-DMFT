@@ -7,13 +7,33 @@ namespace V0033Cert
 open DMFTFoundations
 
 theorem v0033_ngq_step01_markov_trace_fgf
-    {Ω : Type*} (E : NormExpectation Ω) (L N M : ℕ)
-    (X_traj : Ω → ℕ → Param3) (p0 p1 p00 p11 : ℝ) :
-    (p0 * p00 + p1 * (1 - p11)) +
-        (p0 * (1 - p00) + p1 * p11) = p0 + p1 ∧
-      FGF_Z E L N M X_traj zero_sources = ⟨1, 0⟩ := by
+    (S_cnt : ℕ)
+    (p_cur : ℕ → ℝ)
+    (P_mu : ℕ → ℕ → ℝ)
+    (hp_sum : sumN S_cnt p_cur = 1)
+    (hP_row : ∀ s, s < S_cnt → sumN S_cnt (fun sp => P_mu s sp) = 1)
+    {Omega : Type*} (E : NormExpectation Omega)
+    (L N M : ℕ) (X_traj : Omega → ℕ → Param3) :
+    (sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) = 1) ∧
+    (FGF_Z E L N M X_traj zero_sources = ⟨1, 0⟩) := by
   constructor
-  · ring
+  · calc
+      sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp))
+          = sumN S_cnt (fun s => sumN S_cnt (fun sp => p_cur s * P_mu s sp)) := by
+              exact (sumN_comm S_cnt S_cnt (fun s sp => p_cur s * P_mu s sp)).symm
+      _ = sumN S_cnt (fun s => p_cur s * sumN S_cnt (fun sp => P_mu s sp)) := by
+              apply sumN_ext
+              intro s _
+              exact sumN_scale_l S_cnt (p_cur s) (fun sp => P_mu s sp)
+      _ = sumN S_cnt (fun s => p_cur s * 1) := by
+              apply sumN_ext
+              intro s hs
+              rw [hP_row s hs]
+      _ = sumN S_cnt p_cur := by
+              apply sumN_ext
+              intro s _
+              rw [mul_one]
+      _ = 1 := hp_sum
   · exact eq05_fgf_zero_source_normalization E L N M X_traj
 
 end V0033Cert

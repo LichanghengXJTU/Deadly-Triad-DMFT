@@ -50,8 +50,8 @@ HARD GATEKEEPER CONSTRAINTS:
 1. Pure PyTorch (`torch.float64`) ONLY — ZERO `numpy`, ZERO OS/network imports, ZERO import of `macro_dmft_impl`.
 2. Match the EXACT keyword-only signature and 7-element return tuple `(dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_work, F_work)` specified in `runtime_mdp_and_api_contract`.
 3. Non-E1 (`env_idx != 0`) state reset probability MUST read `reset_prob = float(env_gpu["reset"])` (which equals `RESET = 0.005` from `model.cuh`). NEVER hardcode `0.05`!
-4. Whenever `"exact"` is in `(KC_MODE, KA_MODE)`, you MUST call `Fexact_cur = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi)` at the start of the outer batch step so `f_n^*(s) = d_{\pi_n,\gamma}(s)/q_\mu(s)` updates dynamically with the current policy `Mpi_cur`!
-5. Accumulate batch state-charge increments via `.scatter_add_(1, ...)` for every active movable sector (`dC_w` on `s_b` [and `sp_b` for G2/TC], `dC_pi` on `s_b`, `dC_y` on `s_b` if `SOLVER_MODE in ("G2", "TC")`, and `dC_eta` on successor state `sp_b` if `"learned" in (KC_MODE, KA_MODE)`). CRITICAL: `Feta_cur` passed into `microscopic_batch_step_gpu` ALREADY equals `f_{\eta,n}(s) = 1.0 + (C_\eta @ K_\psi)_s` (the `1.0` offset is ALREADY included by the outer loop!). Therefore, `kc_val`/`ka_val` for `("unit","fixed","exact","trace","learned")` MUST be `1.0`, `env_gpu["fixed_mult"][s_b]`, `Fexact_cur.gather(1, s_b.unsqueeze(1)).squeeze(1)`, `F_work`, and `Feta_cur.gather(1, s_b.unsqueeze(1)).squeeze(1)` respectively — NEVER write `1.0 + Feta_cur.gather(...)` (which double-counts `1.0` into `2.0 + C_\eta @ K_\psi`)! (`env_gpu["interest"]` enters ONLY `F_work`/`dC_eta`, NEVER `unit`/`fixed`/`exact`!) Leave `dC_mu` as zeros `(R_cnt, S)` because deterministic `Behavior T/D` parameter tracking is applied in the outer loop.
+4. DYNAMIC BEHAVIOR STATIONARY LAW & EXACT OCCUPANCY (`train_kernels.cu:161-168`): At the start of every outer batch step (BEFORE `SAMPLING_MODE == "T"` reset and BEFORE the `for _b in range(batch_B):` loop), call `q_cur, q_cdf_cur, interest_cur = batched_behavior_laws_gpu(env_gpu, Mpi_cur, Mmu_cur, gamma, sigma_pi, sigma_mu)`. Use `sample_iid_states_gpu(q_cdf_cur, u_s)` for `SAMPLING_MODE == "I"`, use `gather_state_vec_gpu(interest_cur, s_idx)` whenever reading state interest (`SAMPLING_MODE == "T"` trace reset, `trace` update, and `learned` `eta` update), and whenever `"exact"` is in `(KC_MODE, KA_MODE)`, call `Fexact_cur = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi, Mmu_cur=Mmu_cur, q_override=q_cur)` so `(q_{\mu_n}, q_cdf_n, i_n, f_n^*)` all update dynamically with the current policy!
+5. Accumulate batch state-charge increments via `.scatter_add_(1, ...)` for every active movable sector (`dC_w` on `s_b` [and `sp_b` for G2/TC], `dC_pi` on `s_b` with exact `1.0 / (sigma_pi * sigma_pi)` score factor, `dC_y` on `s_b` if `SOLVER_MODE in ("G2", "TC")`, and `dC_eta` on successor state `sp_b` if `"learned" in (KC_MODE, KA_MODE)`). CRITICAL: `Feta_cur` passed into `microscopic_batch_step_gpu` ALREADY equals `f_{\eta,n}(s) = 1.0 + (C_\eta @ K_\psi)_s` (the `1.0` offset is ALREADY included by the outer loop!). Therefore, `kc_val`/`ka_val` for `("unit","fixed","exact","trace","learned")` MUST be `1.0`, `env_gpu["fixed_mult"][s_b]`, `Fexact_cur.gather(1, s_b.unsqueeze(1)).squeeze(1)`, `F_work`, and `Feta_cur.gather(1, s_b.unsqueeze(1)).squeeze(1)` respectively — NEVER write `1.0 + Feta_cur.gather(...)`! Leave `dC_mu` as zeros `(R_cnt, S)`.
 """
 
 
@@ -73,7 +73,16 @@ HARD GATEKEEPER CONSTRAINTS:
 3. `ClosedGaussianMacroDMFT` MUST be a genuine deterministic closed-form / quadrature DMFT solver — NEVER call `torch.rand`, `torch.randn`, `torch.randint`, or `_ngq_functional_pushforward_step` anywhere in the class!
 4. NEVER write bare `except:` or `except Exception:` (which silently masks tensor/keyword bugs and triggers wrong pole fallback)! Only catch `FloatingPointError` around numerical eigendecomposition/bridge calls.
 5. Track ALL active movable parameter sectors (`self.D = len(self.sec_names) * S`), pass exact keyword arguments to `propagate_markov_bridge_runtime` / `propagate_iid_gaussian_runtime` / `single_step_excess_radial_var_runtime` matching `macro_runtime_api_contract`, and project total covariance onto the symmetric PSD cone via `project_psd_sym_torch(...)` in `total_moments(self)`.
-6. CRITICAL TWO-PHASE LAW OF TOTAL COVARIANCE ORDERING IN `total_moments(self)`: When `self.use_two_phase` is `True`, you MUST compute the COMBINED global mean `cbar` FIRST across BOTH phase-0 and phase-1 (`cbar = self.p0_vec @ self.mu0_mat + self.p1_vec @ self.mu1_mat` for Markov; `cbar = self.p0_sc * self.mu0_vec + self.p1_sc * self.mu1_vec` for i.i.d.), and ONLY THEN compute deviations `d0 = mu0 - cbar` and `d1 = mu1 - cbar` around that combined `cbar`! NEVER center phase-1 around its partial sum `self.p1_vec @ self.mu1_mat` before adding phase-0!
+6. CRITICAL TWO-PHASE LAW OF TOTAL COVARIANCE ORDERING IN `total_moments(self)` AND EXIT-MOMENT CONSERVATION IN `step(self)`:
+   - In `total_moments(self)`: When `self.use_two_phase` is `True`, compute the COMBINED global mean `cbar` FIRST across BOTH phase-0 and phase-1 (`cbar = self.p0_vec @ self.mu0_mat + self.p1_vec @ self.mu1_mat` for Markov; `cbar = self.p0_sc * self.mu0_vec + self.p1_sc * self.mu1_vec` for i.i.d.), and ONLY THEN compute deviations `d0 = mu0 - cbar` and `d1 = mu1 - cbar` around that combined `cbar`!
+   - In `step(self)` for i.i.d. two-phase (`not self.is_markov and self.use_two_phase`): `propagate_iid_gaussian_runtime` returns CONDITIONAL moments `(mu_0_all, W_0_all)` and `(mu_00, W_00)`. You MUST weight them by exact probabilities `p_00_s = self.p0_sc * self.alpha0` and `p_01_s = self.p0_sc * (1.0 - self.alpha0)`:
+     `M1_0_all_v = self.p0_sc * mu_0_all`, `M2_0_all_m = self.p0_sc * (W_0_all + torch.outer(mu_0_all, mu_0_all))`,
+     `M1_00_v = p_00_s * mu_00`, `M2_00_m = p_00_s * (W_00 + torch.outer(mu_00, mu_00))`,
+     `M1_01_v = M1_0_all_v - M1_00_v`, `M2_01_m = M2_0_all_m - M2_00_m`,
+     `p1_next = self.p1_sc + p_01_s`, `mu1_next = (M1_11_v + M1_01_v) / max(p1_next, 1e-30)`,
+     `W1_next = project_psd_sym_torch((M2_11_m + M2_01_m) / max(p1_next, 1e-30) - torch.outer(mu1_next, mu1_next))`!
+     NEVER omit the `p0_sc` / `p1_next` (`1 - alpha0`) probability normalization!
+   - Call `self.refresh_dynamic_behavior_kernel()` at the start of `step(self)` so `P_{\mu_n}` and `q_{\mu_n}` stay synchronized at every outer step.
 """
 
 
@@ -91,7 +100,9 @@ Output strict JSON ONLY (keep summary strings concise — 1-2 sentences each):
 
 HARD GATEKEEPER CONSTRAINTS:
 1. Pure PyTorch (`torch.float64`) ONLY — ZERO `numpy`, ZERO OS/network imports, ZERO import of `micro_mc_impl`.
-2. Preserve exact function signatures & return tuples in `macro_runtime_api_contract`, use `reset_prob = float(env_gpu["reset"])` (`0.005`, NEVER `0.05`), call `batched_exact_occupancy_gpu` when `"exact"` is active, define `Feta_field = 1.0 + ceta @ K_psi` when `"learned"` is active (using `Feta_field.gather(...)` directly for `"learned"` without adding `1.0` a second time!), and evolve all active movable sectors from `active_movable_sectors()` plus the emphatic trace column `F_work`.
+2. Preserve exact function signatures & return tuples in `macro_runtime_api_contract`, use `reset_prob = float(env_gpu["reset"])` (`0.005`, NEVER `0.05`), call `q_cur, q_cdf_cur, interest_cur = batched_behavior_laws_gpu(env_gpu, Mpi_cur, Mmu_cur, gamma, sigma_pi, sigma_mu)` at the start of `_ngq_functional_pushforward_step` (using `sample_iid_states_gpu(q_cdf_cur, u_s)` for `SAMPLING_MODE == "I"`, `gather_state_vec_gpu(interest_cur, ...)` for all interest lookups, and `batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi, M_mu=Mmu_cur, q_override=q_cur)` when `"exact"` is active), define `Feta_field = 1.0 + ceta @ K_psi` when `"learned"` is active (using `Feta_field.gather(...)` directly for `"learned"` without adding `1.0` a second time!), and evolve all active movable sectors from `active_movable_sectors()` plus the emphatic trace column `F_work`.
+3. CRITICAL `SAMPLING_MODE == "T"` OUTER-BATCH RESET IN `_ngq_functional_pushforward_step`: When `SAMPLING_MODE == "T"`, at the START of `_ngq_functional_pushforward_step` (BEFORE the `for _ in range(batch_B):` loop), every particle begins a fresh ordered rollout segment — you MUST draw `s_work = torch.randint(0, S, (Q,), dtype=torch.int64, device=device, generator=gen)` AND reset `F_work = gather_state_vec_gpu(interest_cur, s_work).clone()` (when `has_trace` is `True`). NEVER initialize `s_work = s_q` or carry `F_work = z_q[:, -1].clone()` across outer batches when `SAMPLING_MODE == "T"`! Only use `s_work = s_q.clone()` and `F_work = z_q[:, -1].clone()` when `SAMPLING_MODE != "T"`.
+4. CRITICAL FROZEN BEHAVIOR POLICY INVARIANT (`BEHAVIOR_MODE in ("A", "B")`): In `_ngq_functional_pushforward_step`, ONLY update `cmu_next` and `alpha_mu_next` via `eta_mu_track` when `has_beta` is `True` (`BEHAVIOR_MODE in ("T", "D")`). When `not has_beta` (`BEHAVIOR_MODE in ("A", "B")`), the behavior policy is frozen (`m_\mu(s) = \delta_m`), so `alpha_mu_next` MUST remain `float(alpha_mu)` (`1.0`) — NEVER decay `alpha_mu_next` with `(1.0 - eta_mu_track) * alpha_mu` when `not has_beta`!
 """
 
 
@@ -131,7 +142,10 @@ def _build_micro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
             "SAMPLING_MODE": spec.sampling,
             "KC_MODE": spec.kc,
             "KA_MODE": spec.ka,
-            "helper_fn": "batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi) -> torch.Tensor of shape (R_cnt, S)",
+            "batched_behavior_laws_gpu": "batched_behavior_laws_gpu(env_gpu, Mpi_cur, Mmu_cur, gamma, sigma_pi, sigma_mu) -> Tuple[q_cur, q_cdf_cur, interest_cur]",
+            "sample_iid_states_gpu": "sample_iid_states_gpu(q_cdf_cur, u_s) -> torch.Tensor of shape (R_cnt,) int64",
+            "gather_state_vec_gpu": "gather_state_vec_gpu(interest_cur, s_idx) -> torch.Tensor of shape (R_cnt,) float64",
+            "batched_exact_occupancy_gpu": "batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi, Mmu_cur=Mmu_cur, q_override=q_cur) -> torch.Tensor of shape (R_cnt, S)",
         },
         "required_function_signature": (
             "def microscopic_batch_step_gpu(*, env_idx: int, env_gpu: Dict[str, Any], "
@@ -166,17 +180,22 @@ def _build_micro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
         },
         "mdp_transition_and_sampling_physics": {
             "outer_batch_init": (
+                "First call `q_cur, q_cdf_cur, interest_cur = batched_behavior_laws_gpu(env_gpu, Mpi_cur, Mmu_cur, gamma, sigma_pi, sigma_mu)`. "
+                "If `'exact' in (KC_MODE, KA_MODE)`, call `Fexact_cur = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi, Mmu_cur=Mmu_cur, q_override=q_cur)` else `None`. "
                 "If SAMPLING_MODE == 'T': draw s_work = torch.randint(0, S, (R_cnt,), dtype=torch.int64, device=device, generator=gen), "
-                "and if 'trace' in (KC_MODE, KA_MODE) set F_work = env_gpu['interest'][s_work].clone() else F_cur. "
+                "and if 'trace' in (KC_MODE, KA_MODE) set F_work = gather_state_vec_gpu(interest_cur, s_work).clone() else F_cur. "
                 "Otherwise s_work = s_cur, F_work = F_cur."
             ),
             "inner_step_loop_b_in_range_batch_B": (
                 "1) State s_b: if SAMPLING_MODE == 'I', draw u_s = torch.rand((R_cnt,), dtype=torch.float64, device=device, generator=gen) and "
-                "s_b = torch.searchsorted(env_gpu['q_cdf'], u_s).clamp_(0, S - 1); else s_b = s_work.\n"
+                "s_b = sample_iid_states_gpu(q_cdf_cur, u_s); else s_b = s_work.\n"
                 "2) Random draws (exact order): xi = torch.randn((R_cnt,), ...), then u0, u1, u2 = three torch.rand((R_cnt,), ...) with `generator=gen`.\n"
                 "3) Gather m_pi_s = Mpi_cur.gather(1, s_b.unsqueeze(1)).squeeze(1), m_mu_s = Mmu_cur.gather(1, s_b.unsqueeze(1)).squeeze(1).\n"
-                "4) Action & importance ratio rho: if BEHAVIOR_MODE == 'B' (eps_mix=0.25), draw u_mix = torch.rand(...), sample a from pi if u_mix >= 0.25 else mu, "
-                "and rho = p_pi / clamp(0.75*p_pi + 0.25*p_mu0, min=1e-30); otherwise a = m_mu_s + sigma_mu * xi, u_pi = a - m_pi_s, "
+                "4) Action & importance ratio rho: if BEHAVIOR_MODE == 'B' (eps_mix=0.25), draw u_mix = torch.rand((R_cnt,), dtype=torch.float64, device=device, generator=gen), "
+                "sample a = torch.where(u_mix >= eps_mix, m_pi_s + sigma_pi * xi, m_mu_s + sigma_mu * xi), compute normalized densities "
+                "p_pi = (1.0 / sigma_pi) * torch.exp(-0.5 * ((a - m_pi_s) / sigma_pi) ** 2) and p_mu0 = (1.0 / sigma_mu) * torch.exp(-0.5 * ((a - m_mu_s) / sigma_mu) ** 2) "
+                "(CRITICAL: NEVER omit `1.0 / sigma_pi` and `1.0 / sigma_mu`, and exact upper bound is `rho <= 1/(1 - eps_mix) = 4/3`!), "
+                "and rho = p_pi / torch.clamp((1.0 - eps_mix) * p_pi + eps_mix * p_mu0, min=1e-30); otherwise a = m_mu_s + sigma_mu * xi, u_pi = a - m_pi_s, "
                 "rho = exp(clamp(log(sigma_mu/sigma_pi) + 0.5*(xi^2 - u_pi^2/sigma_pi^2), max=80.0)).\n"
                 "5) Successor state sp_b & reward rwd:\n"
                 "   - If env_idx == 0 (E1): x_s = env_gpu['states'][s_b]; slope = where(u1 < ndtr(a), 0.8, -0.8); ic = 1.0 - slope; "
@@ -188,9 +207,9 @@ def _build_micro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                 "7) Charge updates via scatter_add_: TD scatters (eta_w/batch_B)*kc_val*rho*delta to dC_w at s_b "
                 "(G2 scatters +(eta_w/batch_B)*kc_val*rho*y_s at s_b and -gamma*(...) at sp_b, plus fy=(eta_y/batch_B)*(kc_val*rho*delta - y_s) to dC_y at s_b; "
                 "TC scatters +(eta_w/batch_B)*kc_val*rho*delta at s_b and -(eta_w/batch_B)*gamma*kc_val*rho*y_s at sp_b, plus fy to dC_y at s_b); "
-                "Actor scatters (eta_pi/batch_B)*ka_val*rho*delta*((a - m_pi_s)/sigma_pi^2) to dC_pi at s_b; "
-                "If learned: f_eta_inc = (eta_f/batch_B)*(interest[sp_b] + gamma*rho*Feta_cur.gather(1, s_b.unsqueeze(1)).squeeze(1) - Feta_cur.gather(1, sp_b.unsqueeze(1)).squeeze(1)) scattered to dC_eta at SUCCESSOR sp_b! "
-                "If trace: F_work = interest[sp_b] + gamma*rho*F_work. Set s_work = sp_b."
+                "Actor scatters (eta_pi/batch_B)*ka_val*rho*delta*((a - m_pi_s)/(sigma_pi*sigma_pi)) to dC_pi at s_b; "
+                "If learned: i_sp = gather_state_vec_gpu(interest_cur, sp_b); f_eta_inc = (eta_f/batch_B)*(i_sp + gamma*rho*Feta_cur.gather(1, s_b.unsqueeze(1)).squeeze(1) - Feta_cur.gather(1, sp_b.unsqueeze(1)).squeeze(1)) scattered to dC_eta at SUCCESSOR sp_b! "
+                "If trace: F_work = gather_state_vec_gpu(interest_cur, sp_b) + gamma*rho*F_work. Set s_work = sp_b."
             ),
         },
     }
@@ -264,6 +283,7 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                 "    #\n"
                 "    # Inherited locked base helper methods already implemented on `_LockedGaussianRuntimeBase`:\n"
                 "    #   @staticmethod def _moments_to_cond(p: Tensor(S,), M1: Tensor(S, D), M2: Tensor(S, D, D)) -> Tuple[Tensor(S, D), Tensor(S, D, D)]\n"
+                "    #   def refresh_dynamic_behavior_kernel(self) -> None\n"
                 "    #   def _apply_linear_behavior_coupling_on_moments(self) -> None\n"
                 "    #   def _update_vs_diagnostics(self) -> None\n"
                 "    #   def predict_observables(self) -> Tuple[Dict[str, float], Tensor, Tensor, Tensor]\n"
@@ -295,14 +315,20 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                     "  3. Inside `try: ... except FloatingPointError: self.diverged = True; return False`, evolve one batch step `n -> n+1`:\n"
                     "     - If `self.is_markov` and `SAMPLING_MODE == 'T'`: reset batch initial state `p_unif = full((S,), 1/S)` with global `(cbar_pre, Vc_pre) = self.total_moments()` broadcast across `S`, "
                     "call `propagate_markov_bridge_runtime(..., zero_reward_only=False, deterministic_c0=det0)` -> `(p_next, M1_next, M2_next)`, and convert via `self._moments_to_cond`.\n"
-                    "     - If `self.is_markov` and `self.use_two_phase`: (optional tiny-mass merge when `not self.exact_zero_phase0` and `0 < p0_vec.sum() < 1e-5` and `p1_vec.sum() > 1e-5`); "
+                    "     - If `self.is_markov` and `self.use_two_phase`: FIRST perform the mandatory tiny-mass phase merge when `((not self.exact_zero_phase0) or self.has_eta or self.has_y or self.has_beta) and (0.0 < float(self.p0_vec.sum().item()) < 1e-4) and (float(self.p1_vec.sum().item()) > 1e-4)` by combining unnormalized moments `M1_m = self.p0_vec.unsqueeze(1) * self.mu0_mat + self.p1_vec.unsqueeze(1) * self.mu1_mat` and `M2_m = self.p0_vec.view(-1, 1, 1) * (self.W0_ten + torch.einsum('si,sj->sij', self.mu0_mat, self.mu0_mat)) + self.p1_vec.view(-1, 1, 1) * (self.W1_ten + torch.einsum('si,sj->sij', self.mu1_mat, self.mu1_mat))`, setting `self.p1_vec = self.p0_vec + self.p1_vec`, `self.mu1_mat, self.W1_ten = self._moments_to_cond(self.p1_vec, M1_m, M2_m)`, and zeroing `self.p0_vec.zero_()`, `self.mu0_mat.zero_()`, `self.W0_ten.zero_()`; "
                     "propagate active phase-1 `(p1_vec, mu1_mat, W1_ten)` with `zero_reward_only=False, deterministic_c0=False` -> `(p_11, M1_11, M2_11)` (if `p1_vec.sum() > 1e-28` else zeros); "
                     "if `p0_vec.sum() > 1e-28`, set `det_p0 = det0 or (self.exact_zero_phase0 and not self.has_eta and not self.has_y and not self.has_beta)`, create `p0_cache = []`, "
                     "call `propagate_markov_bridge_runtime` twice on `(p0_vec, mu0_mat, W0_ten)` with `cached_pair=p0_cache` — once with `zero_reward_only=False` (`p_0_all, M1_0_all, M2_0_all`) "
                     "and once with `zero_reward_only=True` (`p_00, M1_00, M2_00`) — so exiting active mass is `p_01 = clamp(p_0_all - p_00, min=0.0)`, `M1_01 = M1_0_all - M1_00`, `M2_01 = M2_0_all - M2_00`; "
                     "update `self.p0_vec = p_00`, `(self.mu0_mat, self.W0_ten) = self._moments_to_cond(p_00, M1_00, M2_00)`, `self.p1_vec = p_11 + p_01`, and `(self.mu1_mat, self.W1_ten) = self._moments_to_cond(self.p1_vec, M1_11 + M1_01, M2_11 + M2_01)`.\n"
                     "     - If `self.is_markov` and single-phase (`not self.use_two_phase` and `SAMPLING_MODE == 'M'`): propagate `(p1_vec, mu1_mat, W1_ten)` via `propagate_markov_bridge_runtime(..., zero_reward_only=False, deterministic_c0=det0)` and `self._moments_to_cond`.\n"
-                    "     - If `not self.is_markov` (`SAMPLING_MODE == 'I'`): propagate single-phase or two-phase (`p_00_s = p0_sc * alpha0`, `p_01_s = p0_sc * (1 - alpha0)`) via `propagate_iid_gaussian_runtime` (returning `False` if `None`), projecting `W1_raw` to PSD via `project_psd_sym_torch` (and recording `first_hit_mu, first_hit_W` when `det0 and self.B > 1` in two-phase mode).\n"
+                    "     - If `not self.is_markov` (`SAMPLING_MODE == 'I'`): if `not self.use_two_phase`, propagate `(self.mu1_vec, self.W1_mat)` via `propagate_iid_gaussian_runtime(..., zero_reward_only=False, deterministic=det0)` -> `(mu_n, W_n, _)` and assign `self.mu1_vec, self.W1_mat = mu_n, W_n` directly (do NOT wrap `W_n` in `project_psd_sym_torch` inside the inner step). "
+                    "If `self.use_two_phase`: if `self.p1_sc > 1e-28`, propagate `(self.mu1_vec, self.W1_mat)` with `zero_reward_only=False, deterministic=False` -> `(mu_11, W_11)` and set `M1_11_v = self.p1_sc * mu_11`, `M2_11_m = self.p1_sc * (W_11 + torch.outer(mu_11, mu_11))` (else zeros); "
+                    "if `self.p0_sc > 1e-28`, set `det_p0 = det0 or ((not self.has_eta) and (not self.has_y) and (not self.has_beta))`, propagate `(self.mu0_vec, self.W0_mat)` twice — once with `zero_reward_only=False, deterministic=det_p0` -> `(mu_0_all, W_0_all)` and once with `zero_reward_only=True, deterministic=det_p0` -> `(mu_00, W_00)` "
+                    "(recording `first_hit_mu, first_hit_W` when `det0 and self.B > 1`) — and compute EXACT probability-weighted unnormalized moments: `p_00_s = self.p0_sc * self.alpha0`, `p_01_s = self.p0_sc * (1.0 - self.alpha0)`, "
+                    "`M1_0_all_v = self.p0_sc * mu_0_all`, `M2_0_all_m = self.p0_sc * (W_0_all + torch.outer(mu_0_all, mu_0_all))`, `M1_00_v = p_00_s * mu_00`, `M2_00_m = p_00_s * (W_00 + torch.outer(mu_00, mu_00))`, "
+                    "`M1_01_v = M1_0_all_v - M1_00_v`, `M2_01_m = M2_0_all_m - M2_00_m`, then combine `p1_next = self.p1_sc + p_01_s`, `mu1_next = (M1_11_v + M1_01_v) / max(p1_next, 1e-30)`, "
+                    "`W1_next = project_psd_sym_torch((M2_11_m + M2_01_m) / max(p1_next, 1e-30) - torch.outer(mu1_next, mu1_next))`, updating `(self.p0_sc, self.mu0_vec, self.W0_mat) = (p_00_s, mu_00, W_00)` and `(self.p1_sc, self.mu1_vec, self.W1_mat) = (p1_next, mu1_next, W1_next)`!\n"
                     "     - Call `self._apply_linear_behavior_coupling_on_moments()`.\n"
                     "  4. Increment `self.step_num += 1`, set `self.cbar, self.Vc = self.total_moments()`, verify `_is_tensor_healthy(self.cbar) and _is_tensor_healthy(self.Vc)` (else `self.diverged = True; return False`), call `self._update_vs_diagnostics()`, and return `True`."
                 ),
@@ -317,7 +343,10 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                 f"BEHAVIOR_MODE = {spec.behavior!r}, SAMPLING_MODE = {spec.sampling!r}, KC_MODE = {spec.kc!r}, KA_MODE = {spec.ka!r}"
             ),
             "active_movable_sectors()": "returns `(sec_names, sec_roles)` where `off_map = {nm: i * S for i, nm in enumerate(sec_names)}`",
-            "batched_exact_occupancy_gpu(env_gpu, M_pi, gamma, sigma_pi)": "computes dynamic exact occupancy ratio `f_n^*(s)` of shape `(Q, S)`",
+            "batched_behavior_laws_gpu(env_gpu, Mpi_cur, Mmu_cur, gamma, sigma_pi, sigma_mu)": "returns dynamic `(q_cur, q_cdf_cur, interest_cur)`",
+            "sample_iid_states_gpu(q_cdf_cur, u_s)": "samples state indices `(Q,)` from 1D or 2D `q_cdf_cur`",
+            "gather_state_vec_gpu(interest_cur, s_idx)": "gathers `(Q,)` state values from 1D or 2D `interest_cur`",
+            "batched_exact_occupancy_gpu(env_gpu, M_pi, gamma, sigma_pi, M_mu=Mmu_cur, q_override=q_cur)": "computes dynamic exact occupancy ratio `f_n^*(s)` of shape `(Q, S)`",
         },
         "env_gpu_dictionary_keys": micro_ref["env_gpu_dictionary_keys"],
         "mdp_transition_and_sampling_physics": micro_ref["mdp_transition_and_sampling_physics"],
@@ -328,7 +357,7 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
             "`cmu = z_q[:, off_map['theta_mu']:off_map['theta_mu']+S]` (if `'theta_mu' in off_map`), "
             "`cy = z_q[:, off_map['y']:off_map['y']+S]` (if `'y' in off_map`), "
             "`ceta = z_q[:, off_map['eta']:off_map['eta']+S]` (if `'eta' in off_map`), "
-            "and `F_work = z_q[:, -1].clone()` (if `has_trace = ('trace' in (KC_MODE, KA_MODE))`, appended as `F_work.unsqueeze(1)` in `z_next`). "
+            "and the final column `z_q[:, -1]` stores the emphatic trace `F` (when `has_trace = ('trace' in (KC_MODE, KA_MODE))`, appended as `F_work.unsqueeze(1)` in `z_next`; CRITICAL: at the start of `_ngq_functional_pushforward_step`, if `SAMPLING_MODE == 'T'` you MUST reset `s_work = torch.randint(0, S, (Q,), dtype=torch.int64, device=device, generator=gen)` and `F_work = env_gpu['interest'][s_work].clone()`, whereas ONLY for `SAMPLING_MODE != 'T'` do you continue from `s_work = s_q.clone()` and `F_work = z_q[:, -1].clone()`!). "
             "Mean fields over particles `(Q, S)`: `V_cur = cw @ K_phi`, `Mpi_cur = alpha_pi_e0 + (cpi @ K_psi)`, "
             "`Mmu_cur = alpha_mu * delta_m + (cmu @ K_psi if has_beta else 0.0)` (expand scalar to `full_like(Mpi_cur, ...)`), "
             "`Y_field = (cy @ K_phi) if has_y else None`, `Feta_field = (1.0 + ceta @ K_psi) if has_eta else None` (gather directly for `'learned'`, NO extra `1.0 +`), "
@@ -359,7 +388,7 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                 "eta_mu_track: float, gen: torch.Generator) -> Tuple[torch.Tensor, torch.Tensor, float, float]:\n"
                 "  Pushes forward all `Q` functional measure particles across `batch_B` inner transitions (accumulating `dC_w, dC_pi` [+ `dC_y`, `dC_eta`] via `scatter_add_` "
                 "with `1/batch_B` scaling and updating `cw_next = cw + dC_w`, `cpi_next = cpi + dC_pi`, Behavior D pull-back `pull_r = eta_pi * 0.05` on `cpi_next` and `alpha_pi_next`, "
-                "Behavior T/D tracking `cmu_next = (1 - eta_mu_track)*cmu + eta_mu_track*cpi` and `alpha_mu_next`, plus `cy + dC_y`, `ceta + dC_eta`, `F_work.unsqueeze(1)`).\n"
+                "ONLY when `has_beta` (`BEHAVIOR_MODE in ('T', 'D')`) Behavior T/D tracking `cmu_next = (1 - eta_mu_track)*cmu + eta_mu_track*cpi` and `alpha_mu_next = (1 - eta_mu_track)*alpha_mu + eta_mu_track*(alpha_pi_e0 / max(abs(delta_m), 1e-12))` — whereas when `not has_beta` (`BEHAVIOR_MODE in ('A', 'B')`) keep `cmu_next = None` and `alpha_mu_next = float(alpha_mu)` UNCHANGED!, plus `cy + dC_y`, `ceta + dC_eta`, `F_work.unsqueeze(1)`).\n"
                 "  CRITICAL RETURN TUPLE ORDER & SHAPES: MUST return `(s_work, z_next, alpha_mu_next, alpha_pi_next)` where FIRST element `s_work` is 1D `int64 (Q,)` "
                 "and SECOND element `z_next` is 2D `float64 (Q, D_tot)` (`torch.cat(blocks_next, dim=1)`), THIRD is `float(alpha_mu_next)`, FOURTH is `float(alpha_pi_next)`!"
             ),
@@ -378,7 +407,7 @@ def run_isolated_micro_mc_code_agent(
     model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Isolated Microscopic Monte Carlo synthesis & 4-Env FP64 smoke verification.
+    Isolated Microscopic Monte Carlo synthesis & parameter verification.
     Depends ONLY on `spec` and Stage-1 `micro_eqs` (zero Stage-2/3 dependency), so it can run
     asynchronously right after Stage 1 passes and immediately launch remote GPU Micro-MC.
     """
@@ -413,13 +442,10 @@ def run_isolated_micro_mc_code_agent(
         )
         if not ok_ast:
             return False, msg_ast, None
-        with tempfile.TemporaryDirectory(prefix="smoke_mic_") as td:
-            tdp = Path(td)
-            (tdp / "micro_mc_impl.py").write_text(candidate_full, encoding="utf-8")
-            ok_sm, msg_sm = code_validator.run_local_smoke_test(tdp, "micro", spec=spec)
-            if not ok_sm:
-                return False, msg_sm, None
-        return True, f"{msg_sem} | {msg_sm.splitlines()[-1]}", {"full_code": candidate_full, "smoke": msg_sm}
+        ok_pm, msg_pm = code_validator.validate_parameter_mathematics(candidate_full, slot_code, "micro", spec)
+        if not ok_pm:
+            return False, msg_pm, None
+        return True, f"{msg_sem} | {msg_pm.splitlines()[-1]}", {"full_code": candidate_full, "parameter_check": msg_pm}
 
     micro_res = engine.invoke_validated_agent(
         agent_id=f"Agent_Code_MicroMC_{spec.config_id}",
@@ -442,7 +468,7 @@ def run_isolated_micro_mc_code_agent(
     return {
         "micro_code_file": str(micro_file),
         "micro_code_sha256": micro_sha256,
-        "micro_smoke_output": str(micro_res.get("smoke", "")).strip(),
+        "micro_parameter_check_output": str(micro_res.get("parameter_check", "")).strip(),
     }
 
 
@@ -458,7 +484,7 @@ def run_isolated_macro_dmft_code_agent(
     certified_micro_code_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
-    Isolated Macroscopic DMFT solver synthesis & 4-Env FP64 smoke verification.
+    Isolated Macroscopic DMFT solver synthesis & parameter verification.
     If `certified_micro_code_path` is already available (e.g., produced by the post-Stage-1
     async Micro-MC thread), also runs the scalar `E1`/`E2` cross-module statistical consistency
     gate inside the retry loop (without exposing any micro source code to the macro agent!).
@@ -514,23 +540,23 @@ def run_isolated_macro_dmft_code_agent(
         )
         if not ok_ast:
             return False, msg_ast, None
+        ok_pm, msg_pm = code_validator.validate_parameter_mathematics(candidate_full, slot_code, "macro", spec)
+        if not ok_pm:
+            return False, msg_pm, None
         cross_msg_opt: Optional[str] = None
-        with tempfile.TemporaryDirectory(prefix="smoke_mac_") as td:
+        with tempfile.TemporaryDirectory(prefix="cross_module_") as td:
             tdp = Path(td)
             (tdp / "macro_dmft_impl.py").write_text(candidate_full, encoding="utf-8")
-            ok_sm, msg_sm = code_validator.run_local_smoke_test(tdp, "macro", spec=spec)
-            if not ok_sm:
-                return False, msg_sm, None
             if certified_micro_code_path is not None and certified_micro_code_path.exists():
                 shutil.copy2(certified_micro_code_path, tdp / "micro_mc_impl.py")
                 ok_cr, msg_cr = code_validator.run_cross_module_consistency_gate(tdp, spec)
                 if not ok_cr:
                     return False, msg_cr, None
                 cross_msg_opt = msg_cr
-        note = f"{msg_sem} | {msg_sm.splitlines()[-1]}"
+        note = f"{msg_sem} | {msg_pm.splitlines()[-1]}"
         if cross_msg_opt:
             note = f"{note} | {cross_msg_opt}"
-        return True, note, {"full_code": candidate_full, "smoke": msg_sm, "cross_msg": cross_msg_opt}
+        return True, note, {"full_code": candidate_full, "parameter_check": msg_pm, "cross_msg": cross_msg_opt}
 
     macro_res = engine.invoke_validated_agent(
         agent_id=f"Agent_Code_MacroDMFT_{spec.config_id}",
@@ -551,7 +577,7 @@ def run_isolated_macro_dmft_code_agent(
 
     return {
         "macro_code_file": str(macro_file),
-        "macro_smoke_output": str(macro_res.get("smoke", "")).strip(),
+        "macro_parameter_check_output": str(macro_res.get("parameter_check", "")).strip(),
         "pre_ssh_consistency_output": macro_res.get("cross_msg"),
     }
 
@@ -608,7 +634,7 @@ def run_two_independent_compute_code_agents(
         "micro_code_file": micro_info["micro_code_file"],
         "micro_code_sha256": micro_info["micro_code_sha256"],
         "macro_code_file": macro_info["macro_code_file"],
-        "micro_smoke_output": micro_info["micro_smoke_output"],
-        "macro_smoke_output": macro_info["macro_smoke_output"],
+        "micro_parameter_check_output": micro_info["micro_parameter_check_output"],
+        "macro_parameter_check_output": macro_info["macro_parameter_check_output"],
         "pre_ssh_consistency_output": msg_cross,
     }

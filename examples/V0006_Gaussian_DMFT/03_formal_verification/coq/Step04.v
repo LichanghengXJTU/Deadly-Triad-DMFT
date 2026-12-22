@@ -1,37 +1,30 @@
-From Coq Require Import Reals Lra.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
+From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0006_step04_gaussian_bilinear_expansion :
-  forall (kvar jcurr : R),
-    0 < kvar ->
-    (forall g : R,
-       - (g ^ 2 / (2 * kvar)) - jcurr * g =
-       - ((g + kvar * jcurr) ^ 2 / (2 * kvar)) +
-         (1 / 2) * kvar * jcurr ^ 2)
-    /\ (forall (J1 J2 J3 K11 K12 K13 K21 K22 K23 K31 K32 K33 : R),
-       - (1 / 2) *
-         (J1 * (K11 * J1 + K12 * J2 + K13 * J3) +
-          J2 * (K21 * J1 + K22 * J2 + K23 * J3) +
-          J3 * (K31 * J1 + K32 * J2 + K33 * J3)) =
-       - (1 / 2) *
-         (K11 * J1 ^ 2 + K22 * J2 ^ 2 + K33 * J3 ^ 2 +
-          (K12 + K21) * J1 * J2 +
-          (K13 + K31) * J1 * J3 +
-          (K23 + K32) * J2 * J3)).
+  forall (D K_dim : nat) (L_mat : Mat) (q J : Vec) (K : Mat),
+    K 1%nat 0%nat = K 0%nat 1%nat ->
+    K 2%nat 0%nat = K 0%nat 2%nat ->
+    K 2%nat 1%nat = K 1%nat 2%nat ->
+    - (1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2%nat) =
+      - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q /\
+    dot 3%nat J (fun i => sumN 3%nat (fun j => K i j * J j)) =
+      K 0%nat 0%nat * J 0%nat ^ 2%nat + 2 * K 0%nat 1%nat * J 0%nat * J 1%nat + 2 * K 0%nat 2%nat * J 0%nat * J 2%nat +
+      K 1%nat 1%nat * J 1%nat ^ 2%nat + 2 * K 1%nat 2%nat * J 1%nat * J 2%nat + K 2%nat 2%nat * J 2%nat ^ 2%nat /\
+    - (1 / 2) * dot 3%nat J (fun i => sumN 3%nat (fun j => K i j * J j)) =
+      - (1 / 2) * K 0%nat 0%nat * J 0%nat ^ 2%nat - K 0%nat 1%nat * J 0%nat * J 1%nat - K 0%nat 2%nat * J 0%nat * J 2%nat -
+      (1 / 2) * K 1%nat 1%nat * J 1%nat ^ 2%nat - K 1%nat 2%nat * J 1%nat * J 2%nat -
+      (1 / 2) * K 2%nat 2%nat * J 2%nat ^ 2%nat.
 Proof.
-  intros kvar jcurr Hk.
-  split.
-  - intros g.
+  intros D K_dim L_mat q J K H01 H02 H12.
+  repeat match goal with |- _ /\ _ => split end.
+  - exact (eq08_gaussian_factor_quadratic_identity D K_dim L_mat q).
+  - unfold dot. simpl. rewrite H01, H02, H12. ring.
+  - assert (Hg : dot 3%nat J (fun i => sumN 3%nat (fun j => K i j * J j)) =
+      K 0%nat 0%nat * J 0%nat ^ 2%nat + 2 * K 0%nat 1%nat * J 0%nat * J 1%nat + 2 * K 0%nat 2%nat * J 0%nat * J 2%nat +
+      K 1%nat 1%nat * J 1%nat ^ 2%nat + 2 * K 1%nat 2%nat * J 1%nat * J 2%nat + K 2%nat 2%nat * J 2%nat ^ 2%nat).
+    { unfold dot. simpl. rewrite H01, H02, H12. ring. }
+    rewrite Hg.
     field; lra.
-  - intros J1 J2 J3 K11 K12 K13 K21 K22 K23 K31 K32 K33.
-    replace (J1 * (K11 * J1 + K12 * J2 + K13 * J3) +
-             J2 * (K21 * J1 + K22 * J2 + K23 * J3) +
-             J3 * (K31 * J1 + K32 * J2 + K33 * J3))
-      with (K11 * J1 ^ 2 + K22 * J2 ^ 2 + K33 * J3 ^ 2 +
-            (K12 + K21) * J1 * J2 +
-            (K13 + K31) * J1 * J3 +
-            (K23 + K32) * J2 * J3) by ring.
-    reflexivity.
 Qed.

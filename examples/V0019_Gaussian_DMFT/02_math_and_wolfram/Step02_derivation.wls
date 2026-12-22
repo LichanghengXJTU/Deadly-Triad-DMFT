@@ -1,1 +1,16 @@
-wR = wRef; wn = wNow; phis = phiS; phisp = phiSp; gamma = gammaVal; AssertZero["step02_td_residual_decomp", Simplify[(wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim] - ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim]]]; cw = etaw/(Bbatch*Sqrt[Ndim]); kw = Sqrt[Bbatch]*cw; kwAlt = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]); cpi = etapi/(Bbatch*Sqrt[Mdim]); kc = 1; ka = fstar; Fw = kc*rho*Del*phiS; FwBatch = (etaw/(Bbatch*Sqrt[Ndim]))*Fw; FwRescaled = (kw/Sqrt[Bbatch])*Fw; Rres = Rval; Multiplier = ka*rho*Del; Residual = Rres*psi/sigpi2; FpiFull = cpi*Multiplier*Residual; FpiFactor = (etapi/(Bbatch*Sqrt[Mdim]))*Multiplier*Residual; AssertZero["step02_force_and_coupling_scaling", Simplify[kw - kwAlt + FwBatch - FwRescaled + FpiFull - FpiFactor]];
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi"];
+LHS = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+RHS = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[LHS - RHS]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kwAlt = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+Fw = rho*Deltab*phi;
+Fpi = (fstar*rho*Deltab*Ract/sigpi^2)*psi;
+wterm = cw*(Bbatch*Fw);
+wtermAlt = etaw*rho*Deltab*phi/Sqrt[Ndim];
+pterm = cpi*(Bbatch*Fpi);
+ptermAlt = etapi*fstar*rho*Deltab*Ract*psi/(Sqrt[Mdim]*sigpi^2);
+resforce = (kw - kwAlt) + (wterm - wtermAlt) + (pterm - ptermAlt);
+AssertZero["step02_force_and_coupling_scaling", Simplify[resforce]];

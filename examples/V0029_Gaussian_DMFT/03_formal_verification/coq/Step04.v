@@ -1,56 +1,51 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Theorem v0029_step04_gaussian_bilinear_expansion :
-  forall (h J1 J2 J3 L1 L2 L3 q1 q2 q3
-          K11 K12 K13 K21 K22 K23 K31 K32 K33 : R),
-    and
-      (exp (h * (J1 + J2) ^ 2)
-         = exp (h * J1 ^ 2) *
-           exp (2 * h * J1 * J2) *
-           exp (h * J2 ^ 2))
-      (and
-        ((- (1 / 2)) *
-           (J1 * (K11 * J1 + K12 * J2 + K13 * J3) +
-            J2 * (K21 * J1 + K22 * J2 + K23 * J3) +
-            J3 * (K31 * J1 + K32 * J2 + K33 * J3))
-           =
-         (- (1 / 2)) *
-           (K11 * J1 ^ 2 + K12 * J1 * J2 + K13 * J1 * J3 +
-            K21 * J2 * J1 + K22 * J2 ^ 2 + K23 * J2 * J3 +
-            K31 * J3 * J1 + K32 * J3 * J2 + K33 * J3 ^ 2))
-        ((- (1 / 2)) *
-           (L1 * q1 + L2 * q2 + L3 * q3) ^ 2
-           =
-         (- (1 / 2)) *
-           (L1 ^ 2 * q1 ^ 2 + L2 ^ 2 * q2 ^ 2 + L3 ^ 2 * q3 ^ 2 +
-            2 * L1 * L2 * q1 * q2 + 2 * L1 * L3 * q1 * q3 +
-            2 * L2 * L3 * q2 * q3))).
+Lemma step04_dot_sym : forall (N : nat) (u v : Vec), dot N u v = dot N v u.
 Proof.
-  intros h J1 J2 J3 L1 L2 L3 q1 q2 q3
-         K11 K12 K13 K21 K22 K23 K31 K32 K33.
-  repeat split.
-  - rewrite <- exp_plus.
-    rewrite <- exp_plus.
-    f_equal.
-    ring.
-  - assert (Hinner :
-        J1 * (K11 * J1 + K12 * J2 + K13 * J3) +
-        J2 * (K21 * J1 + K22 * J2 + K23 * J3) +
-        J3 * (K31 * J1 + K32 * J2 + K33 * J3)
-        =
-        K11 * J1 ^ 2 + K12 * J1 * J2 + K13 * J1 * J3 +
-        K21 * J2 * J1 + K22 * J2 ^ 2 + K23 * J2 * J3 +
-        K31 * J3 * J1 + K32 * J3 * J2 + K33 * J3 ^ 2) by ring.
-    rewrite Hinner.
-    reflexivity.
-  - assert (Hinner :
-        (L1 * q1 + L2 * q2 + L3 * q3) ^ 2
-        =
-        L1 ^ 2 * q1 ^ 2 + L2 ^ 2 * q2 ^ 2 + L3 ^ 2 * q3 ^ 2 +
-        2 * L1 * L2 * q1 * q2 + 2 * L1 * L3 * q1 * q3 +
-        2 * L2 * L3 * q2 * q3) by ring.
-    rewrite Hinner.
+  intros N u v.
+  unfold dot.
+  apply sumN_ext.
+  intros i Hi.
+  ring.
+Qed.
+
+Theorem v0029_step04_gaussian_bilinear_expansion :
+  forall (D K_dim : nat) (L_mat : Mat) (q : Vec)
+         (N : nat) (J : nat -> Vec) (K : nat -> nat -> R),
+    K 1%nat 0%nat = K 0%nat 1%nat ->
+    K 2%nat 0%nat = K 0%nat 2%nat ->
+    K 2%nat 1%nat = K 1%nat 2%nat ->
+    (- (1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2)
+       = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q)
+    /\
+    (- (1 / 2) * sumN 3%nat (fun a => sumN 3%nat (fun b => K a b * dot N (J a) (J b)))
+       = - (1 / 2) *
+           (K 0%nat 0%nat * dot N (J 0%nat) (J 0%nat)
+            + K 1%nat 1%nat * dot N (J 1%nat) (J 1%nat)
+            + K 2%nat 2%nat * dot N (J 2%nat) (J 2%nat)
+            + 2 * K 0%nat 1%nat * dot N (J 0%nat) (J 1%nat)
+            + 2 * K 0%nat 2%nat * dot N (J 0%nat) (J 2%nat)
+            + 2 * K 1%nat 2%nat * dot N (J 1%nat) (J 2%nat))).
+Proof.
+  intros D K_dim L_mat q N J K H10 H20 H21.
+  repeat match goal with |- _ /\ _ => split end.
+  - exact (eq08_gaussian_factor_quadratic_identity D K_dim L_mat q).
+  - assert (Hsum :
+      sumN 3%nat (fun a => sumN 3%nat (fun b => K a b * dot N (J a) (J b)))
+      = K 0%nat 0%nat * dot N (J 0%nat) (J 0%nat)
+        + K 1%nat 1%nat * dot N (J 1%nat) (J 1%nat)
+        + K 2%nat 2%nat * dot N (J 2%nat) (J 2%nat)
+        + 2 * K 0%nat 1%nat * dot N (J 0%nat) (J 1%nat)
+        + 2 * K 0%nat 2%nat * dot N (J 0%nat) (J 2%nat)
+        + 2 * K 1%nat 2%nat * dot N (J 1%nat) (J 2%nat)).
+    { compute [sumN].
+      rewrite H10, H20, H21.
+      rewrite (step04_dot_sym N (J 1%nat) (J 0%nat)).
+      rewrite (step04_dot_sym N (J 2%nat) (J 0%nat)).
+      rewrite (step04_dot_sym N (J 2%nat) (J 1%nat)).
+      ring. }
+    rewrite Hsum.
     reflexivity.
 Qed.

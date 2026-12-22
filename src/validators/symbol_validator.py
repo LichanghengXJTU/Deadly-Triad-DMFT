@@ -33,6 +33,7 @@ AUTHORIZED_MULTI_CHAR_TAGS = {
     "cond", "pool", "bridge", "within", "between", "markov", "iid", "roll",
     "sym", "psd", "diag", "off", "step", "out", "in", "cur", "next", "prev",
     "all", "sub", "pos", "full", "span", "param", "field", "kin", "feat", "src", "aux",
+    "mix", "dyn", "cov", "res", "jac", "base", "emp", "quant", "ub", "lb", "reset",
 }
 
 

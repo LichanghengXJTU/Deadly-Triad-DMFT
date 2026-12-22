@@ -6,31 +6,93 @@ namespace V0036Cert
 
 open DMFTFoundations
 
-private def step07_entry (a b c d : ℝ) : Mat :=
-  fun i j =>
-    if i = 0 then
-      if j = 0 then a else if j = 1 then b else 0
-    else if i = 1 then
-      if j = 0 then c else if j = 1 then d else 0
-    else 0
-
-private def step07_vec (u v : ℝ) : Vec :=
-  fun j => if j = 0 then u else if j = 1 then v else 0
-
-private def step07_mul2 (K : Mat) (v : Vec) : Vec :=
-  fun i => K i 0 * v 0 + K i 1 * v 1
-
 theorem v0036_ngq_step07_kernel_span_projection
-    (a b c d u v : ℝ) :
-    step07_mul2 (step07_entry a b c d) (step07_vec u v)
-      = step07_vec (a * u + b * v) (c * u + d * v) := by
-  funext i
-  by_cases h0 : i = 0
-  · rw [h0]
-    simp [step07_mul2, step07_entry, step07_vec]
-  · by_cases h1 : i = 1
-    · rw [h1]
-      simp [step07_mul2, step07_entry, step07_vec]
-    · simp [step07_mul2, step07_entry, step07_vec, h0, h1]
+    (N S_cnt : ℕ) (inv_sN : ℝ) (Phi : Mat) (w_vec c_w : Vec) (s : ℕ)
+    (h_w : ∀ j, w_vec j = inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) :
+    inv_sN * sumN N (fun j => w_vec j * Phi s j) =
+      sumN S_cnt (fun u => gram_from_Phi N (inv_sN * inv_sN) Phi s u * c_w u) := by
+  have hstep1 :
+      sumN N (fun j => w_vec j * Phi s j) =
+        sumN N (fun j =>
+          (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) := by
+    apply sumN_ext
+    intro j hj
+    rw [h_w j]
+  have hstep2 :
+      sumN N (fun j =>
+          (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) =
+        inv_sN * sumN N (fun j =>
+          (sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) := by
+    have hcongr :
+        sumN N (fun j =>
+          (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) =
+        sumN N (fun j =>
+          inv_sN * ((sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j)) := by
+      apply sumN_ext
+      intro j hj
+      ring
+    rw [hcongr]
+    exact sumN_scale_l N inv_sN (fun j =>
+      (sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j)
+  have hswap :
+      sumN N (fun j =>
+          (sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) =
+        sumN S_cnt (fun u =>
+          (sumN N (fun j => Phi s j * Phi u j)) * c_w u) := by
+    have h1 :
+        sumN N (fun j =>
+          (sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) =
+          sumN N (fun j =>
+            sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j)) := by
+      apply sumN_ext
+      intro j hj
+      rw [sumN_scale_r S_cnt (Phi s j) (fun u => Phi u j * c_w u)]
+    have h2 :
+        sumN N (fun j =>
+          sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j)) =
+          sumN S_cnt (fun u =>
+            sumN N (fun j => (Phi u j * c_w u) * Phi s j)) := by
+      exact sumN_comm N S_cnt (fun j u => (Phi u j * c_w u) * Phi s j)
+    have h3 :
+        sumN S_cnt (fun u =>
+          sumN N (fun j => (Phi u j * c_w u) * Phi s j)) =
+          sumN S_cnt (fun u =>
+            (sumN N (fun j => Phi s j * Phi u j)) * c_w u) := by
+      apply sumN_ext
+      intro u hu
+      have h3inner :
+          sumN N (fun j => (Phi u j * c_w u) * Phi s j) =
+            sumN N (fun j => (Phi s j * Phi u j) * c_w u) := by
+        apply sumN_ext
+        intro j hj
+        ring
+      rw [h3inner]
+      exact sumN_scale_r N (c_w u) (fun j => Phi s j * Phi u j)
+    rw [h1, h2, h3]
+  calc
+    inv_sN * sumN N (fun j => w_vec j * Phi s j)
+        = inv_sN * sumN N (fun j =>
+            (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) := by
+          rw [hstep1]
+    _ = inv_sN * (inv_sN * sumN N (fun j =>
+          (sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j)) := by
+          rw [hstep2]
+    _ = inv_sN * (inv_sN * sumN S_cnt (fun u =>
+          (sumN N (fun j => Phi s j * Phi u j)) * c_w u)) := by
+          rw [hswap]
+    _ = (inv_sN * inv_sN) * sumN S_cnt (fun u =>
+          (sumN N (fun j => Phi s j * Phi u j)) * c_w u) := by
+          ring
+    _ = sumN S_cnt (fun u =>
+          (inv_sN * inv_sN) *
+            ((sumN N (fun j => Phi s j * Phi u j)) * c_w u)) := by
+          rw [← sumN_scale_l S_cnt (inv_sN * inv_sN)
+            (fun u => (sumN N (fun j => Phi s j * Phi u j)) * c_w u)]
+    _ = sumN S_cnt (fun u =>
+          gram_from_Phi N (inv_sN * inv_sN) Phi s u * c_w u) := by
+          apply sumN_ext
+          intro u hu
+          unfold gram_from_Phi
+          ring
 
 end V0036Cert

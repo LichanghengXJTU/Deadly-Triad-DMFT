@@ -5,128 +5,30 @@ noncomputable section
 namespace V0036Cert
 
 open DMFTFoundations
-open scoped BigOperators
-
-abbrev step06_Vec3 := Fin 3 → ℝ
-abbrev step06_Mat3 := Fin 3 → Fin 3 → ℝ
-
-def step06_dot3 (u v : step06_Vec3) : ℝ :=
-  ∑ i : Fin 3, u i * v i
-
-def step06_matVec3 (A : step06_Mat3) (v : step06_Vec3) : step06_Vec3 :=
-  fun i => ∑ j : Fin 3, A i j * v j
-
-private lemma step06_dot3_add_r (u v₁ v₂ : step06_Vec3) :
-    step06_dot3 u (fun i => v₁ i + v₂ i) =
-      step06_dot3 u v₁ + step06_dot3 u v₂ := by
-  unfold step06_dot3
-  calc
-    (∑ i : Fin 3, u i * (v₁ i + v₂ i))
-        = ∑ i : Fin 3, (u i * v₁ i + u i * v₂ i) := by
-            apply Finset.sum_congr rfl
-            intro i hi
-            ring
-    _ = (∑ i : Fin 3, u i * v₁ i) + (∑ i : Fin 3, u i * v₂ i) := by
-            rw [Finset.sum_add_distrib]
-
-private lemma step06_dot3_scale_r (u : step06_Vec3) (c : ℝ) (v : step06_Vec3) :
-    step06_dot3 u (fun i => c * v i) = c * step06_dot3 u v := by
-  unfold step06_dot3
-  calc
-    (∑ i : Fin 3, u i * (c * v i))
-        = ∑ i : Fin 3, c * (u i * v i) := by
-            apply Finset.sum_congr rfl
-            intro i hi
-            ring
-    _ = c * (∑ i : Fin 3, u i * v i) := by
-            rw [Finset.mul_sum]
-
-private lemma step06_sum_dot3_comm (B : ℕ) (u : step06_Vec3)
-    (v : Fin B → step06_Vec3) :
-    (∑ b : Fin B, step06_dot3 u (v b)) =
-      step06_dot3 u (fun i => ∑ b : Fin B, v b i) := by
-  unfold step06_dot3
-  calc
-    (∑ b : Fin B, ∑ i : Fin 3, u i * v b i)
-        = ∑ i : Fin 3, ∑ b : Fin B, u i * v b i := by
-            rw [Finset.sum_comm]
-    _ = ∑ i : Fin 3, u i * (∑ b : Fin B, v b i) := by
-            apply Finset.sum_congr rfl
-            intro i hi
-            rw [Finset.mul_sum]
-
-private lemma step06_dot3_comm (u v : step06_Vec3) :
-    step06_dot3 u v = step06_dot3 v u := by
-  unfold step06_dot3
-  apply Finset.sum_congr rfl
-  intro i hi
-  ring
 
 theorem v0036_ngq_step06_weighted_macro_split
-    (Q : step06_Mat3) (Λ Hbar : step06_Vec3)
-    (B : ℕ) (hB : (B : ℝ) ≠ 0)
-    (H : Fin B → step06_Vec3) (Hn : step06_Vec3)
-    (hHn : ∀ i, Hn i = (1 / (B : ℝ)) * (∑ b : Fin B, H b i))
-    (D : step06_Vec3)
-    (hD : ∀ i, D i = Hn i - Hbar i)
-    (hQ : ∀ i, step06_matVec3 Q Λ i = D i)
-    (Qinv : step06_Mat3)
-    (hQinv : ∀ i, step06_matVec3 Qinv D i = Λ i) :
-    - (1 / 2 : ℝ) * step06_dot3 Λ (step06_matVec3 Q Λ)
-        - step06_dot3 Λ Hbar
-        + (∑ b : Fin B, (1 / (B : ℝ)) * step06_dot3 Λ (H b))
-      = (1 / 2 : ℝ) * step06_dot3 D (step06_matVec3 Qinv D) := by
-  have htraj :
-      (∑ b : Fin B, (1 / (B : ℝ)) * step06_dot3 Λ (H b))
-        = step06_dot3 Λ Hn := by
-    calc
-      (∑ b : Fin B, (1 / (B : ℝ)) * step06_dot3 Λ (H b))
-          = (1 / (B : ℝ)) * (∑ b : Fin B, step06_dot3 Λ (H b)) := by
-              rw [Finset.mul_sum]
-      _ = (1 / (B : ℝ)) *
-            step06_dot3 Λ (fun i => ∑ b : Fin B, H b i) := by
-              rw [step06_sum_dot3_comm]
-      _ = step06_dot3 Λ
-            (fun i => (1 / (B : ℝ)) * (∑ b : Fin B, H b i)) := by
-              rw [step06_dot3_scale_r]
-      _ = step06_dot3 Λ Hn := by
-              unfold step06_dot3
-              apply Finset.sum_congr rfl
-              intro i hi
-              rw [hHn i]
-  have hdotQ : step06_dot3 Λ (step06_matVec3 Q Λ) = step06_dot3 Λ D := by
-    unfold step06_dot3
-    apply Finset.sum_congr rfl
-    intro i hi
-    rw [hQ i]
-  have hHn_eq : Hn = fun i => Hbar i + D i := by
-    funext i
-    linarith [hD i]
-  have hdotH :
-      step06_dot3 Λ Hn = step06_dot3 Λ Hbar + step06_dot3 Λ D := by
-    rw [hHn_eq]
-    exact step06_dot3_add_r Λ Hbar D
-  calc
-    - (1 / 2 : ℝ) * step06_dot3 Λ (step06_matVec3 Q Λ)
-        - step06_dot3 Λ Hbar
-        + (∑ b : Fin B, (1 / (B : ℝ)) * step06_dot3 Λ (H b))
-        = - (1 / 2 : ℝ) * step06_dot3 Λ D
-            - step06_dot3 Λ Hbar + step06_dot3 Λ Hn := by
-              rw [hdotQ, htraj]
-    _ = - (1 / 2 : ℝ) * step06_dot3 Λ D
-            - step06_dot3 Λ Hbar
-            + (step06_dot3 Λ Hbar + step06_dot3 Λ D) := by
-              rw [hdotH]
-    _ = (1 / 2 : ℝ) * step06_dot3 Λ D := by
-              ring
-    _ = (1 / 2 : ℝ) * step06_dot3 D (step06_matVec3 Qinv D) := by
-              rw [step06_dot3_comm Λ D]
-              have hInvDot :
-                  step06_dot3 D (step06_matVec3 Qinv D) = step06_dot3 D Λ := by
-                unfold step06_dot3
-                apply Finset.sum_congr rfl
-                intro i hi
-                rw [hQinv i]
-              rw [hInvDot]
+    (N M B : ℕ) (KB : KernelBlocks)
+    (inv_sN inv_sM gamma kw kpi kmu : ℝ) (w_R : Vec) (X Xhat : Param3)
+    (yD ytau Fw Fpi Fmu : ℕ → ℝ) (OP : CollectiveOP) (L : ConjugateOP) (hB : 0 < B) :
+    let B_r := (B : ℝ); let cw := kw / Real.sqrt B_r; let cpi := kpi / Real.sqrt B_r; let cmu := kmu / Real.sqrt B_r
+    OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w →
+    OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu →
+    OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu →
+    OP.U_wD = r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w →
+    OP.U_wtau = r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu →
+    OP.U_piD = r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi →
+    OP.U_pitau = r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi →
+    OP.U_muD = r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu →
+    OP.U_mutau = r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu →
+    B_r * OP.Q_ww = sumN B (fun b => Fw b * Fw b) →
+    B_r * OP.Q_pipi = sumN B (fun b => Fpi b * Fpi b) →
+    B_r * OP.Q_mumu = sumN B (fun b => Fmu b * Fmu b) →
+    B_r * OP.Q_wpi = sumN B (fun b => Fw b * Fpi b) →
+    B_r * OP.Q_wmu = sumN B (fun b => Fw b * Fmu b) →
+    B_r * OP.Q_pimu = sumN B (fun b => Fpi b * Fmu b) →
+    S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat) := by
+  exact eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L hB
 
 end V0036Cert

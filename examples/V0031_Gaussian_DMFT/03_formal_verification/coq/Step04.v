@@ -1,26 +1,24 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0031_step04_gaussian_bilinear_expansion :
-  forall (K J g J1 J2 J3 J4 K11 K12 K13 K14 K22 K23 K24 K33 K34 K44 : R),
-    K <> 0 ->
-    (exp (- (g ^ 2 / (2 * K) + J * g)) =
-     exp (- ((g + K * J) ^ 2) / (2 * K) + K * J ^ 2 / 2)) /\
-    (((- (1 / 2)) *
-        (J1 * (K11 * J1 + K12 * J2 + K13 * J3 + K14 * J4) +
-         J2 * (K12 * J1 + K22 * J2 + K23 * J3 + K24 * J4) +
-         J3 * (K13 * J1 + K23 * J2 + K33 * J3 + K34 * J4) +
-         J4 * (K14 * J1 + K24 * J2 + K34 * J3 + K44 * J4))) =
-     ((- (1 / 2)) *
-        (J1 * K11 * J1 + J1 * K12 * J2 + J1 * K13 * J3 + J1 * K14 * J4 +
-         J2 * K12 * J1 + J2 * K22 * J2 + J2 * K23 * J3 + J2 * K24 * J4 +
-         J3 * K13 * J1 + J3 * K23 * J2 + J3 * K33 * J3 + J3 * K34 * J4 +
-         J4 * K14 * J1 + J4 * K24 * J2 + J4 * K34 * J3 + J4 * K44 * J4))).
+  forall (D K_dim : nat) (L_mat : Mat) (q : Vec) (Kmat : Mat) (J : Vec),
+    (- (1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2)
+      = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q)
+    /\
+    (sumN D (fun i => sumN D (fun j => Kmat i j * J i * J j))
+      = sumN D (fun i => sumN D (fun j => if Nat.eqb i j then Kmat i j * J i * J j else 0))
+        + sumN D (fun i => sumN D (fun j => if Nat.eqb i j then 0 else Kmat i j * J i * J j))).
 Proof.
-  intros K J g J1 J2 J3 J4 K11 K12 K13 K14 K22 K23 K24 K33 K34 K44 HK.
-  split.
-  - apply f_equal.
-    assert (H2K : 2 * K <> 0) by (intro H2; apply HK; lra).
-    field; try exact H2K; nra.
-  - field; nra.
+  intros D K_dim L_mat q Kmat J.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - apply eq08_gaussian_factor_quadratic_identity.
+  - rewrite <- sumN_plus.
+    apply sumN_ext; intros i Hi.
+    rewrite <- sumN_plus.
+    apply sumN_ext; intros j Hj.
+    destruct (Nat.eqb i j); ring.
 Qed.

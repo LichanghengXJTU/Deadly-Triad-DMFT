@@ -1,11 +1,9 @@
+DeclarePositive["sigpi", "sigmu"];
 phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun;
-Zsource = Exp[phaseJ];
-Zmeasure = Zsource /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
-Znorm = Zsource/Zmeasure;
-Z0 = Znorm /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
-Zunit = Exp[0*wn]*Exp[0*thpin]*Exp[0*thmun];
-AssertZero["step01_zero_source_norm", Simplify[Z0 - Zunit]];
+phaseZero = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+Z0 = Exp[I*phaseZero];
+AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]];
 Ract = tau + sigmu*xi;
-rhoLogCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
-rhoLogExpanded = -tau^2/(2*sigpi^2) - tau*sigmu*xi/sigpi^2 + (1/2)*(1 - sigmu^2/sigpi^2)*xi^2;
-AssertZero["step01_rho_exponent_split", Expand[rhoLogCompact - rhoLogExpanded]];
+compact = -Ract^2/(2*sigpi^2) + xi^2/2;
+expanded = -tau^2/(2*sigpi^2) - sigmu*tau*xi/sigpi^2 + xi^2/2 - sigmu^2*xi^2/(2*sigpi^2);
+AssertZero["step01_rho_exponent_split", Simplify[compact - expanded]];

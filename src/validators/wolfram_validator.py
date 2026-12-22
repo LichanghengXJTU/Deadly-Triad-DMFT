@@ -942,5 +942,110 @@ class WolframStepValidator:
 
         return True, sym_log, sym_passed
 
+    def verify_step_semantics(
+        self,
+        *,
+        spec: Any,
+        step_index: int,
+        step_code: str,
+        conclusion_latex: str,
+        wls_code: str,
+    ) -> Tuple[bool, str]:
+        """
+        Cross-checks semantic & coefficient alignment between `conclusion_latex`,
+        `RLConfigSpec` (`active_sectors`, `behavior`, `kc`, `ka`), and `.wls` symbolic script.
+        """
+        clean = _strip_wolfram_comments(wls_code)
+        _ = conclusion_latex
+
+        is_gaussian = getattr(spec, "dmft_route", "GAUSSIAN_10_STEP") == "GAUSSIAN_10_STEP"
+        sec_steps = (1, 2, 3, 5, 6, 8) if is_gaussian else (1, 2, 3, 5, 6)
+
+        # 1. Active 4th/5th sector variable binding
+        if getattr(spec, "has_learned_eta", False) and step_index in sec_steps:
+            if not re.search(
+                r"\b(?!beta\b)(?:[A-Za-z0-9]*eta[A-Za-z0-9]*|epsf[A-Za-z0-9]*|fl[A-Za-z0-9]*|fhat[A-Za-z0-9]*|Qee|Qw4|Qp4|Q44|F4[A-Za-z0-9]*|c4|k4|z4|dz4)\b",
+                clean,
+                flags=re.I,
+            ):
+                return (
+                    False,
+                    f"[{step_code}] Wolfram semantic binding failed: config `{spec.config_id}` has active 4th `learned` sector (`\\eta_n`), "
+                    "but `.wls` omitted all `eta`/`feta` symbolic variables!",
+                )
+        if getattr(spec, "has_aux_y", False) and step_index in sec_steps:
+            if not re.search(
+                r"\b(?:yn|ynext|Xny|Xnexty|Xhaty|Jy|cy|ky|Fy|etay|Qyy|Qwy|Qpiy)\b",
+                clean,
+            ):
+                return (
+                    False,
+                    f"[{step_code}] Wolfram semantic binding failed: config `{spec.config_id}` has active `G2/TC` auxiliary sector (`y_n`), "
+                    "but `.wls` omitted all `y`-sector symbolic variables!",
+                )
+
+        # 2. Behavior B mixture binding & Behavior-A leak ban
+        if getattr(spec, "behavior", "") == "B" and step_index in (1, 9):
+            if not re.search(r"\b(?:eps|epsmix|varepsilon)\b", clean, flags=re.I):
+                return (
+                    False,
+                    f"[{step_code}] Wolfram semantic binding failed: Behavior B `.wls` must explicitly include mixture parameter `epsmix` (`\\varepsilon = 1/4`)!",
+                )
+            if re.search(r"\btau\s*\^\s*2\s*/\s*h\b", clean) or re.search(r"\b2\s*\*\s*sigmu\s*\^\s*2\s*-\s*sigpi\s*\^\s*2\b", clean):
+                return (
+                    False,
+                    f"[{step_code}] Wolfram semantic binding failed: Behavior B `.wls` illegally used Behavior-A unbounded `tau^2 / h` (`h = 2*sigmu^2 - sigpi^2`)!",
+                )
+            if re.search(r"(?<![A-Za-z0-9_])1\s*/\s*(?:eps|epsmix|varepsilon)\b", clean):
+                return (
+                    False,
+                    f"[{step_code}] Wolfram semantic binding failed: Behavior B `.wls` used false upper bound `1/eps` instead of `1/(1 - epsmix) = 4/3`!",
+                )
+
+        # 3. Step 2 actor 1/sigma_pi^2 score scaling binding
+        if step_index == 2:
+            if not re.search(r"\bsigpi\b", clean, flags=re.I):
+                return (
+                    False,
+                    f"[{step_code}] Wolfram semantic binding failed: Step 2 `.wls` must include `sigpi` (`1/sigpi^2` actor score scaling)!",
+                )
+
+        # 4. Step 5 quadratic multiplier scaling (kc^2, ka^2)
+        if step_index == 5:
+            if getattr(spec, "ka", "unit") != "unit":
+                # Ban linear-only ka * Gpi^2 without ka^2
+                if re.search(r"(?<!\*)\bka\s*\*\s*Gpi\s*\^\s*2\b", clean) and not re.search(r"\bka\s*\^\s*2\b|\bka\s*\*\s*ka\b", clean):
+                    return (
+                        False,
+                        f"[{step_code}] Wolfram quadratic multiplier error: Actor second-moment block used linear `ka * Gpi^2` instead of quadratic `ka^2 * Gpi^2`!",
+                    )
+                ka_tok = r"(?:ka|Ftr|Fnb|fstar|k0|fl|feta)[A-Za-z0-9]*"
+                quad_ka_ok = bool(
+                    re.search(
+                        rf"\b{ka_tok}\s*\^\s*2\b"
+                        rf"|\b{ka_tok}\s*\*\s*{ka_tok}\b"
+                        rf"|\(\s*{ka_tok}\s*\*[^()]+\)\s*\^\s*2"
+                        r"|\(\s*1\s*\+[^()]*(?:eta|psi|x)[^()]*\)\s*\^\s*2",
+                        clean,
+                    )
+                )
+                if not quad_ka_ok:
+                    # Also check if Fpi* = ka* * Gpi* and Fpi*^2 or Fpi* * Fpi* is used
+                    has_fpi_def = bool(re.search(rf"\bFpi[A-Za-z0-9]*\s*=\s*[^;\n]*\b{ka_tok}\b", clean))
+                    has_fpi_sq = bool(re.search(r"\bFpi[A-Za-z0-9]*\s*\^\s*2\b|\bFpi[A-Za-z0-9]*\s*\*\s*Fpi[A-Za-z0-9]*\b", clean))
+                    if not (has_fpi_def and has_fpi_sq):
+                        return (
+                            False,
+                            f"[{step_code}] Wolfram quadratic multiplier binding failed: `ka='{spec.ka}'` must appear SQUARED (`ka^2` / `(ka*Gpi)^2`) in `.wls`!",
+                        )
+            if getattr(spec, "kc", "unit") != "unit":
+                if re.search(r"(?<!\*)\bkc\s*\*\s*Gw\s*\^\s*2\b", clean) and not re.search(r"\bkc\s*\^\s*2\b|\bkc\s*\*\s*kc\b", clean):
+                    return (
+                        False,
+                        f"[{step_code}] Wolfram quadratic multiplier error: Critic second-moment block used linear `kc * Gw^2` instead of quadratic `kc^2 * Gw^2`!",
+                    )
+
+        return True, "Wolfram semantic & coefficient binding verified."
+
 
 WolframSymbolicValidator = WolframStepValidator

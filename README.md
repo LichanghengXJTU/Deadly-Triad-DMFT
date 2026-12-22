@@ -2,7 +2,7 @@
 
 **Completing 1584 off-policy reinforcement learning configurations with high-dimensional dynamical mean-field theory (DMFT), Lean and Coq proofs, and GPU validation.**
 
-The first 40 configurations (`V0001`–`V0040`) are finished. Each includes a derivation, formal proofs, and results for 104 experimental conditions. [Finished Configurations](#finished-configurations)
+The first block of 132 configurations (`V0001`--`V0132`, spanning both the `(J, TD, A, *, *, *)` frozen-Gaussian behavior block and the `(J, TD, B, *, *, *)` $\varepsilon$-mixture bounded importance sampling behavior block across `I`, `M`, and `T` sampling) is published here (`131/132` currently in this repository, with `V0097` following in the next update). Each configuration includes its full step-by-step LaTeX/PDF derivation, Wolfram symbolic checks, Lean 4.15 and Coq 8.20 formal proofs, 104-condition GPU validation metrics, and full verification and 16-contrast-line plots. [Finished Configurations](#finished-configurations)
 
 The catalog covers the *deadly triad* of off-policy learning, linear function approximation, and bootstrapping. For each actor-critic configuration, the workflow derives the macroscopic mean trajectory ($\bar{X}_n^{\mathrm{macro}}$) and noise covariance matrix ($P_n^{\mathrm{macro}}$), checks the derivation with Wolfram Language, Lean 4.15, and Coq 8.20, and compares the predictions with microscopic Monte Carlo trajectories. The baseline uses $N = 10{,}000$ dimensions and $R = 10{,}000$ trajectories. [Configuration catalog](data/linear_v_1584_configurations.tsv)
 
@@ -11,15 +11,23 @@ The catalog covers the *deadly triad* of off-policy learning, linear function ap
 
 ## Visual Overview
 
-### Representative Gaussian DMFT Route (`V0001`: 10-Step Closed Multi-Sector Gaussian DMFT)
+Each certified configuration ships with two high-resolution visual verification sheets covering all 104 experimental conditions: a **4-panel stratified accuracy & thermodynamic scaling summary** (`*_macro_vs_micro_verification.png`) and a **16-panel orthogonal contrast-line trajectory comparison** (`*_contrast_lines_panels.png`, solid = 10k-trajectory Micro MC, dashed = Macro DMFT).
+
+### Representative Behavior `A` Gaussian DMFT (`V0001`: 10-Step Closed Multi-Sector Gaussian DMFT)
 
 ![V0001 Macro DMFT vs 10k-Trajectory Micro MC Verification](examples/V0001_Gaussian_DMFT/04_compute_and_curves/results/V0001_macro_vs_micro_verification.png)
 
 ![V0001 16 Orthogonal Contrast Lines](examples/V0001_Gaussian_DMFT/04_compute_and_curves/results/V0001_contrast_lines_panels.png)
 
-### Representative Non-Gaussian Quenched DMFT Route (`V0032`: 11-Step Emphatic-Trace NGQ-DMFT)
+### Representative Behavior `B` Mixture Gaussian DMFT (`V0067`: Pole-Free $\varepsilon$-Mixture Gaussian DMFT)
+
+![V0067 Macro DMFT vs 10k-Trajectory Micro MC Verification](examples/V0067_Gaussian_DMFT/04_compute_and_curves/results/V0067_macro_vs_micro_verification.png)
+
+### Representative Behavior `A` & `B` Non-Gaussian Quenched DMFT (`V0032` & `V0086`: 11-Step Emphatic-Trace NGQ-DMFT)
 
 ![V0032 Non-Gaussian Quenched DMFT vs 10k-Trajectory Micro MC Verification](examples/V0032_NonGaussian_NGQ_DMFT/04_compute_and_curves/results/V0032_macro_vs_micro_verification.png)
+
+![V0086 Behavior B Non-Gaussian Quenched DMFT vs 10k-Trajectory Micro MC Verification](examples/V0086_NonGaussian_NGQ_DMFT/04_compute_and_curves/results/V0086_macro_vs_micro_verification.png)
 
 ## Core Contributions & Architecture
 
@@ -60,7 +68,7 @@ The catalog covers the *deadly triad* of off-policy learning, linear function ap
 ├── data/
 │   ├── README.md                          # Documentation of the 1,584-configuration taxonomy
 │   ├── linear_v_1584_configurations.tsv   # Canonical catalog of all 1,584 Deadly Triad RL configurations
-│   └── v0001_v0040_certified_benchmark.csv # Summary metrics across all 40 certified configurations
+│   └── v0001_v0132_certified_benchmark.csv # Summary metrics across all 132 certified configurations
 ├── docs/
 │   └── theory_tex/                        # Modular LaTeX sheets for 10-step Gaussian DMFT, 11-step NGQ-DMFT & C^2 theorems
 ├── formal_foundations/
@@ -79,8 +87,8 @@ The catalog covers the *deadly triad* of off-policy learning, linear function ap
 │   ├── templates/                         # Locked Micro-MC, Macro-DMFT, and 104-cell GPU runner skeletons
 │   └── validators/                        # Symbol, Structural, Wolfram, Lean 4, Coq 8.20, PyTorch FP64, and PDF gatekeepers
 ├── examples/
-│   ├── README.md                          # Artifact specification & 40-configuration certified error table
-│   └── V0001_Gaussian_DMFT/ .. V0040_NonGaussian_NGQ_DMFT/
+│   ├── README.md                          # Artifact specification & 132-configuration certified error table
+│   └── V0001_Gaussian_DMFT/ .. V0132_Gaussian_DMFT/
 └── tests/
     └── test_repository_integrity.py       # Offline integrity, catalog, validator, English-only & secret-hygiene tests
 ```
@@ -153,7 +161,7 @@ Configure `.cluster_state/gpu_pool_servers.json` modeled on [`configs/gpu_pool_s
 ./bin/dmft-pool --probe-only
 
 # Auto-claim and certify a range of configurations with a 10% accuracy circuit-breaker
-./bin/dmft-pool --start V0041 --end V0100 \
+./bin/dmft-pool --start V0133 --end V0198 \
   --skip-completed \
   --resume-verified-stages \
   --concurrent-configs 9 \
@@ -181,18 +189,23 @@ The baseline uses $S = 128$ states, $T = 1{,}000$ transitions, $N = 10{,}000$ ra
 | **`S6_StepSize_And_Timescale_Imbalance`** | 12 | 7-point Actor/Critic step-size ratio $\eta_\pi / \eta_w \in [0.02, 3.33]$ + 5-point joint learning-rate ceiling sweep. |
 | **`S7_LowDim_Scaling_And_RankCollapse`** | 14 | 7-point finite-width $\mathcal{O}(1/\sqrt{N})$ thermodynamic convergence ($N = 16 \to 10{,}000$) + 7-point underparameterized rank-collapse bottleneck ($N \le S = 128$). |
 
-## Finished Configurations
+## Finished Configurations & GitHub Release Artifacts
 
-`V0001`–`V0040` include 31 configurations with a 10-step Gaussian derivation and 9 emphatic-trace configurations with an 11-step non-Gaussian derivation. Each example includes Lean and Coq verification logs, a derivation PDF, and GPU results for all 104 conditions. [Per-configuration results](examples/README.md)
+The `V0001`--`V0132` release block spans 96 configurations on the 10-step Gaussian DMFT route and 36 emphatic-trace configurations on the 11-step Non-Gaussian Quenched DMFT (NGQ-DMFT) route across all `(J, TD, A, *, *, *)` (`V0001`--`V0066`) and `(J, TD, B, *, *, *)` (`V0067`--`V0132`) algorithms over `I`, `M`, and `T` sampling (`131/132` certified examples are committed in `examples/`, with `V0097` to be added upon completion).
 
-Suite 1 crosses four environments with four random feature families. The table summarizes the 40 configurations using each configuration's median relative error over those 16 conditions. [Benchmark CSV](data/v0001_v0040_certified_benchmark.csv)
+- **Tracked directly in this Git repository (`examples/`)**: Complete microscopic equations (`.json`/`.tex`), step-by-step Wolfram symbolic derivations (`.wls`/`.json`/`.tex`), full Lean 4.15 and Coq 8.20 formal proof modules and kernel verification logs, compiled LaTeX/PDF derivation sheets, GPU compute implementations (`micro_mc_impl.py`, `macro_dmft_impl.py`), 104-condition quantitative metric tables (`.csv`), and all high-resolution verification and 16-contrast-line figures (`.png`).
+- **Distributed via [GitHub Releases](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases)**: The large compressed full-horizon macro/micro numerical curve archives (`*_macro_micro_averaged_curves.json.gz`, ~330 MB total across `V0001`--`V0132`) are attached as release tarballs with SHA-256 checksums so the Git repository stays fast to clone while keeping every raw trajectory curve reproducible.
 
-| Observable and relative error metric | Range across configurations | Median across configurations |
+Suite 1 crosses four environments (`E1`, `E2`, `E3+`, `E3-`) with four random feature families (`G`, `K`, `H`, `S`). The table summarizes all 131 certified configurations currently in `examples/` using each configuration's median relative error over those 16 conditions. [Per-configuration results](examples/README.md) · [Benchmark CSV](data/v0001_v0132_certified_benchmark.csv)
+
+| Observable and relative error metric | Range across certified configurations | Median across certified configurations |
 | --- | ---: | ---: |
-| Mean dynamics, L2 | 0.28%–4.19% | 0.98% |
-| Noise covariance, Frobenius | 2.04%–5.66% | 2.91% |
-| Critic norm $E[\lVert w_t\rVert_2]$, L2 | 0.06%–3.89% | 0.52% |
-| Discounted return $J_{1000}(\pi_t)$, L2 | 0.02%–0.17% | 0.05% |
+| Mean dynamics, L2 | 0.19%--1.37% | 0.62% |
+| Noise covariance, Frobenius | 1.87%--5.66% | 2.62% |
+| Critic norm $E[\lVert w_t\rVert_2]$, L2 | 0.05%--5.00% | 0.66% |
+| Critic RMS $\sqrt{E[\lVert w_t\rVert_2^2]}$, L2 | 0.05%--1.38% | 0.19% |
+| Actor RMS $\sqrt{E[\lVert \theta_t^\pi\rVert_2^2]}$, L2 | 0.26%--11.67% | 0.45% |
+| Discounted return $J_{1000}(\pi_t)$, L2 | 0.02%--0.07% | 0.03% |
 
 ## Citation
 

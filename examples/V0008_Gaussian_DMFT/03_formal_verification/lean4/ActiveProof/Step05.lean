@@ -7,30 +7,51 @@ namespace V0008Cert
 open DMFTFoundations
 
 theorem v0008_step05_grouped_order_parameters
-    (hD hT gw gp ge K11 K12 K13 K14 K15 K22 K23 K24 K25 K33 K34 K35 K44 K45 K55 : ℝ)
-    (kc ka ce Gw Gpi Geta : ℝ) :
-    (hD * (K11 * hD + K12 * hT + K13 * gw + K14 * gp + K15 * ge)
-      + hT * (K12 * hD + K22 * hT + K23 * gw + K24 * gp + K25 * ge)
-      + gw * (K13 * hD + K23 * hT + K33 * gw + K34 * gp + K35 * ge)
-      + gp * (K14 * hD + K24 * hT + K34 * gw + K44 * gp + K45 * ge)
-      + ge * (K15 * hD + K25 * hT + K35 * gw + K45 * gp + K55 * ge))
-    =
-    (hD * hD * K11 + 2 * (hD * hT) * K12 + 2 * (hD * gw) * K13
-      + 2 * (hD * gp) * K14 + 2 * (hD * ge) * K15
-      + hT * hT * K22 + 2 * (hT * gw) * K23 + 2 * (hT * gp) * K24
-      + 2 * (hT * ge) * K25
-      + gw * gw * K33 + 2 * (gw * gp) * K34 + 2 * (gw * ge) * K35
-      + gp * gp * K44 + 2 * (gp * ge) * K45 + ge * ge * K55) ∧
-    (kc * Gw) * (ka * Gpi) = (kc * ka) * (Gw * Gpi) ∧
-    ((kc * Gw) ^ 2 + 2 * ((kc * Gw) * (ka * Gpi))
-      + 2 * ((kc * Gw) * (ce * Geta)) + (ka * Gpi) ^ 2
-      + 2 * ((ka * Gpi) * (ce * Geta)) + (ce * Geta) ^ 2
-      = kc ^ 2 * Gw ^ 2 + 2 * (kc * ka) * (Gw * Gpi)
-      + 2 * (kc * ce) * (Gw * Geta) + ka ^ 2 * Gpi ^ 2
-      + 2 * (ka * ce) * (Gpi * Geta) + ce ^ 2 * Geta ^ 2) := by
-  refine ⟨?_, ?_, ?_⟩
-  · ring
-  · ring
-  · ring
+    (N M B : ℕ) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ)
+    (w_R : Vec) (X Xhat : Param3)
+    (kc Gw ka Gpi : ℕ → ℝ)
+    (eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp : ℝ)
+    (hsp2 : sig_pi2 ≠ 0) :
+    (S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+      (-(1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w
+        - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu
+        - (1 / 2) * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu)
+      + (-(cw * Fw) * yD * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w
+         - (cw * Fw) * ytau * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu
+         - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi
+         - (cpi * Fpi) * ytau * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi
+         - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu
+         - (cmu * Fmu) * ytau * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu)
+      + (-(1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N KB.mat_pp Xhat.p_w Xhat.p_w
+         - (1 / 2) * cpi ^ 2 * (Fpi * Fpi) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi
+         - (1 / 2) * cmu ^ 2 * (Fmu * Fmu) * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu
+         - cw * cpi * (Fw * Fpi) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi
+         - cw * cmu * (Fw * Fmu) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu
+         - cpi * cmu * (Fpi * Fmu) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu)) ∧
+    (sumN B (fun b => (kc b * Gw b) ^ 2) =
+      sumN B (fun b => kc b ^ 2 * Gw b ^ 2)) ∧
+    (sumN B (fun b => (ka b * Gpi b) ^ 2) =
+      sumN B (fun b => ka b ^ 2 * Gpi b ^ 2)) ∧
+    (
+      (((eta_f * ((i_sp - f_sp) + gamma * rho * f_s)) ^ 2) =
+        (eta_f ^ 2) * ((i_sp - f_sp) ^ 2 + 2 * gamma * rho * f_s * (i_sp - f_sp) + (gamma ^ 2) * (rho ^ 2) * (f_s ^ 2))) ∧
+      (((eta_w * kc_v * rho * delta) * (eta_f * ((i_sp - f_sp) + gamma * rho * f_s))) =
+        (eta_w * eta_f) * (kc_v * rho * delta * (i_sp - f_sp) + gamma * kc_v * (rho ^ 2) * delta * f_s)) ∧
+      ((((eta_pi / sig_pi2) * ka_v * rho * delta * R_act) * (eta_f * ((i_sp - f_sp) + gamma * rho * f_s))) =
+        (eta_pi * eta_f / sig_pi2) * (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma * ka_v * (rho ^ 2) * delta * R_act * f_s))
+    ) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact eq11_S_GA_grouped_by_order_parameters N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
+  · apply sumN_ext
+    intro b hb
+    ring
+  · apply sumN_ext
+    intro b hb
+    ring
+  · have h38 := eq38_learned_4sector_coupled_second_moment_expansion
+      eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp gamma hsp2
+    dsimp only at h38
+    exact h38
 
 end V0008Cert

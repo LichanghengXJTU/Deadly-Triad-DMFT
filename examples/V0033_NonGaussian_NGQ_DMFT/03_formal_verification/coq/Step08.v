@@ -1,28 +1,40 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step07_08_Saddle_Causality_HST.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0033_ngq_step08_functional_measure_pushforward :
-  forall (q11 q12 q22 l1 l2 x1 x2 : R),
-    q11 * q22 - q12 ^ 2 <> 0 ->
-    l1 = q11 * x1 + q12 * x2 ->
-    l2 = q12 * x1 + q22 * x2 ->
-    ((q22 * l1 ^ 2 - 2 * q12 * l1 * l2 + q11 * l2 ^ 2) /
-       (q11 * q22 - q12 ^ 2) = l1 * x1 + l2 * x2)
-    /\
-    (forall (w1 w2 p11 p12 p21 p22 p31 p32 : R),
-       (p11 * w1 + p21 * w2 + p31 * (1 - w1 - w2))
-       + (p12 * w1 + p22 * w2 + p32 * (1 - w1 - w2))
-       + ((1 - p11 - p12) * w1
-          + (1 - p21 - p22) * w2
-          + (1 - p31 - p32) * (1 - w1 - w2))
-       = 1).
+  forall (Hdd Hdt Htt uD utau yD ytau : R)
+         (Q S_cnt : nat) (wq : Vec) (ind_state : nat -> nat -> R)
+         (z_next : nat -> Vec) (i k : nat),
+    (Hdd * Htt - Hdt ^ 2 <> 0 ->
+      let aD := (Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2) in
+      let atau := (- Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2) in
+      (- (1 / 2) *
+          ((Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2) -
+           (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2)) -
+         (1 / 2) * (uD * aD + utau * atau) =
+       - (1 / 2) *
+           (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)) /\
+      (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) +
+         Htt * ytau * atau = yD * uD + ytau * utau) /\
+      (- (1 / 2) * (uD * aD + utau * atau) =
+       - (1 / (2 * (Hdd * Htt - Hdt ^ 2))) *
+         (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2))) /\
+    (sumN Q wq = 1 ->
+      (forall q, (q < Q)%nat -> sumN S_cnt (fun s => ind_state q s) = 1) ->
+      sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s)) = 1 /\
+      sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s * z_next q i)) =
+        sumN Q (fun q => wq q * z_next q i) /\
+      sumN S_cnt (fun s =>
+        sumN Q (fun q => wq q * ind_state q s * (z_next q i * z_next q k))) =
+        sumN Q (fun q => wq q * (z_next q i * z_next q k))).
 Proof.
-  intros q11 q12 q22 l1 l2 x1 x2 Hdet Hl1 Hl2.
+  intros Hdd Hdt Htt uD utau yD ytau Q S_cnt wq ind_state z_next i k.
   split.
-  - rewrite Hl1, Hl2.
-    field; try assumption; try lra; try nra; try ring.
-  - intros w1 w2 p11 p12 p21 p22 p31 p32.
-    ring.
+  - intro Hdet.
+    exact (eq17_traj_2d_fourier_hst_completion_of_squares
+             Hdd Hdt Htt uD utau yD ytau Hdet).
+  - intros Hw Hind.
+    exact (eq46_functional_particle_pushforward_conservation
+             Q S_cnt wq ind_state z_next i k Hw Hind).
 Qed.

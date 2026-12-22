@@ -1,10 +1,10 @@
 DeclarePositive["Kvar"];
-mgfIntegral = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
-mgfTarget = Exp[(1/2)*Kvar*Jcurr^2];
-AssertZero["step04_gaussian_fourier_mgf", FullSimplify[mgfIntegral - mgfTarget]];
-Kmat = {{K11, K12, K13}, {K12, K22, K23}, {K13, K23, K33}};
+FourierIntegrand = (1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g];
+FourierIntegral = Integrate[FourierIntegrand, {g, -Infinity, Infinity}];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[FourierIntegral - Exp[(1/2)*Kvar*Jcurr^2]]];
 Jvec = {{J1}, {J2}, {J3}};
-qform = Dot[Transpose[Jvec], Kmat, Jvec];
-Scompact = -(1/2)*qform[[1,1]];
+Kgram = {{K11, K12, K13}, {K12, K22, K23}, {K13, K23, K33}};
+Qmat = Dot[Transpose[Jvec], Kgram, Jvec];
+Scompact = -(1/2)*Qmat[[1, 1]];
 Sexplicit = -(1/2)*(K11*J1^2 + K22*J2^2 + K33*J3^2 + 2*K12*J1*J2 + 2*K13*J1*J3 + 2*K23*J2*J3);
 AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

@@ -6,105 +6,24 @@ namespace V0005Cert
 
 open DMFTFoundations
 
-def S_collective_pair_N (N : ℕ) (LU U : Vec) : ℝ :=
-  - sumN N (fun n => LU n * U n)
-
-def Kphi11 (a p11 p12 p21 p22 : ℝ) : ℝ :=
-  a * (p11 ^ 2 + p12 ^ 2)
-
-def Kphi12 (a p11 p12 p21 p22 : ℝ) : ℝ :=
-  a * (p11 * p21 + p12 * p22)
-
-def Kphi21 (a p11 p12 p21 p22 : ℝ) : ℝ :=
-  a * (p21 * p11 + p22 * p12)
-
-def Kphi22 (a p11 p12 p21 p22 : ℝ) : ℝ :=
-  a * (p21 ^ 2 + p22 ^ 2)
-
-def Vw1 (a p11 p12 p21 p22 cw1 cw2 : ℝ) : ℝ :=
-  a * (p11 * (p11 * cw1 + p21 * cw2) + p12 * (p12 * cw1 + p22 * cw2))
-
-def Vw2 (a p11 p12 p21 p22 cw1 cw2 : ℝ) : ℝ :=
-  a * (p21 * (p11 * cw1 + p21 * cw2) + p22 * (p12 * cw1 + p22 * cw2))
-
-def Kpsi11 (b q11 q12 q21 q22 : ℝ) : ℝ :=
-  b * (q11 ^ 2 + q12 ^ 2)
-
-def Kpsi12 (b q11 q12 q21 q22 : ℝ) : ℝ :=
-  b * (q11 * q21 + q12 * q22)
-
-def Kpsi21 (b q11 q12 q21 q22 : ℝ) : ℝ :=
-  b * (q21 * q11 + q22 * q12)
-
-def Kpsi22 (b q11 q12 q21 q22 : ℝ) : ℝ :=
-  b * (q21 ^ 2 + q22 ^ 2)
-
-def mPi1 (b q11 q12 q21 q22 cpi1 cpi2 : ℝ) : ℝ :=
-  b * (q11 * (q11 * cpi1 + q21 * cpi2) + q12 * (q12 * cpi1 + q22 * cpi2))
-
-def mPi2 (b q11 q12 q21 q22 cpi1 cpi2 : ℝ) : ℝ :=
-  b * (q21 * (q11 * cpi1 + q21 * cpi2) + q22 * (q12 * cpi1 + q22 * cpi2))
-
 theorem v0005_step07_causal_saddle_reduction
-    (N : ℕ) (LH LQ LU U : Vec)
-    (alpha beta : ℝ)
-    (p11 p12 p21 p22 q11 q12 q21 q22 : ℝ)
-    (cw1 cw2 cpi1 cpi2 cmu theta_next theta : ℝ)
-    (hH : ∀ n, 2 * LH n = 0)
-    (hQ : ∀ n, 2 * LQ n = 0)
-    (hU : ∀ n, 2 * U n = 0)
-    (hLU : ∀ n, LU n = 0)
-    (hcmu : cmu = 0)
-    (htheta : theta_next = theta) :
-    (∀ n, LH n = 0) ∧
-    (∀ n, LQ n = 0) ∧
-    (∀ n, U n = 0) ∧
-    S_collective_pair_N N LU U = 0 ∧
-    Vw1 alpha p11 p12 p21 p22 cw1 cw2 =
-      Kphi11 alpha p11 p12 p21 p22 * cw1 +
-      Kphi12 alpha p11 p12 p21 p22 * cw2 ∧
-    Vw2 alpha p11 p12 p21 p22 cw1 cw2 =
-      Kphi21 alpha p11 p12 p21 p22 * cw1 +
-      Kphi22 alpha p11 p12 p21 p22 * cw2 ∧
-    mPi1 beta q11 q12 q21 q22 cpi1 cpi2 =
-      Kpsi11 beta q11 q12 q21 q22 * cpi1 +
-      Kpsi12 beta q11 q12 q21 q22 * cpi2 ∧
-    mPi2 beta q11 q12 q21 q22 cpi1 cpi2 =
-      Kpsi21 beta q11 q12 q21 q22 * cpi1 +
-      Kpsi22 beta q11 q12 q21 q22 * cpi2 ∧
-    cmu = 0 ∧
-    theta_next + cmu = theta := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro n
-    linarith [hH n]
-  · intro n
-    linarith [hQ n]
-  · intro n
-    linarith [hU n]
-  · unfold S_collective_pair_N
-    have hsum : sumN N (fun n => LU n * U n) = 0 := by
-      have hzero : sumN N (fun n => LU n * U n) = sumN N (fun _ => (0 : ℝ)) := by
-        apply sumN_ext
-        intro i hi
-        change LU i * U i = 0
-        rw [hLU i]
-        ring
-      rw [hzero]
-      exact sumN_zero N
-    rw [hsum]
-    ring
-  · unfold Vw1 Kphi11 Kphi12
-    ring
-  · unfold Vw2 Kphi21 Kphi22
-    ring
-  · unfold mPi1 Kpsi11 Kpsi12
-    ring
-  · unfold mPi2 Kpsi21 Kpsi22
-    ring
-  · exact hcmu
-  · rw [htheta, hcmu]
-    ring
+    (N M : ℕ) (KB : KernelBlocks)
+    (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : ℝ)
+    (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : ℝ)
+    (LUwd LUwt LUpd LUpt LUmd LUmt : ℝ)
+    (w_R : Vec) (X Xhat : Param3) :
+    let OP0 := zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+    let L0 := zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt
+    S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu OP0 L0 =
+      -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt) ∧
+    S_collective_pair B_r OP0 L0 = 0 ∧
+    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP0 L0 =
+      -B_r * (LUwd * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w + LUwt * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu +
+              LUpd * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi + LUpt * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi +
+              LUmd * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu + LUmt * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu) -
+          (1 / 2) * (kw ^ 2 * Qww * blin N N KB.mat_pp Xhat.p_w Xhat.p_w + kpi ^ 2 * Qpp * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi +
+                     kmu ^ 2 * Qmm * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu + 2 * kw * kpi * Qwp * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi +
+                     2 * kw * kmu * Qwm * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu + 2 * kpi * kmu * Qpm * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu) := by
+  exact eq16_causal_saddle_traj_and_susceptibility_reduction N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat
 
 end V0005Cert
-
-end

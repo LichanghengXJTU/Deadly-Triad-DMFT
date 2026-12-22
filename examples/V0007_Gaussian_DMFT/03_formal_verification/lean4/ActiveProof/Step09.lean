@@ -6,36 +6,28 @@ namespace V0007Cert
 
 open DMFTFoundations
 
-class ConjExtract (P : Prop) (Q : Prop) where
-  extract : P → Q
-
-instance conjExtractSelf (Q : Prop) : ConjExtract Q Q where
-  extract := fun h => h
-
-instance conjExtractTail (A P Q : Prop) [inst : ConjExtract P Q] : ConjExtract (A ∧ P) Q where
-  extract := fun h => inst.extract h.2
-
 theorem v0007_step09_tilted_gaussian_and_wick_moments
-    {Omega : Type*} (B2 : BiStdNormal Omega)
-    (sig_pi sig_mu tau xi h Cdd Cdt Ctt mD mtau : ℝ)
+    (sig_pi sig_mu tau xi : ℝ)
     (hspi : sig_pi ≠ 0)
-    (hdef : h = 2 * sig_mu ^ 2 - sig_pi ^ 2)
-    (hpos : 0 < h) :
-    (-(xi ^ 2) / 2 +
-        2 * (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
-      = -(h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h)
-    ∧
-    B2.BSN_E.E_val
-      (fun w => (mD + Cdd * B2.BSN_Z1 w + Cdt * B2.BSN_Z2 w) ^ 2 *
-        (mtau + Ctt * B2.BSN_Z1 w) ^ 2)
-      = (mD ^ 2 + (Cdd ^ 2 + Cdt ^ 2)) * (mtau ^ 2 + Ctt ^ 2) +
-          4 * mD * mtau * (Cdd * Ctt) + 2 * (Cdd * Ctt) ^ 2 := by
+    (hh : 2 * sig_mu ^ 2 - sig_pi ^ 2 ≠ 0)
+    {Omega : Type*} (B2 : BiStdNormal Omega)
+    (mD mtau s_t a_d b_d : ℝ) :
+    (let h := 2 * sig_mu ^ 2 - sig_pi ^ 2;
+     -(xi ^ 2) / 2 + 2 * (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
+       = -(h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h) ∧
+    (let D_rv := fun w => mD + a_d * B2.BSN_Z1 w + b_d * B2.BSN_Z2 w;
+     let T_rv := fun w => mtau + s_t * B2.BSN_Z1 w;
+     let vD := a_d ^ 2 + b_d ^ 2;
+     let vT := s_t ^ 2;
+     let cDT := a_d * s_t;
+     B2.BSN_E.E_val (fun w => D_rv w ^ 2 * T_rv w ^ 2) =
+       (mD ^ 2 + vD) * (mtau ^ 2 + vT) + 4 * mD * mtau * cDT + 2 * cDT ^ 2) := by
   constructor
-  · have hnonzero : 2 * sig_mu ^ 2 - sig_pi ^ 2 ≠ 0 := by
-      rw [← hdef]
-      exact ne_of_gt hpos
-    have hp2 := (eq22_action_exponent_p2_completion_of_squares sig_pi sig_mu tau xi hspi hnonzero).1
-    simpa [hdef] using hp2
-  · exact ConjExtract.extract (eq25_wick_2d_gaussian_moments_1_to_4 B2 mD mtau Ctt Cdd Cdt)
+  · exact (eq22_action_exponent_p2_completion_of_squares sig_pi sig_mu tau xi hspi hh).1
+  · have hW := eq25_wick_2d_gaussian_moments_1_to_4 B2 mD mtau s_t a_d b_d
+    dsimp only at hW
+    exact hW.2.2.2.2.2
 
 end V0007Cert
+
+end

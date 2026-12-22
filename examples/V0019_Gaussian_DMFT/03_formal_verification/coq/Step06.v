@@ -1,48 +1,37 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0019_cadd (x y : ComplexVal) : ComplexVal :=
-  mkC (re_part x + re_part y) (im_part x + im_part y).
-
-Definition v0019_i (r : R) : ComplexVal :=
-  mkC 0 r.
-
-Definition v0019_S_pair (B Phi PairO : R) : ComplexVal :=
-  v0019_cadd (v0019_i ((B / 2) * Phi)) (v0019_i ((B / 2) * PairO)).
-
-Definition v0019_S_AC (B PairO PairHatSum : R) : ComplexVal :=
-  v0019_cadd (v0019_i ((-(B / 2)) * PairO)) (v0019_i ((1 / 2) * PairHatSum)).
-
-Definition v0019_S_traj_sum (PairHatSum : R) (S_kin_sum : ComplexVal) : ComplexVal :=
-  v0019_cadd S_kin_sum (v0019_i ((-(1 / 2)) * PairHatSum)).
-
-Definition v0019_S_GA (B Phi : R) (S_kin_sum : ComplexVal) : ComplexVal :=
-  v0019_cadd S_kin_sum (v0019_i ((B / 2) * Phi)).
-
-Lemma v0019_complex_ext :
-  forall a b : ComplexVal,
-    re_part a = re_part b -> im_part a = im_part b -> a = b.
+Theorem v0019_step06_macro_action_three_part_split
+  (N M B : nat) (KB : KernelBlocks)
+  (inv_sN inv_sM gamma kw kpi kmu : R)
+  (w_R : Vec) (X Xhat : Param3)
+  (yD ytau Fw Fpi Fmu : nat -> R)
+  (OP : CollectiveOP) (L : ConjugateOP) :
+  (0 < B)%nat ->
+  let B_r := INR B in
+  let cw := kw / sqrt B_r in
+  let cpi := kpi / sqrt B_r in
+  let cmu := kmu / sqrt B_r in
+  H_DD OP = h_DD N KB (inv_sN^2) gamma w_R (p_w X) ->
+  H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+  H_tautau OP = h_tautau M KB (inv_sM^2) (p_pi X) (p_mu X) ->
+  U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+  U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+  U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+  U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+  U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+  U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+  B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+  B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+  B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+  B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+  B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+  B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+  S_collective_pair B_r OP L +
+  S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+  sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+  sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros a b Hre Him.
-  destruct a as [ar ai].
-  destruct b as [br bi].
-  simpl in *.
-  rewrite Hre, Him.
-  reflexivity.
-Qed.
-
-Theorem v0019_step06_macro_action_three_part_split :
-  forall (B Phi PairO PairHatSum : R) (S_kin_sum : ComplexVal),
-    v0019_cadd
-      (v0019_cadd (v0019_S_pair B Phi PairO) (v0019_S_AC B PairO PairHatSum))
-      (v0019_S_traj_sum PairHatSum S_kin_sum) =
-    v0019_S_GA B Phi S_kin_sum.
-Proof.
-  intros B Phi PairO PairHatSum S_kin_sum.
-  unfold v0019_S_pair, v0019_S_AC, v0019_S_traj_sum, v0019_S_GA,
-         v0019_cadd, v0019_i.
-  apply v0019_complex_ext.
-  - simpl. ring.
-  - simpl. ring.
+  exact (eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L).
 Qed.

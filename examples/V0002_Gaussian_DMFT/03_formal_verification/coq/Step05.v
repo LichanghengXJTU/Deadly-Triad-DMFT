@@ -1,48 +1,76 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
+Definition Step05_Q (B : nat) (K : nat -> nat -> R) (u v : Vec) : R :=
+  sumN B (fun b => sumN B (fun c => K b c * u b * v c)).
+
+Definition Step05_Ktrans (K : nat -> nat -> R) : nat -> nat -> R :=
+  fun b c => K c b.
+
 Theorem v0002_step05_grouped_order_parameters :
-  forall (KDD KDt KtD Ktt Kpp Kwp Kpw : R)
-         (L1 L2 L3 L4 F1 F3 kc ka kmu : R)
-         (Gw Gpi Gmu qww qwp qpw qpp qwm qmw qpm qmp qmm a S_kin : R),
-  a = - (1 / 2) ->
-  S_kin + a * (KDD * (L1 + kc * F1)^2
-             + KDt * (L1 + kc * F1) * L2
-             + KtD * L2 * (L1 + kc * F1)
-             + Ktt * L2^2
-             + Kpp * (L3 + L4 + ka * F3)^2
-             + Kwp * (L1 + kc * F1) * (L3 + L4 + ka * F3)
-             + Kpw * (L3 + L4 + ka * F3) * (L1 + kc * F1))
-  = S_kin + a * (KDD * L1^2
-             + KDt * L1 * L2
-             + KtD * L2 * L1
-             + Ktt * L2^2
-             + Kpp * L3^2
-             + Kpp * L3 * L4
-             + Kpp * L4 * L3
-             + Kpp * L4^2
-             + (Kwp * L1 * (L3 + L4) + Kpw * (L3 + L4) * L1)
-             + kc * (2 * KDD * F1 * L1 + (KDt + KtD) * F1 * L2 + (Kwp + Kpw) * F1 * (L3 + L4))
-             + ka * (2 * Kpp * F3 * (L3 + L4) + (Kwp + Kpw) * F3 * L1)
-             + kc^2 * (KDD * F1^2)
-             + kc * ka * ((Kwp + Kpw) * F1 * F3)
-             + ka^2 * (Kpp * F3^2))
-  /\ (qww * (kc * Gw)^2
-   + qwp * (kc * Gw) * (ka * Gpi)
-   + qpw * (ka * Gpi) * (kc * Gw)
-   + qpp * (ka * Gpi)^2
-   + qwm * (kc * Gw) * (kmu * Gmu)
-   + qmw * (kmu * Gmu) * (kc * Gw)
-   + qpm * (ka * Gpi) * (kmu * Gmu)
-   + qmp * (kmu * Gmu) * (ka * Gpi)
-   + qmm * (kmu * Gmu)^2
-   = kc^2 * qww * Gw^2
-   + kc * ka * (qwp + qpw) * Gw * Gpi
-   + ka^2 * qpp * Gpi^2
-   + kc * kmu * (qwm + qmw) * Gw * Gmu
-   + ka * kmu * (qpm + qmp) * Gpi * Gmu
-   + kmu^2 * qmm * Gmu^2).
+  forall (N M : nat) (KB : KernelBlocks)
+         (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R)
+         (w_R : Vec) (X Xhat : Param3)
+         (B : nat) (K : nat -> nat -> R) (u v : Vec) (kc ka : R),
+    (S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+       (- (1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X)
+        - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X)
+        - (1 / 2) * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X))
+     + (- (cw * Fw) * yD * r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat)
+        - (cw * Fw) * ytau * r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X)
+        - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat)
+        - (cpi * Fpi) * ytau * r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat)
+        - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat)
+        - (cmu * Fmu) * ytau * r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat))
+     + (- (1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N (mat_pp KB) (p_w Xhat) (p_w Xhat)
+        - (1 / 2) * cpi ^ 2 * (Fpi * Fpi) * blin M M (mat_ss KB) (p_pi Xhat) (p_pi Xhat)
+        - (1 / 2) * cmu ^ 2 * (Fmu * Fmu) * blin M M (mat_ss KB) (p_mu Xhat) (p_mu Xhat)
+        - cw * cpi * (Fw * Fpi) * blin N M (mat_ppsi KB) (p_w Xhat) (p_pi Xhat)
+        - cw * cmu * (Fw * Fmu) * blin N M (mat_ppsi KB) (p_w Xhat) (p_mu Xhat)
+        - cpi * cmu * (Fpi * Fmu) * blin M M (mat_ss KB) (p_pi Xhat) (p_mu Xhat))) /\
+    Step05_Q B K (fun i => kc * u i) (fun i => kc * u i) =
+      kc ^ 2 * Step05_Q B K u u /\
+    Step05_Q B K (fun i => kc * u i) (fun i => ka * v i) =
+      (kc * ka) * Step05_Q B K u v /\
+    Step05_Q B K (fun i => ka * v i) (fun i => ka * v i) =
+      ka ^ 2 * Step05_Q B K v v /\
+    Step05_Q B (Step05_Ktrans K) v u = Step05_Q B K u v.
 Proof.
   intros.
-  split; ring.
+  repeat match goal with
+  | |- _ /\ _ => split
+  end.
+  - apply eq11_S_GA_grouped_by_order_parameters.
+  - unfold Step05_Q.
+    rewrite <- sumN_scale_l.
+    apply sumN_ext.
+    intros b Hb.
+    rewrite <- sumN_scale_l.
+    apply sumN_ext.
+    intros c Hc.
+    ring.
+  - unfold Step05_Q.
+    rewrite <- sumN_scale_l.
+    apply sumN_ext.
+    intros b Hb.
+    rewrite <- sumN_scale_l.
+    apply sumN_ext.
+    intros c Hc.
+    ring.
+  - unfold Step05_Q.
+    rewrite <- sumN_scale_l.
+    apply sumN_ext.
+    intros b Hb.
+    rewrite <- sumN_scale_l.
+    apply sumN_ext.
+    intros c Hc.
+    ring.
+  - unfold Step05_Q, Step05_Ktrans.
+    rewrite (sumN_comm B B (fun i j => K j i * v i * u j)).
+    apply sumN_ext.
+    intros b Hb.
+    apply sumN_ext.
+    intros c Hc.
+    ring.
 Qed.

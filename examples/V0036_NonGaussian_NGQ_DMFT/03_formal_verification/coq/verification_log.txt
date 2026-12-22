@@ -1,5 +1,5 @@
 === [1/3] Coq Compiler Version ===
-The Coq Proof Assistant, version 8.20.1
+The Coq Proof Assistant, version 8.20.0
 compiled with OCaml 4.14.2
 
 === [2/3] Static Audit & Step-by-Step Compilation (V0036) ===
@@ -17,190 +17,245 @@ PASS: 0 Admitted, 0 admit, 0 custom Axiom/Parameter across 12 Coq modules.
 [coqc] Compiled Step11.v
 [coqc] Compiled MasterChain_V0036_DMFT.v
 v0036_ngq_step01_markov_trace_fgf
-     : forall (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
+     : forall (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R)
+         (Omega : Type) (E : NormExpectation Omega) 
+         (L N M D4 : nat) (X_traj : Omega -> nat -> Param4),
        (forall s : nat,
         (s < S_cnt)%nat -> sumN S_cnt (fun sp : nat => P_mu s sp) = 1) ->
-       sumN S_cnt p_cur = 1 ->
        sumN S_cnt
          (fun sp : nat => sumN S_cnt (fun s : nat => p_cur s * P_mu s sp)) =
        sumN S_cnt p_cur /\
-       Step01.FGF_Z S_cnt p_cur P_mu = {| re_part := 1; im_part := 0 |}
+       FGF_Z4 E L N M D4 X_traj zero_sources4 =
+       {| re_part := 1; im_part := 0 |}
 v0036_ngq_step02_dirac_and_kesten_step
-     : forall rho Fcur feta sigpi Ract Delta gamma inext : R,
-       sigpi <> 0 ->
-       Fcur * (rho * Delta) + feta * (rho * Delta * Ract / sigpi ^ 2) =
-       (Fcur + feta * Ract / sigpi ^ 2) * (rho * Delta) /\
-       (inext + gamma * rho * Fcur) ^ 2 =
-       inext ^ 2 + 2 * gamma * inext * rho * Fcur +
-       gamma ^ 2 * rho ^ 2 * Fcur ^ 2
+     : forall i_t gamma rho F c_i c_j u_i u_j v_i v_j tau target value : R,
+       step02_dirac_eval (value - target) target = value /\
+       (let F_next := i_t + gamma * rho * F in
+        let c_next_i := c_i + u_i + v_i * F in
+        let c_next_j := c_j + u_j + v_j * F in
+        F_next ^ 2 =
+        i_t ^ 2 + 2 * gamma * i_t * rho * F + gamma ^ 2 * rho ^ 2 * F ^ 2 /\
+        c_next_i * F_next =
+        (c_i + u_i) * i_t + ((c_i + u_i) * gamma * rho + v_i * i_t) * F +
+        v_i * gamma * rho * F ^ 2 /\
+        c_next_i * c_next_j =
+        (c_i + u_i) * (c_j + u_j) +
+        ((c_i + u_i) * v_j + v_i * (c_j + u_j)) * F + 
+        v_i * v_j * F ^ 2 /\
+        (let g_canon := 199 / 200 in
+         let sp_canon := 4 / 5 in
+         let h_canon := 34 / 25 in
+         let base_l2 := g_canon ^ 2 / (sp_canon * sqrt h_canon) in
+         1 < base_l2 /\ 1 < base_l2 * exp (tau ^ 2 / h_canon)))
 v0036_ngq_step03_fourier_trace_split
-     : forall
-         iUnit wHat wCur wNext thetaPiHat thetaPiCur thetaPiNext thetaMuHat
-          thetaMuCur thetaMuNext etaHat etaCur etaNext Fhat Fnext inext gamma
-          rho Ftr DeltaHat DeltaCur reward phiS phiNext tauHat tauCur etaW
-          Bbatch sqrtN feta fetaNext etaPi sqrtM Ract sigpi2 psiS psiNext
-          etaF : R,
-       - iUnit * wHat *
-       (wNext - wCur - etaW / (Bbatch * sqrtN) * Ftr * rho * DeltaCur * phiS) -
-       iUnit * thetaPiHat *
-       (thetaPiNext - thetaPiCur -
-        etaPi / (Bbatch * sqrtM) * feta * rho * DeltaCur * Ract / sigpi2 *
-        psiS) - iUnit * thetaMuHat * (thetaMuNext - thetaMuCur) -
-       iUnit * etaHat *
-       (etaNext - etaCur -
-        etaF / (Bbatch * sqrtM) * (inext + gamma * rho * feta - fetaNext) *
-        psiNext) - iUnit * Fhat * (Fnext - inext - gamma * rho * Ftr) -
-       iUnit * DeltaHat *
-       (DeltaCur - reward - gamma * wCur * phiNext / sqrtN +
-        wCur * phiS / sqrtN) -
-       iUnit * tauHat *
-       (tauCur - thetaMuCur * psiS / sqrtM + thetaPiCur * psiS / sqrtM) =
-       - iUnit * wHat * (wNext - wCur) -
-       iUnit * thetaPiHat * (thetaPiNext - thetaPiCur) -
-       iUnit * thetaMuHat * (thetaMuNext - thetaMuCur) -
-       iUnit * etaHat * (etaNext - etaCur) -
-       iUnit * Fhat * (Fnext - inext - gamma * rho * Ftr) -
-       iUnit * DeltaHat * (DeltaCur - reward) - iUnit * tauHat * tauCur +
-       (phiS *
-        (iUnit * etaW / (Bbatch * sqrtN) * wHat * Ftr * rho * DeltaCur -
-         iUnit * DeltaHat * wCur / sqrtN) +
-        phiNext * (iUnit * gamma * DeltaHat * wCur / sqrtN) +
-        psiS *
-        (iUnit * etaPi / (Bbatch * sqrtM) * thetaPiHat * feta * rho *
-         DeltaCur * Ract / sigpi2 + iUnit * tauHat * thetaMuCur / sqrtM -
-         iUnit * tauHat * thetaPiCur / sqrtM) +
-        psiNext *
-        (iUnit * etaF / (Bbatch * sqrtM) * etaHat *
-         (inext + gamma * rho * feta - fetaNext)))
+     : forall (L N M D4 B : nat) (gamma b_mu b_aux4 cw cpi cmu c4 : R)
+         (phi psi feat4 : nat -> nat -> Vec) (w_R : Vec)
+         (X_path Xhat_path J_path : nat -> Param4)
+         (aux_path : nat -> AuxFieldsB)
+         (F4_path fl4_path fhat4_path : nat -> nat -> R)
+         (s_of s_next_of s4_of : nat -> nat -> nat),
+       sumN L
+         (fun n : nat =>
+          S_fourier_4sec_step_LHS N M D4 B gamma b_mu b_aux4 cw cpi cmu c4
+            (phi n) (psi n) (feat4 n) w_R (X_path n) 
+            (X_path (S n)) (Xhat_path n) (J_path n) 
+            (aux_path n) (F4_path n) (fl4_path n) 
+            (fhat4_path n) (s_of n) (s_next_of n) 
+            (s4_of n)) =
+       sumN L
+         (fun n : nat =>
+          S_kin_4sec_step N M D4 B b_mu b_aux4 (X_path n) 
+            (X_path (S n)) (Xhat_path n) (J_path n) 
+            (aux_path n) (fl4_path n) (fhat4_path n)) +
+       sumN L
+         (fun n : nat =>
+          S_feature_4sec_step N M D4 B gamma cw cpi cmu c4 
+            (phi n) (psi n) (feat4 n) w_R (X_path n) 
+            (Xhat_path n) (aux_path n) (F4_path n) 
+            (fhat4_path n) (s_of n) (s_next_of n) 
+            (s4_of n))
 v0036_ngq_step04_trace_36_term_expansion
-     : forall
-         s1 s2 s3 s4 s5 s6 k11 k12 k13 k14 k15 k16 k21 k22 k23 k24 k25 k26
-          k31 k32 k33 k34 k35 k36 k41 k42 k43 k44 k45 k46 k51 k52 k53 k54 k55
-          k56 k61 k62 k63 k64 k65 k66 : R,
-       1 / 2 *
-       (s1 *
-        (k11 * s1 + k12 * s2 + k13 * s3 + k14 * s4 + k15 * s5 + k16 * s6) +
-        s2 *
-        (k21 * s1 + k22 * s2 + k23 * s3 + k24 * s4 + k25 * s5 + k26 * s6) +
-        s3 *
-        (k31 * s1 + k32 * s2 + k33 * s3 + k34 * s4 + k35 * s5 + k36 * s6) +
-        s4 *
-        (k41 * s1 + k42 * s2 + k43 * s3 + k44 * s4 + k45 * s5 + k46 * s6) +
-        s5 *
-        (k51 * s1 + k52 * s2 + k53 * s3 + k54 * s4 + k55 * s5 + k56 * s6) +
-        s6 *
-        (k61 * s1 + k62 * s2 + k63 * s3 + k64 * s4 + k65 * s5 + k66 * s6)) =
-       1 / 2 *
-       (s1 * (k11 * s1) + s1 * (k12 * s2) + s1 * (k13 * s3) + s1 * (k14 * s4) +
-        s1 * (k15 * s5) + s1 * (k16 * s6) + s2 * (k21 * s1) + 
-        s2 * (k22 * s2) + s2 * (k23 * s3) + s2 * (k24 * s4) + 
-        s2 * (k25 * s5) + s2 * (k26 * s6) + s3 * (k31 * s1) + 
-        s3 * (k32 * s2) + s3 * (k33 * s3) + s3 * (k34 * s4) + 
-        s3 * (k35 * s5) + s3 * (k36 * s6) + s4 * (k41 * s1) + 
-        s4 * (k42 * s2) + s4 * (k43 * s3) + s4 * (k44 * s4) + 
-        s4 * (k45 * s5) + s4 * (k46 * s6) + s5 * (k51 * s1) + 
-        s5 * (k52 * s2) + s5 * (k53 * s3) + s5 * (k54 * s4) + 
-        s5 * (k55 * s5) + s5 * (k56 * s6) + s6 * (k61 * s1) + 
-        s6 * (k62 * s2) + s6 * (k63 * s3) + s6 * (k64 * s4) + 
-        s6 * (k65 * s5) + s6 * (k66 * s6))
+     : forall (N M : nat) (KB : KernelBlocks)
+         (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R) 
+         (w_R : Vec) (X Xhat : Param3),
+       (forall i j : nat,
+        (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
+       (forall i j : nat,
+        (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
+       S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau
+         inv_sM w_R X Xhat =
+       S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau
+         inv_sM w_R X Xhat
 v0036_ngq_step05_trace_Q_parameters
-     : forall kc ka ceta Bbatch Pbridge a1 a2 b1 b2 e1 e2 : R,
-       0 < Bbatch ->
-       kc ^ 2 / Bbatch ^ 2 * (a1 ^ 2 + a2 ^ 2 + 2 * Pbridge * a1 * a2) =
-       1 / Bbatch ^ 2 *
-       ((kc * a1) ^ 2 + (kc * a2) ^ 2 + 2 * Pbridge * (kc * a1) * (kc * a2)) /\
-       ka ^ 2 / Bbatch ^ 2 * (b1 ^ 2 + b2 ^ 2 + 2 * Pbridge * b1 * b2) =
-       1 / Bbatch ^ 2 *
-       ((ka * b1) ^ 2 + (ka * b2) ^ 2 + 2 * Pbridge * (ka * b1) * (ka * b2)) /\
-       kc * ka / Bbatch ^ 2 *
-       (a1 * b1 + a2 * b2 + Pbridge * (a1 * b2 + a2 * b1)) =
-       1 / Bbatch ^ 2 *
-       (kc * a1 * (ka * b1) + kc * a2 * (ka * b2) +
-        Pbridge * (kc * a1 * (ka * b2) + kc * a2 * (ka * b1))) /\
-       kc * ceta / Bbatch ^ 2 *
-       (a1 * e1 + a2 * e2 + Pbridge * (a1 * e2 + a2 * e1)) =
-       1 / Bbatch ^ 2 *
-       (kc * a1 * (ceta * e1) + kc * a2 * (ceta * e2) +
-        Pbridge * (kc * a1 * (ceta * e2) + kc * a2 * (ceta * e1))) /\
-       ceta ^ 2 / Bbatch ^ 2 * (e1 ^ 2 + e2 ^ 2 + 2 * Pbridge * e1 * e2) =
-       1 / Bbatch ^ 2 *
-       ((ceta * e1) ^ 2 + (ceta * e2) ^ 2 +
-        2 * Pbridge * (ceta * e1) * (ceta * e2))
+     : forall (B : nat) (Fw Fpi Feta : nat -> R),
+       INR B <> 0 ->
+       step05_Q B Fw Fw + step05_Q B Fpi Fpi + step05_Q B Feta Feta +
+       2 * step05_Q B Fw Fpi + 2 * step05_Q B Fw Feta +
+       2 * step05_Q B Fpi Feta =
+       step05_Q B (fun b : nat => Fw b + Fpi b + Feta b)
+         (fun b : nat => Fw b + Fpi b + Feta b)
 v0036_ngq_step06_weighted_macro_split
-     : forall (Q : NGQ36SymQ) (L Hbar : NGQ36Vec) (Qinv : NGQ36Mat),
-       (forall v : NGQ36Vec, ngq36_mmv Qinv (ngq36_qmv Q v) = v) ->
-       - (1 / 2) * ngq36_dot L (ngq36_qmv Q L) - ngq36_dot L Hbar +
-       ngq36_dot L (ngq36_vadd Hbar (ngq36_qmv Q L)) =
-       1 / 2 * ngq36_dot (ngq36_qmv Q L) (ngq36_mmv Qinv (ngq36_qmv Q L))
+     : forall (N M B : nat) (KB : KernelBlocks) (inv_sN inv_sM gamma : R),
+       R ->
+       R ->
+       R ->
+       forall (w_R : Vec) (X Xhat : Param3),
+       (nat -> R) ->
+       (nat -> R) ->
+       forall (Fw Fpi Fmu : nat -> R) (OP : CollectiveOP),
+       ConjugateOP ->
+       forall (Hvec Uvec : Vec) (Qmat : Mat) (LamH LamU : R),
+       (0 < B)%nat ->
+       H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+       H_Dtau OP =
+       h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+       H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+       U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+       U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+       U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+       U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+       U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+       U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+       INR B * Q_ww OP = sumN B (fun b : nat => Fw b * Fw b) ->
+       INR B * Q_pipi OP = sumN B (fun b : nat => Fpi b * Fpi b) ->
+       INR B * Q_mumu OP = sumN B (fun b : nat => Fmu b * Fmu b) ->
+       INR B * Q_wpi OP = sumN B (fun b : nat => Fw b * Fpi b) ->
+       INR B * Q_wmu OP = sumN B (fun b : nat => Fw b * Fmu b) ->
+       INR B * Q_pimu OP = sumN B (fun b : nat => Fpi b * Fmu b) ->
+       Step06_Spair (INR B) LamH LamU (Step06_Qtot Qmat) +
+       Step06_SAC (Step06_Htot Hvec) (Step06_Utot Uvec) LamH LamU +
+       sumN B
+         (fun _ : nat =>
+          Step06_Straj (INR B) (Step06_Htot Hvec) 
+            (Step06_Utot Uvec) LamH LamU) =
+       Step06_SGA (INR B) (Step06_Htot Hvec) (Step06_Utot Uvec)
+         (Step06_Qtot Qmat)
 v0036_ngq_step07_kernel_span_projection
-     : forall (A : Mat2) (x : Vec2) (z : State5),
-       matvec2 A x =
-       {|
-         v1 := m11 A * v1 x + m12 A * v2 x; v2 := m21 A * v1 x + m22 A * v2 x
-       |} /\ PiZ (PiZ z) = PiZ z
+     : forall (N : nat) (inv_N : R) (Phi : Mat) (cw : Vec),
+       sumN N
+         (fun i : nat =>
+          sumN N
+            (fun j : nat => Phi i j * (gram_from_Phi N inv_N Phi i j * cw j))) =
+       sumN N
+         (fun j : nat =>
+          sumN N
+            (fun i : nat => Phi i j * (gram_from_Phi N inv_N Phi i j * cw j)))
 v0036_ngq_step08_functional_measure_pushforward
-     : forall a b d u1 u2 w2 t12 t22 : R,
-       a * d - b ^ 2 <> 0 ->
-       u1 * ((d * u1 - b * u2) / (a * d - b ^ 2)) +
-       u2 * ((- b * u1 + a * u2) / (a * d - b ^ 2)) =
-       (d * u1 ^ 2 - 2 * b * u1 * u2 + a * u2 ^ 2) / (a * d - b ^ 2) /\
-       (1 - w2) * (1 - t12) + w2 * (1 - t22) + ((1 - w2) * t12 + w2 * t22) =
-       1
+     : forall (P : Param4) (Hdd Hdt Htt uD utau yD ytau : R) 
+         (Q S_cnt : nat) (ind_state : nat -> nat -> R) 
+         (z_next : nat -> Vec) (i k : nat),
+       Hdd * Htt - Hdt ^ 2 <> 0 ->
+       sumN Q (p4_w P) = 1 ->
+       (forall q : nat,
+        (q < Q)%nat -> sumN S_cnt (fun s : nat => ind_state q s) = 1) ->
+       (let aD := (Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2) in
+        let atau := (- Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2) in
+        - (1 / 2) *
+        (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2 -
+         (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2)) -
+        1 / 2 * (uD * aD + utau * atau) =
+        - (1 / 2) * (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2) /\
+        Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau =
+        yD * uD + ytau * utau /\
+        - (1 / 2) * (uD * aD + utau * atau) =
+        - (1 / (2 * (Hdd * Htt - Hdt ^ 2))) *
+        (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)) /\
+       sumN S_cnt
+         (fun s : nat => sumN Q (fun q : nat => p4_w P q * ind_state q s)) =
+       1 /\
+       sumN S_cnt
+         (fun s : nat =>
+          sumN Q (fun q : nat => p4_w P q * ind_state q s * z_next q i)) =
+       sumN Q (fun q : nat => p4_w P q * z_next q i) /\
+       sumN S_cnt
+         (fun s : nat =>
+          sumN Q
+            (fun q : nat =>
+             p4_w P q * ind_state q s * (z_next q i * z_next q k))) =
+       sumN Q (fun q : nat => p4_w P q * (z_next q i * z_next q k))
 v0036_ngq_step09_compact_measure_pole_elimination
-     : forall sigma_mu sigma_pi delta xi tau Btau : R,
-       0 < sigma_pi ->
-       0 < sigma_mu ->
-       sigma_pi < sigma_mu ->
-       delta = sigma_mu ^ 2 - sigma_pi ^ 2 ->
-       Rabs tau <= Btau ->
-       delta > 0 /\
-       sigma_pi < sigma_mu /\
-       v0036_logrho sigma_mu sigma_pi delta xi tau =
-       ln (sigma_mu / sigma_pi) -
-       (tau + sigma_mu * xi) ^ 2 / (2 * sigma_pi ^ 2) + 
-       xi ^ 2 / 2 /\
-       v0036_logrho sigma_mu sigma_pi delta xi tau <=
-       ln (sigma_mu / sigma_pi) + Btau ^ 2 / (2 * delta) /\
-       exp (v0036_logrho sigma_mu sigma_pi delta xi tau) <=
-       sigma_mu / sigma_pi * exp (Btau ^ 2 / (2 * delta)) /\
-       ln (5 / 4) -
-       (1 - (4 / 5) ^ 2) / (2 * (4 / 5) ^ 2) *
-       (xi + 1 * tau / (1 - (4 / 5) ^ 2)) ^ 2 +
-       tau ^ 2 / (2 * (1 - (4 / 5) ^ 2)) =
-       ln (5 / 4) - 9 / 32 * (xi + 25 / 9 * tau) ^ 2 + 25 / 18 * tau ^ 2
+     : forall (Q : nat) (wq xi tau : nat -> R) (sig_pi sig_mu Btau : R),
+       0 < sig_pi ->
+       sig_pi < sig_mu ->
+       0 <= Btau ->
+       (forall q : nat, (q < Q)%nat -> 0 <= wq q) ->
+       sumN Q wq = 1 ->
+       (forall q : nat, (q < Q)%nat -> Rabs (tau q) <= Btau) ->
+       0 < sig_mu ^ 2 - sig_pi ^ 2 /\
+       (forall q : nat,
+        xi q ^ 2 / 2 - (tau q + sig_mu * xi q) ^ 2 / (2 * sig_pi ^ 2) =
+        -
+        ((sig_mu ^ 2 - sig_pi ^ 2) / (2 * sig_pi ^ 2) *
+         (xi q + sig_mu / (sig_mu ^ 2 - sig_pi ^ 2) * tau q) ^ 2) +
+        tau q ^ 2 / (2 * (sig_mu ^ 2 - sig_pi ^ 2))) /\
+       (forall q : nat,
+        xi q ^ 2 / 2 - 25 / 32 * (xi q + tau q) ^ 2 =
+        - (9 / 32 * (xi q + 25 / 9 * tau q) ^ 2) + 25 / 18 * tau q ^ 2) /\
+       (forall q : nat,
+        (q < Q)%nat ->
+        0 <
+        sig_mu / sig_pi *
+        exp (xi q ^ 2 / 2 - (tau q + sig_mu * xi q) ^ 2 / (2 * sig_pi ^ 2)) <=
+        sig_mu / sig_pi * exp (Btau ^ 2 / (2 * (sig_mu ^ 2 - sig_pi ^ 2)))) /\
+       sumN Q
+         (fun q : nat =>
+          wq q *
+          (sig_mu / sig_pi *
+           exp
+             (xi q ^ 2 / 2 - (tau q + sig_mu * xi q) ^ 2 / (2 * sig_pi ^ 2)))) <=
+       sig_mu / sig_pi * exp (Btau ^ 2 / (2 * (sig_mu ^ 2 - sig_pi ^ 2)))
 v0036_ngq_step10_frechet_covariance_evolution
-     : forall w1 w2 z1 z2 dz1 dz2 mZ mD : R,
-       w1 + w2 = 1 ->
-       mZ = w1 * z1 + w2 * z2 ->
-       mD = w1 * dz1 + w2 * dz2 ->
-       w1 * (z1 + dz1) + w2 * (z2 + dz2) = mZ + mD /\
-       w1 * (z1 + dz1 - (mZ + mD)) ^ 2 + w2 * (z2 + dz2 - (mZ + mD)) ^ 2 =
-       w1 * (z1 - mZ) ^ 2 + w2 * (z2 - mZ) ^ 2 +
-       (w1 * (z1 - mZ) * (dz1 - mD) + w2 * (z2 - mZ) * (dz2 - mD)) +
-       (w1 * (z1 - mZ) * (dz1 - mD) + w2 * (z2 - mZ) * (dz2 - mD)) +
-       (w1 * (dz1 - mD) ^ 2 + w2 * (dz2 - mD) ^ 2)
+     : forall (Q : nat) (wq : Vec) (z dz : nat -> Vec) (i k : nat),
+       let z_bar := fun r : nat => sumN Q (fun q : nat => wq q * z q r) in
+       let dz_bar := fun r : nat => sumN Q (fun q : nat => wq q * dz q r) in
+       let Sig_zz :=
+         fun r s : nat =>
+         sumN Q (fun q : nat => wq q * (z q r - z_bar r) * (z q s - z_bar s))
+         in
+       let C_ng :=
+         fun r s : nat =>
+         sumN Q
+           (fun q : nat => wq q * (z q r - z_bar r) * (dz q s - dz_bar s)) in
+       let Sig_dd :=
+         fun r s : nat =>
+         sumN Q
+           (fun q : nat => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s))
+         in
+       let M_next :=
+         fun r s : nat => Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s in
+       sumN Q (fun q : nat => wq q * (z q i + dz q i)) = z_bar i + dz_bar i /\
+       sumN Q
+         (fun q : nat =>
+          wq q * (z q i + dz q i - (z_bar i + dz_bar i)) *
+          (z q k + dz q k - (z_bar k + dz_bar k))) = 
+       M_next i k /\ M_next k i = M_next i k
 v0036_ngq_step11_cramer_quenched_and_gram_isometry
-     : (forall tmax iv1 iv2 iv3 : R,
-        exp (- (tmax * iv1)) /
-        (exp (- (tmax * iv1)) + exp (- (tmax * iv2)) + exp (- (tmax * iv3))) +
-        exp (- (tmax * iv2)) /
-        (exp (- (tmax * iv1)) + exp (- (tmax * iv2)) + exp (- (tmax * iv3))) +
-        exp (- (tmax * iv3)) /
-        (exp (- (tmax * iv1)) + exp (- (tmax * iv2)) + exp (- (tmax * iv3))) =
-        1) /\
-       (forall a b c d e f g h i j k l m n o p q r s t u v w x y : R,
-        (a * e + b * h) * (t * k + u * l + v * m) +
-        (a * f + b * i) * (t * n + u * o + v * p) +
-        (a * g + b * j) * (t * q + u * r + v * s) +
-        (c * e + d * h) * (w * k + x * l + y * m) +
-        (c * f + d * i) * (w * n + x * o + y * p) +
-        (c * g + d * j) * (w * q + x * r + y * s) =
-        ((a * e + b * h) * k + (a * f + b * i) * n + (a * g + b * j) * q) * t +
-        ((a * e + b * h) * l + (a * f + b * i) * o + (a * g + b * j) * r) * u +
-        ((a * e + b * h) * m + (a * f + b * i) * p + (a * g + b * j) * s) * v +
-        ((c * e + d * h) * k + (c * f + d * i) * n + (c * g + d * j) * q) * w +
-        ((c * e + d * h) * l + (c * f + d * i) * o + (c * g + d * j) * r) * x +
-        ((c * e + d * h) * m + (c * f + d * i) * p + (c * g + d * j) * s) * y)
+     : forall (Q S_cnt N : nat) (F_vec cw_norm_vec : Vec)
+         (F_star c_star inv_N : R) (Phi Psi M1 M2 : Mat),
+       (2 <= Q)%nat ->
+       let omega_raw :=
+         fun q : nat =>
+         quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star
+         in
+       let Z_norm := sumN Q omega_raw in
+       let w_R_q := fun q : nat => omega_raw q / Z_norm in
+       let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1 in
+       let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2 in
+       let K_L := gram_from_Phi N inv_N Phi in
+       let K_R := gram_from_Phi N inv_N Psi in
+       (forall q : nat, 0 < omega_raw q <= 1) /\
+       (0 < Z_norm /\ sumN Q w_R_q = 1) /\
+       0 < 1 - sumN Q (fun q : nat => w_R_q q ^ 2) /\
+       frob_inner N P1 P2 =
+       sumN S_cnt
+         (fun s1 : nat =>
+          sumN S_cnt
+            (fun s2 : nat =>
+             sumN S_cnt
+               (fun t1 : nat =>
+                sumN S_cnt
+                  (fun t2 : nat =>
+                   K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))
 
 === [3/3] Independent Kernel Verification (`coqchk -silent -o`) ===
 CONTEXT SUMMARY

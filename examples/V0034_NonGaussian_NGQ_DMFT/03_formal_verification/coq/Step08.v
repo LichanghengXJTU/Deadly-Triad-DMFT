@@ -1,42 +1,42 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0034_ngq_step08_functional_measure_pushforward :
-  forall (sig_w2 sig_pi2 kappa Delta R m1 m2 p11 p21 : R),
-    sig_w2 * sig_pi2 - kappa * kappa <> 0 ->
-    (
-      (sig_pi2 * Delta ^ 2 + (- kappa) * Delta * R + (- kappa) * R * Delta + sig_w2 * R ^ 2)
-        / (sig_w2 * sig_pi2 - kappa * kappa)
-      =
-      (sig_pi2 * Delta ^ 2 - 2 * kappa * Delta * R + sig_w2 * R ^ 2)
-        / (sig_w2 * sig_pi2 - kappa * kappa)
-    )
-    /\
-    (
-      p11 * m1 + p21 * m2 + ((1 - p11) * m1 + (1 - p21) * m2)
-      = m1 + m2
-    )
-    /\
-    (
-      (1 / 2) *
-        ((sig_pi2 * Delta ^ 2 - 2 * kappa * Delta * R + sig_w2 * R ^ 2)
-          / (sig_w2 * sig_pi2 - kappa * kappa))
-      =
-      (sig_pi2 * Delta ^ 2 - 2 * kappa * Delta * R + sig_w2 * R ^ 2)
-        / (2 * (sig_w2 * sig_pi2 - kappa * kappa))
-    ).
+  forall (Hdd Hdt Htt uD utau yD ytau : R),
+    (let detH := Hdd * Htt - Hdt ^ 2 in
+     detH <> 0 ->
+     let aD := (Htt * uD - Hdt * utau) / detH in
+     let atau := (- Hdt * uD + Hdd * utau) / detH in
+     (- (1 / 2) *
+        ((Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2) -
+         (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2)) -
+      (1 / 2) * (uD * aD + utau * atau) =
+      - (1 / 2) *
+        (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)) /\
+     (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau =
+      yD * uD + ytau * utau) /\
+     (- (1 / 2) * (uD * aD + utau * atau) =
+      - (1 / (2 * detH)) *
+        (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2))) /\
+    (forall (Q S_cnt : nat) (wq : Vec) (ind_state : nat -> nat -> R)
+            (z_next : nat -> Vec) (i k : nat),
+       sumN Q wq = 1 ->
+       (forall q, (q < Q)%nat -> sumN S_cnt (fun s => ind_state q s) = 1) ->
+       sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s)) = 1 /\
+       sumN S_cnt (fun s => sumN Q (fun q => wq q * ind_state q s * z_next q i)) =
+         sumN Q (fun q => wq q * z_next q i) /\
+       sumN S_cnt
+         (fun s => sumN Q (fun q => wq q * ind_state q s * (z_next q i * z_next q k))) =
+         sumN Q (fun q => wq q * (z_next q i * z_next q k))).
 Proof.
-  intros sig_w2 sig_pi2 kappa Delta R m1 m2 p11 p21 Hdet.
-  repeat split.
-  - assert (Hnum :
-      sig_pi2 * Delta ^ 2 + (- kappa) * Delta * R + (- kappa) * R * Delta + sig_w2 * R ^ 2
-      =
-      sig_pi2 * Delta ^ 2 - 2 * kappa * Delta * R + sig_w2 * R ^ 2) by ring.
-    rewrite Hnum.
-    reflexivity.
-  - ring.
-  - assert (H2 : 2 <> 0) by lra.
-    unfold Rdiv.
-    rewrite (Rinv_mult_distr 2 (sig_w2 * sig_pi2 - kappa * kappa) H2 Hdet).
-    ring.
+  intros Hdd Hdt Htt uD utau yD ytau.
+  split.
+  - cbv zeta.
+    intro Hdet.
+    exact (eq17_traj_2d_fourier_hst_completion_of_squares
+             Hdd Hdt Htt uD utau yD ytau Hdet).
+  - intros Q S_cnt wq ind_state z_next i k Hw Hstate.
+    exact (eq46_functional_particle_pushforward_conservation
+             Q S_cnt wq ind_state z_next i k Hw Hstate).
 Qed.

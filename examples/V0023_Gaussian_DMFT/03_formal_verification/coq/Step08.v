@@ -1,74 +1,37 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step07_08_Saddle_Causality_HST.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0023_step08_dual_hst_and_langevin_grouping :
-  forall (Hdd Hdt Htt uD utau : R)
-         (N M : nat)
-         (Xhatw Xhatpi Xhatmu Xnw Xnpi Xnmu
-          Xnextw Xnextpi Xnextmu
-          Driftw Driftpi Driftmu
-          zetaw zetapi zetamu : Vec),
+  forall (Hdd Hdt Htt uD utau yD ytau : R),
     Hdd * Htt - Hdt ^ 2 <> 0 ->
-    ((Htt / (Hdd * Htt - Hdt ^ 2)) * uD ^ 2
-     + ((- Hdt) / (Hdd * Htt - Hdt ^ 2)) * uD * utau
-     + ((- Hdt) / (Hdd * Htt - Hdt ^ 2)) * utau * uD
-     + (Hdd / (Hdd * Htt - Hdt ^ 2)) * utau ^ 2
-     = (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)
-       / (Hdd * Htt - Hdt ^ 2))
-    /\
-    (sumN N (fun j => Xhatw j * (Xnextw j - Xnw j))
-     + sumN M (fun j => Xhatpi j * (Xnextpi j - Xnpi j))
-     + sumN M (fun j => Xhatmu j * (Xnextmu j - Xnmu j))
-     - (sumN N (fun j => Xhatw j * Driftw j)
-        + sumN M (fun j => Xhatpi j * Driftpi j)
-        + sumN M (fun j => Xhatmu j * Driftmu j))
-     - (sumN N (fun j => Xhatw j * zetaw j)
-        + sumN M (fun j => Xhatpi j * zetapi j)
-        + sumN M (fun j => Xhatmu j * zetamu j))
-     =
-     sumN N (fun j => Xhatw j * (Xnextw j - (Xnw j + Driftw j + zetaw j)))
-     + sumN M (fun j => Xhatpi j * (Xnextpi j - (Xnpi j + Driftpi j + zetapi j)))
-     + sumN M (fun j => Xhatmu j * (Xnextmu j - (Xnmu j + Driftmu j + zetamu j)))).
+    forall (N M : nat) (Xn Xnext Xhat Drift xi_step : Param3),
+      (let detH := Hdd * Htt - Hdt ^ 2 in
+       let aD := (Htt * uD - Hdt * utau) / detH in
+       let atau := (- Hdt * uD + Hdd * utau) / detH in
+       (- (1 / 2) * ((Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2) -
+                      (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2))
+          - (1 / 2) * (uD * aD + utau * atau) =
+        - (1 / 2) * (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)) /\
+       (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau =
+        yD * uD + ytau * utau) /\
+       (- (1 / 2) * (uD * aD + utau * atau) =
+        - (1 / (2 * detH)) *
+          (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2))) /\
+      (dot3 N M Xhat
+         {| p_w := fun j => p_w Xnext j - p_w Xn j;
+            p_pi := fun j => p_pi Xnext j - p_pi Xn j;
+            p_mu := fun j => p_mu Xnext j - p_mu Xn j |}
+       - dot3 N M Xhat Drift - dot3 N M Xhat xi_step =
+       dot3 N M Xhat
+         {| p_w := fun j => p_w Xnext j - (p_w Xn j + p_w Drift j + p_w xi_step j);
+            p_pi := fun j => p_pi Xnext j - (p_pi Xn j + p_pi Drift j + p_pi xi_step j);
+            p_mu := fun j => p_mu Xnext j - (p_mu Xn j + p_mu Drift j + p_mu xi_step j) |}).
 Proof.
-  intros Hdd Hdt Htt uD utau N M
-         Xhatw Xhatpi Xhatmu Xnw Xnpi Xnmu
-         Xnextw Xnextpi Xnextmu
-         Driftw Driftpi Driftmu
-         zetaw zetapi zetamu Hdet.
+  intros Hdd Hdt Htt uD utau yD ytau HN N M Xn Xnext Xhat Drift xi_step.
   split.
-  - field; exact Hdet.
-  - assert (Hsub : forall (n : nat) (x a b : Vec),
-       sumN n (fun j => x j * (a j - b j)) =
-       sumN n (fun j => x j * a j) - sumN n (fun j => x j * b j)).
-    { intros n x a b.
-      assert (Heq : sumN n (fun j => x j * (a j - b j)) =
-                    sumN n (fun j => x j * a j - x j * b j)).
-      { apply sumN_ext. intros i Hi. ring. }
-      rewrite Heq.
-      apply sumN_minus. }
-    assert (Hadd3 : forall (n : nat) (x b c d : Vec),
-       sumN n (fun j => x j * (b j + c j + d j)) =
-       sumN n (fun j => x j * b j) +
-       sumN n (fun j => x j * c j) +
-       sumN n (fun j => x j * d j)).
-    { intros n x b c d.
-      assert (Heq : sumN n (fun j => x j * (b j + c j + d j)) =
-                    sumN n (fun j => x j * b j + (x j * c j + x j * d j))).
-      { apply sumN_ext. intros i Hi. ring. }
-      rewrite Heq.
-      rewrite sumN_plus.
-      rewrite sumN_plus.
-      ring. }
-    rewrite (Hsub N Xhatw Xnextw Xnw).
-    rewrite (Hsub M Xhatpi Xnextpi Xnpi).
-    rewrite (Hsub M Xhatmu Xnextmu Xnmu).
-    rewrite (Hsub N Xhatw Xnextw (fun j => Xnw j + Driftw j + zetaw j)).
-    rewrite (Hsub M Xhatpi Xnextpi (fun j => Xnpi j + Driftpi j + zetapi j)).
-    rewrite (Hsub M Xhatmu Xnextmu (fun j => Xnmu j + Driftmu j + zetamu j)).
-    rewrite (Hadd3 N Xhatw Xnw Driftw zetaw).
-    rewrite (Hadd3 M Xhatpi Xnpi Driftpi zetapi).
-    rewrite (Hadd3 M Xhatmu Xnmu Driftmu zetamu).
-    ring.
+  - exact (eq17_traj_2d_fourier_hst_completion_of_squares
+             Hdd Hdt Htt uD utau yD ytau HN).
+  - exact (eq19_post_hst_linear_response_phase_grouping
+             N M Xn Xnext Xhat Drift xi_step).
 Qed.

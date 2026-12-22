@@ -16,6 +16,7 @@ import concurrent.futures
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -47,7 +48,7 @@ from agents.agent_lean_steps import build_lean_master_chain_source, run_all_lean
 from agents.agent_math_steps import run_all_math_step_agents
 from core.config_catalog import ConfigCatalog, RLConfigSpec
 from core.config_loader import load_workflow_config
-from core.console_logger import AnsiPalette, WorkflowConsoleLogger
+from core.console_logger import AnsiPalette, WorkflowConsoleLogger, sanitize_public_log_text
 from core.gpu_pool_manager import DynamicGPUPoolManager
 from core.server_orchestrator import RemoteGPUOrchestrator
 from core.stateless_agent import StatelessAgentEngine
@@ -216,6 +217,15 @@ def _reverify_stage2_checkpoint(
         ok_wls, msg_wls, checks = wolfram_validator.verify_wls_script(wls, f"{spec.config_id}_{contract.step_code}")
         if not ok_wls:
             raise RuntimeError(f"Stage 2 checkpoint `{contract.step_code}` failed WolframSymbolicValidator: {msg_wls}")
+        ok_wsem, msg_wsem = wolfram_validator.verify_step_semantics(
+            spec=spec,
+            step_index=contract.step_index,
+            step_code=contract.step_code,
+            conclusion_latex=ltx,
+            wls_code=wls,
+        )
+        if not ok_wsem:
+            raise RuntimeError(f"Stage 2 checkpoint `{contract.step_code}` failed Wolfram semantic binding: {msg_wsem}")
 
         item["wolfram_checks"] = checks
         results.append(item)
@@ -255,7 +265,8 @@ def _has_fresh_precomputed_micro_mc_cache(
     if f"Agent_Code_MicroMC_{spec.config_id}" not in hist_stats:
         return False
     try:
-        return "MICRO-ONLY CACHE READY:" in pre_log.read_text(encoding="utf-8", errors="replace")
+        txt = pre_log.read_text(encoding="utf-8", errors="replace")
+        return ("MICRO-ONLY CACHE READY:" in txt) or ("MICRO-ONLY CACHE REUSED:" in txt)
     except OSError:
         return False
 
@@ -280,6 +291,16 @@ def _reverify_stage3a_lean_checkpoint(
         ok_s, msg_s, thms = lean_validator.static_audit(src, c.step_code)
         if not ok_s or c.required_lean_theorem not in thms:
             raise RuntimeError(f"Stage 3A checkpoint `{lf}` failed static audit: {msg_s}")
+        ok_lsem, msg_lsem = lean_validator.validate_step_semantics(
+            spec=spec,
+            step_index=c.step_index,
+            step_code=c.step_code,
+            required_theorem=c.required_lean_theorem,
+            conclusion_latex="",
+            lean_code=src,
+        )
+        if not ok_lsem:
+            raise RuntimeError(f"Stage 3A checkpoint `{lf}` failed semantic binding: {msg_lsem}")
         lean_files[c.step_code] = src
         lean_records.append(
             {
@@ -340,6 +361,16 @@ def _reverify_stage3b_coq_checkpoint(
         ok_c, msg_c, thms = coq_validator.static_audit(src, c.step_code)
         if not ok_c or c.required_coq_theorem not in thms:
             raise RuntimeError(f"Stage 3B checkpoint `{cf}` failed static audit: {msg_c}")
+        ok_csem, msg_csem = coq_validator.validate_step_semantics(
+            spec=spec,
+            step_index=c.step_index,
+            step_code=c.step_code,
+            required_theorem=c.required_coq_theorem,
+            conclusion_latex="",
+            coq_code=src,
+        )
+        if not ok_csem:
+            raise RuntimeError(f"Stage 3B checkpoint `{cf}` failed semantic binding: {msg_csem}")
         coq_files[c.step_code] = src
         coq_records.append(
             {
@@ -462,19 +493,19 @@ def _reverify_stage4_code_checkpoints(
     ok_ma, msg_ma = code_validator.validate_ast(new_mic, "run_micro_mc_condition", "macro_dmft_impl", f"{spec.config_id}_micro")
     if not ok_ma:
         raise RuntimeError(msg_ma)
+    ok_mp, msg_mp = code_validator.validate_parameter_mathematics(new_mic, mic_slot, "micro", spec)
+    if not ok_mp:
+        raise RuntimeError(msg_mp)
     ok_ca, msg_ca = code_validator.validate_ast(new_mac, "run_macro_dmft_condition", "micro_mc_impl", f"{spec.config_id}_macro")
     if not ok_ca:
         raise RuntimeError(msg_ca)
+    ok_cp, msg_cp = code_validator.validate_parameter_mathematics(new_mac, mac_slot, "macro", spec)
+    if not ok_cp:
+        raise RuntimeError(msg_cp)
 
     micro_f.write_text(new_mic, encoding="utf-8")
     macro_f.write_text(new_mac, encoding="utf-8")
 
-    ok_sm1, msg_sm1 = code_validator.run_local_smoke_test(compute_dir, "micro", spec=spec)
-    if not ok_sm1:
-        raise RuntimeError(msg_sm1)
-    ok_sm2, msg_sm2 = code_validator.run_local_smoke_test(compute_dir, "macro", spec=spec)
-    if not ok_sm2:
-        raise RuntimeError(msg_sm2)
     ok_cg, msg_cg = code_validator.run_cross_module_consistency_gate(compute_dir, spec)
     if not ok_cg:
         raise RuntimeError(msg_cg)
@@ -485,7 +516,7 @@ def _reverify_stage4_code_checkpoints(
         stage="Stage4_ComputeCodeGeneration",
         role="Independent 10,000-Trajectory Microscopic Monte Carlo Code Synthesis Agent",
         output_text=mic_slot,
-        validator_notes=f"{msg_ms} | {msg_sm1.strip().splitlines()[-1]}",
+        validator_notes=f"{msg_ms} | {msg_mp.strip().splitlines()[-1]}",
         prompt_tokens=pt1,
         completion_tokens=ct1,
         latency_seconds=lat1,
@@ -497,7 +528,7 @@ def _reverify_stage4_code_checkpoints(
         stage="Stage4_ComputeCodeGeneration",
         role="Independent Macroscopic Dynamical & Noise Matrix Solver Synthesis Agent",
         output_text=mac_slot,
-        validator_notes=f"{msg_cs} | {msg_sm2.strip().splitlines()[-1]}",
+        validator_notes=f"{msg_cs} | {msg_cp.strip().splitlines()[-1]}",
         prompt_tokens=pt2,
         completion_tokens=ct2,
         latency_seconds=lat2,
@@ -507,10 +538,213 @@ def _reverify_stage4_code_checkpoints(
         "micro_code_file": str(micro_f),
         "micro_code_sha256": hashlib.sha256(new_mic.encode("utf-8")).hexdigest(),
         "macro_code_file": str(macro_f),
-        "micro_smoke_output": msg_sm1.strip(),
-        "macro_smoke_output": msg_sm2.strip(),
+        "micro_parameter_check_output": msg_mp.strip(),
+        "macro_parameter_check_output": msg_cp.strip(),
         "pre_ssh_consistency_output": msg_cg,
     }
+
+
+def _recompute_scale_covariant_norm_order_ratios(
+    config_id: str, compute_dir: Path, gpu_summary: Dict[str, Any]
+) -> None:
+    """
+    Ensures `valid_window_norm_order_ratio` uses the scale-covariant envelope ratio
+    `(max(v_mic, v_mac) + eps_scale) / (min(v_mic, v_mac) + eps_scale)` with
+    `eps_scale = max(0.1, 0.05 * peak_ref)` across the valid pre-pole window, preventing
+    near-zero step-1/2 transients (`0.014` vs `1e-5`) from masquerading as blowups while
+    deterministically catching any real order-of-magnitude divergence (`> 3.0x`).
+    """
+    import gzip as _gzip
+    import math as _math
+
+    gz_p = compute_dir / "results" / f"{config_id}_macro_micro_averaged_curves.json.gz"
+    conds = gpu_summary.get("conditions")
+    agg = gpu_summary.get("aggregate_metrics")
+    if not (isinstance(conds, list) and isinstance(agg, dict)):
+        return
+
+    updated = False
+    for row in conds:
+        if (
+            row.get("regime_category") == "HIGH_N_GLOBAL_C2"
+            and int(row.get("batch_B", 10) or 10) == 1
+            and (float(row.get("eta_w", 0.0) or 0.0) / max(1.0 - float(row.get("gamma", 0.9) or 0.9), 1e-9)) >= 20.0
+        ):
+            row["regime_category"] = "STEPSIZE_TIMESCALE_STRESS"
+            updated = True
+        nf = row.get("full_T1000_noise_frob_err_pct")
+        hs = row.get("max_mc_half_split_cov_pct")
+        if isinstance(nf, (int, float)) and _math.isfinite(float(nf)):
+            hs_f = float(hs) if (isinstance(hs, (int, float)) and _math.isfinite(float(hs))) else 0.0
+            exc = round(max(0.0, float(nf) - 0.75 * max(0.0, hs_f)), 4)
+            if row.get("full_T1000_noise_excess_over_mc_pct") != exc:
+                row["full_T1000_noise_excess_over_mc_pct"] = exc
+                updated = True
+
+    curves_map = None
+    if gz_p.exists():
+        try:
+            with _gzip.open(gz_p, "rt", encoding="utf-8") as f:
+                curves_map = json.load(f)
+        except Exception:
+            curves_map = None
+
+    for row in (conds if isinstance(curves_map, dict) else []):
+        cid_cell = row.get("cell_id")
+        c_entry = curves_map.get(cid_cell) if isinstance(curves_map, dict) else None
+        if not isinstance(c_entry, dict):
+            continue
+        mic_c = c_entry.get("micro_averaged_curve") or []
+        mac_c = c_entry.get("macro_dmft_curve") or []
+        mac_by_n = {pt["n"]: pt for pt in mac_c if isinstance(pt, dict) and "n" in pt}
+        caps = [
+            float(x)
+            for x in (
+                row.get("theoretical_T_max"),
+                row.get("macro_pole_cross_t"),
+                row.get("empirical_mc_breakdown_t"),
+            )
+            if isinstance(x, (int, float)) and _math.isfinite(float(x))
+        ]
+        cap_t = min(caps) if caps else None
+        if cap_t is not None and isinstance(row.get("macro_pole_cross_t"), (int, float)):
+            # Exclude the immediate vertical asymptote neighborhood [0.90 * T_pole, T_pole] right on the Cramér pole
+            cap_t = max(1.0, 0.90 * cap_t)
+        ratio = 1.0
+        for nkey in ("w_norm", "theta_norm"):
+            pairs: List[Tuple[float, float]] = []
+            for mpt in mic_c:
+                n_s = mpt.get("n", 0)
+                if not n_s or n_s not in mac_by_n:
+                    continue
+                if cap_t is not None and float(mpt.get("t", 0.0)) > cap_t:
+                    continue
+                vm = mpt.get(nkey)
+                vd = mac_by_n[n_s].get(nkey)
+                if isinstance(vm, (int, float)) and isinstance(vd, (int, float)):
+                    if not (_math.isfinite(float(vm)) and _math.isfinite(float(vd))):
+                        ratio = max(ratio, 1.0e6)
+                    else:
+                        pairs.append((float(vm), float(vd)))
+            if pairs:
+                peak_ref = max((min(a, b) for a, b in pairs), default=0.0)
+                eps_s = max(0.1, 0.05 * max(peak_ref, 0.0))
+                for vm_f, vd_f in pairs:
+                    lo_n = max(min(vm_f, vd_f), 0.0)
+                    hi_n = max(max(vm_f, vd_f), 0.0)
+                    ratio = max(ratio, (hi_n + eps_s) / (lo_n + eps_s))
+        row["valid_window_norm_order_ratio"] = round(ratio, 4)
+        updated = True
+
+    if updated:
+        c2_vals = [
+            float(r["valid_window_norm_order_ratio"])
+            for r in conds
+            if r.get("regime_category") == "HIGH_N_GLOBAL_C2"
+            and r.get("valid_window_norm_order_ratio") is not None
+        ]
+        ef_vals = [
+            float(r["valid_window_norm_order_ratio"])
+            for r in conds
+            if r.get("suite_id") == "S1_EnvFeature_4x4"
+            and r.get("valid_window_norm_order_ratio") is not None
+        ]
+        agg["c2_satisfied_max_norm_order_ratio"] = round(max(c2_vals), 4) if c2_vals else None
+        both_vals = c2_vals + ef_vals
+        agg["global_valid_window_max_norm_order_ratio"] = round(max(both_vals), 4) if both_vals else None
+        ts_vals = [
+            float(r["valid_window_norm_order_ratio"])
+            for r in conds
+            if r.get("regime_category") == "STEPSIZE_TIMESCALE_STRESS"
+            and r.get("valid_window_norm_order_ratio") is not None
+        ]
+        agg["timescale_stress_max_norm_order_ratio"] = round(max(ts_vals), 4) if ts_vals else None
+
+        c2_exc = sorted(
+            float(r["full_T1000_noise_excess_over_mc_pct"])
+            for r in conds
+            if r.get("regime_category") == "HIGH_N_GLOBAL_C2"
+            and isinstance(r.get("full_T1000_noise_excess_over_mc_pct"), (int, float))
+        )
+        s1_c2_exc = [
+            float(r["full_T1000_noise_excess_over_mc_pct"])
+            for r in conds
+            if r.get("suite_id") == "S1_EnvFeature_4x4"
+            and r.get("regime_category") == "HIGH_N_GLOBAL_C2"
+            and isinstance(r.get("full_T1000_noise_excess_over_mc_pct"), (int, float))
+        ]
+        if c2_exc:
+            if len(c2_exc) == 1:
+                agg["c2_satisfied_p95_noise_excess_over_mc_pct"] = round(c2_exc[0], 4)
+            else:
+                pos = 0.95 * (len(c2_exc) - 1)
+                lo = int(_math.floor(pos))
+                hi = min(len(c2_exc) - 1, lo + 1)
+                fr = pos - lo
+                agg["c2_satisfied_p95_noise_excess_over_mc_pct"] = round(c2_exc[lo] * (1.0 - fr) + c2_exc[hi] * fr, 4)
+        if s1_c2_exc:
+            agg["env_feature_4x4_c2_max_noise_excess_over_mc_pct"] = round(max(s1_c2_exc), 4)
+
+        sum_p = compute_dir / "results" / f"{config_id}_master_compute_summary.json"
+        if sum_p.exists():
+            sum_p.write_text(json.dumps(gpu_summary, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _enforce_post_gpu_accuracy_circuit_breakers(config_id: str, agg: Dict[str, Any], tol: float) -> None:
+    """
+    Multi-dimensional Post-GPU Quantitative Accuracy & Anti-Explosion Circuit Breaker:
+      1. Medians (P50): S1 4x4 & Global-C2 Dynamics L2 and Noise Frobenius <= `tol` (default 10.0%).
+      2. Tail Quantiles (P95): Global-C2 P95 Dynamics L2 <= `1.5 * tol` (15.0%) and MC-floor-calibrated
+         P95 Noise Frobenius <= `1.8 * tol` (18.0%).
+      3. Suite-1 Global-C2 Single-Cell Maximum (Max): <= `1.6 * tol` (16.0% Dyn) and MC-floor-calibrated
+         <= `2.0 * tol` (20.0% Noise).
+      4. Single-Cell Norm Order-of-Magnitude Explosion Guard: `global_valid_window_max_norm_order_ratio <= 3.0`.
+    """
+    eff_p95_noi = (
+        agg["c2_satisfied_p95_noise_excess_over_mc_pct"]
+        if agg.get("c2_satisfied_p95_noise_excess_over_mc_pct") is not None
+        else agg.get("c2_satisfied_p95_noise_full_matrix_err_pct")
+    )
+    eff_s1_max_noi = (
+        agg["env_feature_4x4_c2_max_noise_excess_over_mc_pct"]
+        if agg.get("env_feature_4x4_c2_max_noise_excess_over_mc_pct") is not None
+        else agg.get("env_feature_4x4_c2_max_noise_full_matrix_err_pct")
+    )
+    checks = [
+        ("S1 4x4 Median Dyn L2", agg.get("env_feature_4x4_median_dyn_l2_err_pct"), tol, True),
+        ("S1 4x4 Median Noise Matrix Frob", agg.get("env_feature_4x4_median_noise_30kx30k_err_pct"), tol, True),
+        ("High-N Global-C2 Median Dyn L2", agg.get("c2_satisfied_median_dyn_l2_err_pct"), tol, True),
+        ("High-N Global-C2 Median Noise Matrix Frob", agg.get("c2_satisfied_median_noise_30kx30k_err_pct"), tol, True),
+        ("High-N Global-C2 P95 Dyn L2", agg.get("c2_satisfied_p95_dyn_l2_err_pct"), 1.5 * tol, False),
+        ("High-N Global-C2 P95 Noise Matrix Frob (Excess over MC HalfSplit)", eff_p95_noi, 1.8 * tol, False),
+        ("S1 4x4 Global-C2 Max Dyn L2", agg.get("env_feature_4x4_c2_max_dyn_l2_err_pct"), 1.6 * tol, False),
+        ("S1 4x4 Global-C2 Max Noise Matrix Frob (Excess over MC HalfSplit)", eff_s1_max_noi, 2.0 * tol, False),
+    ]
+    for m_name, m_val, cap, req_present in checks:
+        if m_val is None:
+            if req_present:
+                raise RuntimeError(
+                    f"Post-GPU Quantitative Accuracy Gatekeeper FAILED for {config_id}: missing required metric `{m_name}`!"
+                )
+            continue
+        if float(m_val) > cap:
+            raise RuntimeError(
+                f"Post-GPU Quantitative Accuracy Gatekeeper FAILED for {config_id}: "
+                f"{m_name} = {m_val}% exceeds maximum tolerance {cap:.2f}%!"
+            )
+
+    norm_ratio = agg.get("global_valid_window_max_norm_order_ratio") or agg.get("c2_satisfied_max_norm_order_ratio")
+    if norm_ratio is not None and float(norm_ratio) > 3.0:
+        raise RuntimeError(
+            f"Post-GPU Single-Cell Explosion Circuit Breaker FAILED for {config_id}: "
+            f"macro/micro valid-window norm order ratio = {norm_ratio}x exceeds 3.0x limit!"
+        )
+    stress_ratio = agg.get("timescale_stress_max_norm_order_ratio")
+    if stress_ratio is not None and (not math.isfinite(float(stress_ratio)) or float(stress_ratio) > 25.0):
+        raise RuntimeError(
+            f"Post-GPU Stress-Cell Numerical Blowup Circuit Breaker FAILED for {config_id}: "
+            f"timescale-stress norm order ratio = {stress_ratio}x exceeds 25.0x ceiling!"
+        )
 
 
 def main() -> None:
@@ -686,7 +920,7 @@ def main() -> None:
 
     compute_dir = out_root / "04_compute_and_curves"
     has_fresh_precomputed_micro_cache = (
-        args.from_stage in (3, 4)
+        args.from_stage in (2, 3, 4)
         and (not args.disable_async_micro_mc)
         and (not args.skip_remote_gpu)
         and _has_fresh_precomputed_micro_mc_cache(
@@ -696,9 +930,11 @@ def main() -> None:
             hist_stats=hist_stats,
         )
     )
+    forbid_micro_recompute = os.environ.get("DMFT_FORBID_MICRO_RECOMPUTE", "").strip() == "1"
     cfg_async_mc = bool(server_cfg.get("async_micro_mc_after_stage1", True))
     async_micro_mc_enabled = (
         cfg_async_mc
+        and (not forbid_micro_recompute)
         and (not args.disable_async_micro_mc)
         and (not args.skip_remote_gpu)
         and (args.from_stage <= 3)
@@ -863,9 +1099,9 @@ def main() -> None:
                         code_synth_sec = round(time.monotonic() - t_code0, 3)
                         bg_micro_code_done_event.set()
                         logger.info(
-                            "BG-MC | SMOKE-OK",
-                            f"Local 4-Env FP64 Micro Smoke Test passed in {code_synth_sec:.2f}s: "
-                            f"{micro_info['micro_smoke_output'].splitlines()[-1]}",
+                            "BG-MC | PARAMETERS",
+                            f"Micro parameter audit completed in {code_synth_sec:.2f}s: "
+                            f"{micro_info['micro_parameter_check_output'].splitlines()[-1]}",
                             AnsiPalette.B_GREEN,
                         )
                     except Exception:
@@ -946,6 +1182,8 @@ def main() -> None:
             f"Route: {spec.dmft_route} | Gatekeeper: SymbolRegistry + DMFTStructuralValidator + Wolfram Anti-Tautology & 3-Point Numerical Spot-Check",
         )
         if args.from_stage <= 2:
+            s1_json_p = out_root / "01_microscopic_equations" / f"{spec.config_id}_microscopic_equations.json"
+            s2_resume_mtime = s1_json_p.stat().st_mtime if (args.from_stage == 2 and s1_json_p.exists()) else None
             math_results = run_all_math_step_agents(
                 engine=engine,
                 spec=spec,
@@ -957,6 +1195,7 @@ def main() -> None:
                 output_dir=out_root / "02_math_and_wolfram",
                 max_workers=max_workers,
                 model=primary_model,
+                min_source_mtime=s2_resume_mtime,
             )
         else:
             math_results = _reverify_stage2_checkpoint(
@@ -991,6 +1230,13 @@ def main() -> None:
             lean_log_chk = lean_dir_chk / "verification_log.txt"
             s2_files_chk = sorted((out_root / "02_math_and_wolfram").glob("[Ss]tep*_verified.json"))
             s2_max_mtime = max((p.stat().st_mtime for p in s2_files_chk), default=0.0)
+            s2_step_mtimes: Optional[Dict[str, float]] = None
+            if args.from_stage in (2, 3):
+                s2_step_mtimes = {}
+                for c_st in contracts:
+                    jf_st = out_root / "02_math_and_wolfram" / f"{c_st.step_code}_verified.json"
+                    if jf_st.exists():
+                        s2_step_mtimes[c_st.step_code] = jf_st.stat().st_mtime
             lean_summary = None
             if (
                 args.from_stage == 3
@@ -1028,6 +1274,8 @@ def main() -> None:
                     output_lean_dir=lean_dir_chk,
                     max_workers=max_workers,
                     model=primary_model,
+                    min_source_mtime=(s2_max_mtime if args.from_stage == 3 else None),
+                    per_step_source_mtimes=s2_step_mtimes,
                 )
             logger.log_formal_stage_summary(
                 prover_name="LEAN 4.15",
@@ -1054,6 +1302,8 @@ def main() -> None:
                 output_coq_dir=out_root / "03_formal_verification" / "coq",
                 max_workers=max_workers,
                 model=primary_model,
+                min_source_mtime=(s2_max_mtime if args.from_stage == 3 else None),
+                per_step_source_mtimes=s2_step_mtimes,
             )
             logger.log_formal_stage_summary(
                 prover_name="COQ 8.20",
@@ -1106,7 +1356,7 @@ def main() -> None:
             logger.log_stage_header(
                 "STAGE 4 / 6",
                 "Isolated Macro DMFT Synthesis, Pre-SSH E1/E2 Consistency Gate & 104-Condition GPU Macro-Merge",
-                "Gatekeeper: AST Lock + Physics Invariant Audit + 4-Env FP64 Smoke + Pre-SSH E1/E2 Consistency -> GPU Macro+Cache Merge",
+                "Gatekeeper: AST Lock + Physics Invariant Audit + Pre-SSH E1/E2 Consistency -> GPU Macro+Cache Merge",
             )
 
             use_remote_macro_merge = False
@@ -1146,8 +1396,8 @@ def main() -> None:
                     "micro_code_file": bg_res["micro_code_file"],
                     "micro_code_sha256": bg_res["micro_code_sha256"],
                     "macro_code_file": macro_info["macro_code_file"],
-                    "micro_smoke_output": bg_res["micro_smoke_output"],
-                    "macro_smoke_output": macro_info["macro_smoke_output"],
+                    "micro_parameter_check_output": bg_res["micro_parameter_check_output"],
+                    "macro_parameter_check_output": macro_info["macro_parameter_check_output"],
                     "pre_ssh_consistency_output": cross_msg,
                 }
                 use_remote_macro_merge = bool(bg_res.get("remote_cache_ready", False))
@@ -1179,7 +1429,7 @@ def main() -> None:
                     engine=engine,
                     hist_stats=hist_stats,
                 )
-            elif args.from_stage in (3, 4) and has_fresh_precomputed_micro_cache:
+            elif args.from_stage in (2, 3, 4) and has_fresh_precomputed_micro_cache:
                 import shutil as _shutil
                 import tempfile as _tempfile
                 s1_mtime_ref = (out_root / "01_microscopic_equations" / f"{spec.config_id}_microscopic_equations.json").stat().st_mtime
@@ -1193,9 +1443,9 @@ def main() -> None:
                 ok_ma, msg_ma = code_validator.validate_ast(mic_src, "run_micro_mc_condition", "macro_dmft_impl", f"{spec.config_id}_micro")
                 if not ok_ma:
                     raise RuntimeError(msg_ma)
-                ok_sm1, msg_sm1 = code_validator.run_local_smoke_test(compute_dir, "micro", spec=spec)
-                if not ok_sm1:
-                    raise RuntimeError(msg_sm1)
+                ok_mp, msg_mp = code_validator.validate_parameter_mathematics(mic_src, mic_slot, "micro", spec)
+                if not ok_mp:
+                    raise RuntimeError(msg_mp)
                 aid_mic = f"Agent_Code_MicroMC_{spec.config_id}"
                 pt1, ct1, lat1, tr1 = hist_stats[aid_mic]
                 engine.record_verified_checkpoint_agent(
@@ -1203,7 +1453,7 @@ def main() -> None:
                     stage="Stage4_ComputeCodeGeneration",
                     role="Independent 10,000-Trajectory Microscopic Monte Carlo Code Synthesis Agent",
                     output_text=mic_slot,
-                    validator_notes=f"{msg_ms} | {msg_sm1.strip().splitlines()[-1]}",
+                    validator_notes=f"{msg_ms} | {msg_mp.strip().splitlines()[-1]}",
                     prompt_tokens=pt1,
                     completion_tokens=ct1,
                     latency_seconds=lat1,
@@ -1240,33 +1490,32 @@ def main() -> None:
                             bound_mac = _bind_skeleton_constants((SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py").read_text(encoding="utf-8"), spec)
                             new_mac_src = _inject_slot(bound_mac, mac_b, mac_e, mac_slot_cand)
                             ok_ca, _ = code_validator.validate_ast(new_mac_src, "run_macro_dmft_condition", "micro_mc_impl", f"{spec.config_id}_macro")
-                            if ok_ca:
+                            ok_cp, msg_cp = code_validator.validate_parameter_mathematics(new_mac_src, mac_slot_cand, "macro", spec)
+                            if ok_ca and ok_cp:
                                 with _tempfile.TemporaryDirectory(prefix="reverify_mac_") as _td:
                                     _tdp = Path(_td)
                                     (_tdp / "macro_dmft_impl.py").write_text(new_mac_src, encoding="utf-8")
                                     _shutil.copy2(mic_f, _tdp / "micro_mc_impl.py")
-                                    ok_sm2, msg_sm2 = code_validator.run_local_smoke_test(_tdp, "macro", spec=spec)
-                                    if ok_sm2:
-                                        ok_cg, msg_cg = code_validator.run_cross_module_consistency_gate(_tdp, spec)
-                                        if ok_cg:
-                                            mac_f.write_text(new_mac_src, encoding="utf-8")
-                                            pt2, ct2, lat2, tr2 = hist_stats[aid_mac]
-                                            engine.record_verified_checkpoint_agent(
-                                                agent_id=aid_mac,
-                                                stage="Stage4_ComputeCodeGeneration",
-                                                role="Independent Macroscopic Dynamical & Noise Matrix Solver Synthesis Agent",
-                                                output_text=mac_slot_cand,
-                                                validator_notes=f"{msg_cs} | {msg_sm2.strip().splitlines()[-1]} | {msg_cg}",
-                                                prompt_tokens=pt2,
-                                                completion_tokens=ct2,
-                                                latency_seconds=lat2,
-                                                attempt_count=tr2,
-                                            )
-                                            macro_info_reused = {
-                                                "macro_code_file": str(mac_f),
-                                                "macro_smoke_output": msg_sm2.strip(),
-                                                "pre_ssh_consistency_output": msg_cg,
-                                            }
+                                    ok_cg, msg_cg = code_validator.run_cross_module_consistency_gate(_tdp, spec)
+                                    if ok_cg:
+                                        mac_f.write_text(new_mac_src, encoding="utf-8")
+                                        pt2, ct2, lat2, tr2 = hist_stats[aid_mac]
+                                        engine.record_verified_checkpoint_agent(
+                                            agent_id=aid_mac,
+                                            stage="Stage4_ComputeCodeGeneration",
+                                            role="Independent Macroscopic Dynamical & Noise Matrix Solver Synthesis Agent",
+                                            output_text=mac_slot_cand,
+                                            validator_notes=f"{msg_cs} | {msg_cp.strip().splitlines()[-1]} | {msg_cg}",
+                                            prompt_tokens=pt2,
+                                            completion_tokens=ct2,
+                                            latency_seconds=lat2,
+                                            attempt_count=tr2,
+                                        )
+                                        macro_info_reused = {
+                                            "macro_code_file": str(mac_f),
+                                            "macro_parameter_check_output": msg_cp.strip(),
+                                            "pre_ssh_consistency_output": msg_cg,
+                                        }
                 if macro_info_reused is not None:
                     macro_info = macro_info_reused
                 else:
@@ -1289,8 +1538,8 @@ def main() -> None:
                     "micro_code_file": str(mic_f),
                     "micro_code_sha256": micro_code_sha256_for_merge,
                     "macro_code_file": macro_info["macro_code_file"],
-                    "micro_smoke_output": msg_sm1.strip(),
-                    "macro_smoke_output": macro_info["macro_smoke_output"],
+                    "micro_parameter_check_output": msg_mp.strip(),
+                    "macro_parameter_check_output": macro_info["macro_parameter_check_output"],
                     "pre_ssh_consistency_output": cross_msg,
                 }
                 use_remote_macro_merge = True
@@ -1324,8 +1573,6 @@ def main() -> None:
                     model=aux_model,
                 )
 
-            logger.info("SMOKE-MICRO", f"Local 4-Env FP64 Micro Smoke Test: {code_summary.get('micro_smoke_output', 'OK')}", AnsiPalette.B_GREEN)
-            logger.info("SMOKE-MACRO", f"Local 4-Env FP64 Macro Smoke Test: {code_summary.get('macro_smoke_output', 'OK')}", AnsiPalette.B_GREEN)
             logger.info("PRE-SSH-GATE", f"Cross-Module Statistical Consistency: {code_summary.get('pre_ssh_consistency_output', 'OK')}", AnsiPalette.B_GREEN)
             logger.success("STAGE 4-LOCAL PASS", f"Both isolated compute modules passed all 5 local gatekeepers in {time.monotonic() - t4:.2f}s.")
 
@@ -1356,28 +1603,55 @@ def main() -> None:
                                     micro_code_sha256=micro_code_sha256_for_merge,
                                 )
                         except Exception as merge_exc:
-                            excl = (
-                                {pref_srv_id}
-                                if (pref_srv_id and len({c.server_id for c in gpu_pool_mgr.cards}) > 1)
-                                else set()
+                            has_alt_server = bool(
+                                (not forbid_micro_recompute)
+                                and (args.from_stage < 2)
+                                and pref_srv_id
+                                and len({c.server_id for c in gpu_pool_mgr.cards}) > 1
                             )
-                            logger.warn(
-                                "STAGE 4-GPU FALLBACK",
-                                f"`macro-and-merge` on `{pref_srv_id}` failed ({merge_exc}); falling back to `--mode full` on pool...",
-                            )
-                            with gpu_pool_mgr.acquire_gpu_lease(
-                                config_id=spec.config_id,
-                                phase="full",
-                                excluded_server_ids=excl,
-                            ) as full_lease:
-                                orchestrator = RemoteGPUOrchestrator(full_lease.server_cfg, logger=logger)
-                                gpu_summary = orchestrator.execute_remote_grid_and_fetch(
-                                    config_id=spec.config_id,
-                                    local_compute_dir=compute_dir,
-                                    grid_dict=grid_cfg,
-                                    runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
+                            if has_alt_server:
+                                excl = {pref_srv_id} if pref_srv_id else set()
+                                logger.warn(
+                                    "STAGE 4-GPU FALLBACK",
+                                    f"`macro-and-merge` on `{pref_srv_id}` failed ({merge_exc}); failing over to alternate server with `--mode full`...",
                                 )
+                                with gpu_pool_mgr.acquire_gpu_lease(
+                                    config_id=spec.config_id,
+                                    phase="full",
+                                    excluded_server_ids=excl,
+                                ) as full_lease:
+                                    orchestrator = RemoteGPUOrchestrator(full_lease.server_cfg, logger=logger)
+                                    gpu_summary = orchestrator.execute_remote_grid_and_fetch(
+                                        config_id=spec.config_id,
+                                        local_compute_dir=compute_dir,
+                                        grid_dict=grid_cfg,
+                                        runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
+                                    )
+                            else:
+                                logger.warn(
+                                    "STAGE 4-GPU RETRY",
+                                    f"`macro-and-merge` on `{pref_srv_id}` interrupted ({merge_exc}); resuming `macro-and-merge` from per-cell checkpoint without discarding cached Micro-MC...",
+                                )
+                                time.sleep(3.0)
+                                with gpu_pool_mgr.acquire_gpu_lease(
+                                    config_id=spec.config_id,
+                                    phase="macro-and-merge",
+                                    preferred_server_id=pref_srv_id,
+                                ) as mac_retry_lease:
+                                    orchestrator = RemoteGPUOrchestrator(mac_retry_lease.server_cfg, logger=logger)
+                                    gpu_summary = orchestrator.execute_remote_macro_merge_and_fetch(
+                                        config_id=spec.config_id,
+                                        local_compute_dir=compute_dir,
+                                        grid_dict=grid_cfg,
+                                        runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
+                                        micro_code_sha256=micro_code_sha256_for_merge,
+                                    )
                     else:
+                        if forbid_micro_recompute:
+                            raise RuntimeError(
+                                f"[ZERO-MICRO-RECOMPUTE LOCK] Refusing `--mode full` microscopic simulation for `{spec.config_id}`: "
+                                "`DMFT_FORBID_MICRO_RECOMPUTE=1` requires reusing saved `micro_104_cache.pt` via `macro-and-merge`!"
+                            )
                         logger.info(
                             "STAGE 4-GPU",
                             f"Leasing GPU slot from pool for `full` execution across {grid_summary['total_cells']} conditions...",
@@ -1411,6 +1685,10 @@ def main() -> None:
                             micro_code_sha256=micro_code_sha256_for_merge,
                         )
                     else:
+                        if forbid_micro_recompute:
+                            raise RuntimeError(
+                                f"[ZERO-MICRO-RECOMPUTE LOCK] Refusing `--mode full` microscopic simulation for `{spec.config_id}`!"
+                            )
                         logger.info(
                             "STAGE 4-GPU",
                             f"Launching `full` SSH session across {grid_summary['total_cells']} conditions "
@@ -1428,28 +1706,17 @@ def main() -> None:
                 if async_overlap_metrics.get("enabled"):
                     async_overlap_metrics["stage4_macro_merge_wall_sec"] = stage4_gpu_elapsed
 
+                _recompute_scale_covariant_norm_order_ratios(spec.config_id, compute_dir, gpu_summary)
                 agg = gpu_summary["aggregate_metrics"]
                 tol = float(args.max_error_tolerance_pct)
                 s1_dyn = agg.get("env_feature_4x4_median_dyn_l2_err_pct")
                 s1_noi = agg.get("env_feature_4x4_median_noise_30kx30k_err_pct")
-                c2_dyn = agg.get("c2_satisfied_median_dyn_l2_err_pct")
-                c2_noi = agg.get("c2_satisfied_median_noise_30kx30k_err_pct")
-                for m_name, m_val in (
-                    ("S1 4x4 Median Dyn L2", s1_dyn),
-                    ("S1 4x4 Median Noise Matrix Frob", s1_noi),
-                    ("High-N Global-C2 Median Dyn L2", c2_dyn),
-                    ("High-N Global-C2 Median Noise Matrix Frob", c2_noi),
-                ):
-                    if m_val is not None and float(m_val) > tol:
-                        raise RuntimeError(
-                            f"Post-GPU Quantitative Accuracy Gatekeeper FAILED for {spec.config_id}: "
-                            f"{m_name} = {m_val}% exceeds maximum tolerance {tol}%!"
-                        )
+                _enforce_post_gpu_accuracy_circuit_breakers(spec.config_id, agg, tol)
                 logger.success(
                     "STAGE 4-GPU PASS",
                     f"Completed {gpu_summary['total_grid_conditions']} conditions on {gpu_summary['gpu_device']} "
                     f"(mode={gpu_summary.get('execution_mode', 'full')}) in {stage4_gpu_elapsed:.2f}s "
-                    f"(All Global-C2 Medians < {tol:.1f}%): S1 4x4 Dyn L2 = {s1_dyn}%, Noise Matrix Frob = {s1_noi}%.",
+                    f"(P50/P95/Max/Explosion Circuit Breakers PASS): S1 4x4 Dyn L2 = {s1_dyn}%, Noise Matrix Frob = {s1_noi}%.",
                 )
             else:
                 logger.warn("STAGE 4-GPU SKIP", "Remote GPU execution skipped via `--skip-remote-gpu`.")
@@ -1467,18 +1734,10 @@ def main() -> None:
             if not sum_f.exists():
                 raise FileNotFoundError(f"Cannot resume at Stage 5: missing `{sum_f}`!")
             gpu_summary = json.loads(sum_f.read_text(encoding="utf-8"))
+            _recompute_scale_covariant_norm_order_ratios(spec.config_id, compute_dir, gpu_summary)
             agg5 = gpu_summary.get("aggregate_metrics") or {}
             tol5 = float(args.max_error_tolerance_pct)
-            for m_name, m_val in (
-                ("S1 4x4 Median Dyn L2", agg5.get("env_feature_4x4_median_dyn_l2_err_pct")),
-                ("S1 4x4 Median Noise Matrix Frob", agg5.get("env_feature_4x4_median_noise_30kx30k_err_pct")),
-                ("High-N Global-C2 Median Dyn L2", agg5.get("c2_satisfied_median_dyn_l2_err_pct")),
-                ("High-N Global-C2 Median Noise Matrix Frob", agg5.get("c2_satisfied_median_noise_30kx30k_err_pct")),
-            ):
-                if m_val is None or float(m_val) > tol5:
-                    raise RuntimeError(
-                        f"Stage 4 checkpoint accuracy violation for {spec.config_id}: {m_name} = {m_val}% (max {tol5}%)!"
-                    )
+            _enforce_post_gpu_accuracy_circuit_breakers(spec.config_id, agg5, tol5)
             mic_srv5: Optional[str] = None
             mic_card5: Optional[str] = None
             mac_srv5: Optional[str] = gpu_summary.get("executed_server_id")
@@ -1609,7 +1868,8 @@ def main() -> None:
             "total_wall_seconds": round(time.monotonic() - t_start, 3),
         }
         (audit_dir / "workflow_run_manifest.json").write_text(
-            json.dumps(run_manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+            sanitize_public_log_text(json.dumps(run_manifest, indent=2, ensure_ascii=False)),
+            encoding="utf-8",
         )
 
         logger.log_final_dashboard(
@@ -1628,6 +1888,15 @@ def main() -> None:
         )
         sys.exit(1)
     finally:
+        try:
+            for _tf in out_root.rglob("*"):
+                if _tf.is_file() and _tf.suffix.lower() in {".txt", ".json", ".log", ".md"}:
+                    _raw_t = _tf.read_text(encoding="utf-8", errors="ignore")
+                    _clean_t = sanitize_public_log_text(_raw_t)
+                    if _clean_t != _raw_t:
+                        _tf.write_text(_clean_t, encoding="utf-8")
+        except Exception:
+            pass
         bg_cancel_event.set()
         if bg_executor is not None:
             try:

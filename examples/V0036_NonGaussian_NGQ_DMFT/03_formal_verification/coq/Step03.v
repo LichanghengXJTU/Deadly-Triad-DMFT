@@ -1,51 +1,29 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0036_ngq_step03_fourier_trace_split :
-  forall (iUnit wHat wCur wNext thetaPiHat thetaPiCur thetaPiNext
-          thetaMuHat thetaMuCur thetaMuNext etaHat etaCur etaNext
-          Fhat Fnext inext gamma rho Ftr DeltaHat DeltaCur reward
-          phiS phiNext tauHat tauCur etaW Bbatch sqrtN feta fetaNext etaPi
-          sqrtM Ract sigpi2 psiS psiNext etaF : R),
-    (
-      (- iUnit) * wHat *
-        (wNext - wCur - etaW / (Bbatch * sqrtN) * Ftr * rho * DeltaCur * phiS)
-      - iUnit * thetaPiHat *
-        (thetaPiNext - thetaPiCur -
-         etaPi / (Bbatch * sqrtM) * feta * rho * DeltaCur * Ract / sigpi2 * psiS)
-      - iUnit * thetaMuHat * (thetaMuNext - thetaMuCur)
-      - iUnit * etaHat *
-        (etaNext - etaCur -
-         etaF / (Bbatch * sqrtM) * (inext + gamma * rho * feta - fetaNext) * psiNext)
-      - iUnit * Fhat * (Fnext - inext - gamma * rho * Ftr)
-      - iUnit * DeltaHat *
-        (DeltaCur - reward - gamma * wCur * phiNext / sqrtN + wCur * phiS / sqrtN)
-      - iUnit * tauHat *
-        (tauCur - thetaMuCur * psiS / sqrtM + thetaPiCur * psiS / sqrtM)
-    )
-    =
-    (
-      (- iUnit) * wHat * (wNext - wCur)
-      - iUnit * thetaPiHat * (thetaPiNext - thetaPiCur)
-      - iUnit * thetaMuHat * (thetaMuNext - thetaMuCur)
-      - iUnit * etaHat * (etaNext - etaCur)
-      - iUnit * Fhat * (Fnext - inext - gamma * rho * Ftr)
-      - iUnit * DeltaHat * (DeltaCur - reward)
-      - iUnit * tauHat * tauCur
-    )
-    +
-    (
-      phiS * (iUnit * etaW / (Bbatch * sqrtN) * wHat * Ftr * rho * DeltaCur
-              - iUnit * DeltaHat * wCur / sqrtN)
-      + phiNext * (iUnit * gamma * DeltaHat * wCur / sqrtN)
-      + psiS * (iUnit * etaPi / (Bbatch * sqrtM) * thetaPiHat * feta * rho * DeltaCur * Ract / sigpi2
-                + iUnit * tauHat * thetaMuCur / sqrtM
-                - iUnit * tauHat * thetaPiCur / sqrtM)
-      + psiNext * (iUnit * etaF / (Bbatch * sqrtM) * etaHat *
-                   (inext + gamma * rho * feta - fetaNext))
-    ).
+  forall (L N M D4 B : nat) (gamma b_mu b_aux4 cw cpi cmu c4 : R)
+         (phi psi feat4 : nat -> nat -> Vec) (w_R : Vec)
+         (X_path Xhat_path J_path : nat -> Param4) (aux_path : nat -> AuxFieldsB)
+         (F4_path fl4_path fhat4_path : nat -> nat -> R)
+         (s_of s_next_of s4_of : nat -> nat -> nat),
+    sumN L (fun n =>
+      S_fourier_4sec_step_LHS N M D4 B gamma b_mu b_aux4 cw cpi cmu c4
+        (phi n) (psi n) (feat4 n) w_R
+        (X_path n) (X_path (S n)) (Xhat_path n) (J_path n) (aux_path n)
+        (F4_path n) (fl4_path n) (fhat4_path n)
+        (s_of n) (s_next_of n) (s4_of n)) =
+    sumN L (fun n =>
+      S_kin_4sec_step N M D4 B b_mu b_aux4
+        (X_path n) (X_path (S n)) (Xhat_path n) (J_path n) (aux_path n)
+        (fl4_path n) (fhat4_path n)) +
+    sumN L (fun n =>
+      S_feature_4sec_step N M D4 B gamma cw cpi cmu c4
+        (phi n) (psi n) (feat4 n) w_R
+        (X_path n) (Xhat_path n) (aux_path n)
+        (F4_path n) (fhat4_path n)
+        (s_of n) (s_next_of n) (s4_of n)).
 Proof.
-  intros.
-  unfold Rdiv.
-  ring.
+  exact eq41_multi_iteration_fourier_4sec_split.
 Qed.

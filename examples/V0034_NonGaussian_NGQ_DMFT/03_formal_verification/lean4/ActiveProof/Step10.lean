@@ -6,29 +6,24 @@ namespace V0034Cert
 
 open DMFTFoundations
 
-private def step10_mz (p : ℝ) (z1 z2 : Vec) (i : ℕ) : ℝ :=
-  p * z1 i + (1 - p) * z2 i
-
-private def step10_md (p : ℝ) (dz1 dz2 : Vec) (i : ℕ) : ℝ :=
-  p * dz1 i + (1 - p) * dz2 i
-
 theorem v0034_ngq_step10_frechet_covariance_evolution
-    (p : ℝ) (z1 z2 dz1 dz2 : Vec) (i j : ℕ) :
-    p * ((z1 i + dz1 i) - (step10_mz p z1 z2 i + step10_md p dz1 dz2 i)) *
-        ((z1 j + dz1 j) - (step10_mz p z1 z2 j + step10_md p dz1 dz2 j)) +
-      (1 - p) * ((z2 i + dz2 i) - (step10_mz p z1 z2 i + step10_md p dz1 dz2 i)) *
-        ((z2 j + dz2 j) - (step10_mz p z1 z2 j + step10_md p dz1 dz2 j))
-    =
-    (p * (z1 i - step10_mz p z1 z2 i) * (z1 j - step10_mz p z1 z2 j) +
-      (1 - p) * (z2 i - step10_mz p z1 z2 i) * (z2 j - step10_mz p z1 z2 j)) +
-    (p * (z1 i - step10_mz p z1 z2 i) * (dz1 j - step10_md p dz1 dz2 j) +
-      (1 - p) * (z2 i - step10_mz p z1 z2 i) * (dz2 j - step10_md p dz1 dz2 j)) +
-    (p * (dz1 i - step10_md p dz1 dz2 i) * (z1 j - step10_mz p z1 z2 j) +
-      (1 - p) * (dz2 i - step10_md p dz1 dz2 i) * (z2 j - step10_mz p z1 z2 j)) +
-    (p * (dz1 i - step10_md p dz1 dz2 i) * (dz1 j - step10_md p dz1 dz2 j) +
-      (1 - p) * (dz2 i - step10_md p dz1 dz2 i) * (dz2 j - step10_md p dz1 dz2 j))
-  := by
-  unfold step10_mz step10_md
-  ring
+    (Q : ℕ) (wq : Vec) (z dz : ℕ → Vec) (i k : ℕ) :
+    let z_bar := fun r => sumN Q (fun q => wq q * z q r)
+    let dz_bar := fun r => sumN Q (fun q => wq q * dz q r)
+    let Sig_zz := fun r s =>
+      sumN Q (fun q => wq q * (z q r - z_bar r) * (z q s - z_bar s))
+    let C_ng := fun r s =>
+      sumN Q (fun q => wq q * (z q r - z_bar r) * (dz q s - dz_bar s))
+    let Sig_dd := fun r s =>
+      sumN Q (fun q => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s))
+    let M_next := fun r s => Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s
+    (sumN Q (fun q => wq q * (z q i + dz q i)) = z_bar i + dz_bar i) ∧
+    (sumN Q (fun q => wq q *
+      ((z q i + dz q i) - (z_bar i + dz_bar i)) *
+      ((z q k + dz q k) - (z_bar k + dz_bar k))) = M_next i k) ∧
+    (M_next k i = M_next i k) := by
+  exact eq47_ngq_frechet_mean_and_symmetric_covariance_evolution Q wq z dz i k
 
 end V0034Cert
+
+end

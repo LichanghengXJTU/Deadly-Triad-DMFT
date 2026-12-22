@@ -6,48 +6,17 @@ namespace V0040Cert
 
 open DMFTFoundations
 
-def step10_covAround (B : ℕ) (w : ℕ → ℝ)
-    (x y : ℕ → Vec) (mx my : Vec) : Mat :=
-  fun i j => sumN B (fun b => w b * ((x b i - mx i) * (y b j - my j)))
-
 theorem v0040_ngq_step10_frechet_covariance_evolution
-    (B i j : ℕ) (w : ℕ → ℝ)
-    (z dz : ℕ → Vec) (mz mdz : Vec) :
-    step10_covAround B w
-      (fun b k => z b k + dz b k)
-      (fun b k => z b k + dz b k)
-      (fun k => mz k + mdz k)
-      (fun k => mz k + mdz k) i j
-    =
-    step10_covAround B w z z mz mz i j
-    + step10_covAround B w z dz mz mdz i j
-    + step10_covAround B w dz z mdz mz i j
-    + step10_covAround B w dz dz mdz mdz i j := by
-  dsimp only [step10_covAround]
-  have h : ∀ b : ℕ,
-      w b * (((z b i + dz b i) - (mz i + mdz i)) *
-        ((z b j + dz b j) - (mz j + mdz j)))
-      = w b * ((z b i - mz i) * (z b j - mz j))
-        + w b * ((z b i - mz i) * (dz b j - mdz j))
-        + w b * ((dz b i - mdz i) * (z b j - mz j))
-        + w b * ((dz b i - mdz i) * (dz b j - mdz j)) := by
-    intro b
-    ring
-  calc
-    sumN B (fun b => w b * (((z b i + dz b i) - (mz i + mdz i)) *
-        ((z b j + dz b j) - (mz j + mdz j))))
-      = sumN B (fun b =>
-          w b * ((z b i - mz i) * (z b j - mz j))
-          + w b * ((z b i - mz i) * (dz b j - mdz j))
-          + w b * ((dz b i - mdz i) * (z b j - mz j))
-          + w b * ((dz b i - mdz i) * (dz b j - mdz j))) := by
-        apply sumN_ext
-        intro b hb
-        exact h b
-    _ = sumN B (fun b => w b * ((z b i - mz i) * (z b j - mz j)))
-        + sumN B (fun b => w b * ((z b i - mz i) * (dz b j - mdz j)))
-        + sumN B (fun b => w b * ((dz b i - mdz i) * (z b j - mz j)))
-        + sumN B (fun b => w b * ((dz b i - mdz i) * (dz b j - mdz j))) := by
-        rw [sumN_plus, sumN_plus, sumN_plus]
+  (Q : ℕ) (wq : Vec) (z dz : ℕ → Vec) (i k : ℕ) :
+  let z_bar := fun r => sumN Q (fun q => wq q * z q r)
+  let dz_bar := fun r => sumN Q (fun q => wq q * dz q r)
+  let Sig_zz := fun r s => sumN Q (fun q => wq q * (z q r - z_bar r) * (z q s - z_bar s))
+  let C_ng := fun r s => sumN Q (fun q => wq q * (z q r - z_bar r) * (dz q s - dz_bar s))
+  let Sig_dd := fun r s => sumN Q (fun q => wq q * (dz q r - dz_bar r) * (dz q s - dz_bar s))
+  let M_next := fun r s => Sig_zz r s + C_ng r s + C_ng s r + Sig_dd r s
+  (sumN Q (fun q => wq q * (z q i + dz q i)) = z_bar i + dz_bar i) ∧
+  (sumN Q (fun q => wq q * ((z q i + dz q i) - (z_bar i + dz_bar i)) * ((z q k + dz q k) - (z_bar k + dz_bar k))) = M_next i k) ∧
+  (M_next k i = M_next i k) := by
+  exact eq47_ngq_frechet_mean_and_symmetric_covariance_evolution Q wq z dz i k
 
 end V0040Cert

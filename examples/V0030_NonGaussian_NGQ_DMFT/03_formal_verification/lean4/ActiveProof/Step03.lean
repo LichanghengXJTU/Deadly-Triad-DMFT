@@ -7,39 +7,26 @@ namespace V0030Cert
 open DMFTFoundations
 
 theorem v0030_ngq_step03_fourier_trace_split
-    (etaW etaPi Bbatch Ndim Mdim fstar sigpi Ract gamma rho
-      Ftr Fnext inext Fhat Deltahat Dcur rr ww wwhat phiCur phiNext
-      tauhat taucur bpi bmu thetaPiCur thetaMuCur psiCur thetaPiHat
-      thetaMuHat wNext wCur thetaPiNext thetaMuNext : ℝ) :
-    let cw : ℝ := etaW * (Bbatch * Real.sqrt Ndim)⁻¹
-    let cp : ℝ := etaPi * (Bbatch * Real.sqrt Mdim)⁻¹
-    let invSqrtM : ℝ := (Real.sqrt Mdim)⁻¹
-    let invSigpi2 : ℝ := (sigpi ^ 2)⁻¹
-    let Jphi : ℝ := Deltahat * ww - wwhat * cw * fstar * rho * Dcur
-    let JphiNext : ℝ := -gamma * Deltahat * ww
-    let Jpsi : ℝ :=
-      -tauhat * (thetaPiCur - thetaMuCur) * invSqrtM
-        - thetaPiHat * cp * Ftr * rho * Dcur * Ract * invSigpi2
-    let StotLHS : ℝ :=
-      Fhat * (Fnext - inext - gamma * rho * Ftr)
-      + Deltahat * (Dcur - rr - gamma * ww * phiNext + ww * phiCur)
-      + tauhat * (taucur - (bpi + thetaPiCur * psiCur * invSqrtM)
-          + (bmu + thetaMuCur * psiCur * invSqrtM))
-      + wwhat * (wNext - wCur)
-      - wwhat * cw * fstar * rho * Dcur * phiCur
-      + thetaPiHat * (thetaPiNext - thetaPiCur)
-      - thetaPiHat * cp * Ftr * rho * Dcur * Ract * invSigpi2 * psiCur
-      + thetaMuHat * (thetaMuNext - thetaMuCur)
-    let SkinNGQ : ℝ :=
-      Fhat * (Fnext - inext - gamma * rho * Ftr)
-      + Deltahat * (Dcur - rr)
-      + tauhat * (taucur - bpi + bmu)
-      + wwhat * (wNext - wCur)
-      + thetaPiHat * (thetaPiNext - thetaPiCur)
-      + thetaMuHat * (thetaMuNext - thetaMuCur)
-    let SfeatNGQ : ℝ := Jphi * phiCur + JphiNext * phiNext + Jpsi * psiCur
-    StotLHS = SkinNGQ + SfeatNGQ := by
-  dsimp only
-  ring
+    (T N M B : ℕ) (gamma b_mu cw cpi cmu : ℝ)
+    (phi psi : ℕ → ℕ → Vec) (w_R : Vec)
+    (X_path Xhat_path J_path : ℕ → Param3)
+    (aux_path : ℕ → AuxFieldsB)
+    (s_of s_next_of : ℕ → ℕ → ℕ) :
+    sumN T (fun n =>
+      S_fourier_step_LHS N M B gamma b_mu cw cpi cmu
+        (phi n) (psi n) w_R
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n)
+        (aux_path n) (s_of n) (s_next_of n)) =
+    sumN T (fun n =>
+      S_kin_src_aux_step N M B b_mu
+        (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n)
+        (aux_path n)) +
+    sumN T (fun n =>
+      S_feature_linear_step N M B gamma cw cpi cmu
+        (phi n) (psi n) w_R
+        (X_path n) (Xhat_path n) (aux_path n)
+        (s_of n) (s_next_of n)) :=
+  eq07b_multi_iteration_fourier_split T N M B gamma b_mu cw cpi cmu
+    phi psi w_R X_path Xhat_path J_path aux_path s_of s_next_of
 
 end V0030Cert

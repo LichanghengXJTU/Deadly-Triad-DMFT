@@ -4,53 +4,66 @@ PASS: 0 sorry, 0 admit, 0 custom axiom, 0 unsafe, 0 vacuous theorems across 11 L
 === [2/3] Isolated Lean 4 Build (Lean 4.15.0, Process-Isolated `.olean_lib`) ===
 ✔ Built ActiveProof.Step01
 ✔ Built ActiveProof.Step02
-examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:10:7: warning: unused variable `M`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:11:12: warning: unused variable `sig_mu`
 note: this linter can be disabled with `set_option linter.unusedVariables false`
-examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:10:9: warning: unused variable `B`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:11:19: warning: unused variable `tau`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step02.lean:11:23: warning: unused variable `xi`
 note: this linter can be disabled with `set_option linter.unusedVariables false`
 ✔ Built ActiveProof.Step03
 ✔ Built ActiveProof.Step04
 ✔ Built ActiveProof.Step05
 ✔ Built ActiveProof.Step06
 ✔ Built ActiveProof.Step07
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof/Step07.lean:9:14: warning: unused variable `N`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
 ✔ Built ActiveProof.Step08
 ✔ Built ActiveProof.Step09
 ✔ Built ActiveProof.Step10
 ✔ Built MasterChain (MasterChain_V0014_DMFT.lean)
-@v0014_step01_fgf_and_rho_identity : ∀ {Omega : Type u_1} (E : NormExpectation Omega) (L N M : ℕ)
-  (X_traj : Omega → ℕ → Param3) (m_pi m_mu sig_pi sig_mu xi : ℝ),
+@v0014_step01_fgf_and_rho_identity : ∀ {Omega : Type u_1} (E : NormExpectation Omega) (L N M D4 : ℕ)
+  (X_traj : Omega → ℕ → Param4) (m_pi m_mu sig_pi sig_mu xi : ℝ),
   0 < sig_pi →
     0 < sig_mu →
-      ∀ (S_cnt : ℕ) (p_cur : ℕ → ℝ) (P_mu : ℕ → ℕ → ℝ),
+      ∀ (S_cnt : ℕ) (p_cur : Vec) (P_mu : Mat),
         sumN S_cnt p_cur = 1 →
           (∀ s < S_cnt, sumN S_cnt (P_mu s) = 1) →
-            FGF_Z E L N M X_traj zero_sources = { re_part := 1, im_part := 0 } ∧
+            FGF_Z4 E L N M D4 X_traj zero_sources4 = { re_part := 1, im_part := 0 } ∧
               rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
                   rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi ∧
                 (sumN S_cnt fun sp ↦ sumN S_cnt fun s ↦ p_cur s * P_mu s sp) = 1
-v0014_step02_dirac_embedding_and_td_decomp : ∀ (N : ℕ),
-  ℕ →
-    ℕ →
-      ∀ (gamma rho iS fS fSp psiSp Gw Gpi cw cpi ceta : ℝ) (phi : ℕ → Vec) (w wR : Vec) (s s_next : ℕ) (t1 : ℝ)
-        (t2 : ℝ → ℝ) (G : ℝ → ℝ → ℝ),
-        (dirac_eval t1 fun y1 ↦ dirac_eval (t2 y1) fun y2 ↦ G y1 y2) = G t1 (t2 t1) ∧
-          proj_V N phi wR s + gamma * proj_V N phi w s_next - proj_V N phi w s =
-              (√↑N)⁻¹ * (dot N (fun j ↦ wR j - w j) (phi s) + gamma * dot N w (phi s_next)) ∧
-            iS + gamma * rho * fS - fSp = iS - fSp + gamma * rho * fS ∧
-              cw * Gw + cpi * Gpi + ceta * ((iS + gamma * rho * fS - fSp) * psiSp) =
-                cw * Gw + cpi * Gpi + ceta * ((iS - fSp + gamma * rho * fS) * psiSp)
-v0014_step03_multi_iteration_fourier_split : ∀ (L N M B D : ℕ) (gamma b_mu cw cpi cmu : ℝ) (phi psi : ℕ → ℕ → Vec)
-  (w_R : Vec) (X_path Xhat_path J_path : ℕ → Param3) (aux_path : ℕ → AuxFieldsB) (s_of s_next_of : ℕ → ℕ → ℕ)
-  (coef : ℕ → ℕ → ℝ) (feat : ℕ → ℕ → Vec),
+v0014_step02_dirac_embedding_and_td_decomp : ∀ (N M B : ℕ) (sig_pi : ℝ),
+  ℝ →
+    ℝ →
+      ℝ →
+        ∀ (gamma : ℝ) (Xhat : Param4) (next_step : Param4 → Param4) (G : Param4 → Param4 → ℝ) (w w_R : Vec)
+          (phi : ℕ → Vec) (s s_next : ℕ) (cw c_pi c_eta k_c k_a rho Delta R_act f_e f_ep i_src : ℝ)
+          (phi_s psi_s psi_p psi_mu : Vec) (kw : ℝ),
+          kw = √↑B * cw →
+            (dirac_eval Xhat fun y1 ↦ dirac_eval (next_step y1) fun y2 ↦ G y1 y2) = G Xhat (next_step Xhat) ∧
+              proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
+                  (√↑N)⁻¹ * (dot N (fun j ↦ w_R j - w j) (phi s) + gamma * dot N w (phi s_next)) ∧
+                dot N (fun j ↦ cw * k_c * rho * Delta * phi_s j) phi_s = cw * k_c * rho * Delta * dot N phi_s phi_s ∧
+                  force_pi sig_pi rho Delta R_act = rho * Delta * R_act / sig_pi ^ 2 ∧
+                    dot M (fun j ↦ c_pi * k_a * force_pi sig_pi rho Delta R_act * psi_s j) psi_s =
+                        c_pi * k_a * rho * Delta * R_act / sig_pi ^ 2 * dot M psi_s psi_s ∧
+                      dot M (fun j ↦ c_eta * (i_src + gamma * rho * f_e - f_ep) * psi_p j) psi_p =
+                          c_eta * i_src * dot M psi_p psi_p + c_eta * gamma * rho * f_e * dot M psi_p psi_p -
+                            c_eta * f_ep * dot M psi_p psi_p ∧
+                        dot M (fun x ↦ 0) psi_mu = 0 ∧ kw ^ 2 = ↑B * cw ^ 2
+v0014_step03_multi_iteration_fourier_split : ∀ (L N M D4 B : ℕ) (gamma b_mu b_aux4 cw cpi cmu c4 : ℝ)
+  (phi psi feat4 : ℕ → ℕ → Vec) (w_R : Vec) (X_path Xhat_path J_path : ℕ → Param4) (aux_path : ℕ → AuxFieldsB)
+  (F4_path fl4_path fhat4_path : ℕ → ℕ → ℝ) (s_of s_next_of s4_of : ℕ → ℕ → ℕ),
   (sumN L fun n ↦
-      S_fourier_step_LHS N M B gamma b_mu cw cpi cmu (phi n) (psi n) w_R (X_path n) (X_path (n + 1)) (Xhat_path n)
-          (J_path n) (aux_path n) (s_of n) (s_next_of n) +
-        dot D w_R fun j ↦ cw * sumN B fun b ↦ coef n b * feat n b j) =
-    ((sumN L fun n ↦ S_kin_src_aux_step N M B b_mu (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n)) +
-        sumN L fun n ↦
-          S_feature_linear_step N M B gamma cw cpi cmu (phi n) (psi n) w_R (X_path n) (Xhat_path n) (aux_path n)
-            (s_of n) (s_next_of n)) +
-      sumN L fun n ↦ sumN B fun b ↦ dot D (fun j ↦ cw * coef n b * w_R j) (feat n b)
+      S_fourier_4sec_step_LHS N M D4 B gamma b_mu b_aux4 cw cpi cmu c4 (phi n) (psi n) (feat4 n) w_R (X_path n)
+        (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n) (F4_path n) (fl4_path n) (fhat4_path n) (s_of n)
+        (s_next_of n) (s4_of n)) =
+    (sumN L fun n ↦
+        S_kin_4sec_step N M D4 B b_mu b_aux4 (X_path n) (X_path (n + 1)) (Xhat_path n) (J_path n) (aux_path n)
+          (fl4_path n) (fhat4_path n)) +
+      sumN L fun n ↦
+        S_feature_4sec_step N M D4 B gamma cw cpi cmu c4 (phi n) (psi n) (feat4 n) w_R (X_path n) (Xhat_path n)
+          (aux_path n) (F4_path n) (fhat4_path n) (s_of n) (s_next_of n) (s4_of n)
 v0014_step04_gaussian_bilinear_expansion : ∀ (D K_dim : ℕ) (L_mat : Mat) (q : Vec) (N M : ℕ) (KB : KernelBlocks)
   (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3),
   (∀ (i j : ℕ), i < N → j < N → KB.mat_pp i j = KB.mat_pp j i) →
@@ -59,34 +72,45 @@ v0014_step04_gaussian_bilinear_expansion : ∀ (D K_dim : ℕ) (L_mat : Mat) (q 
           -(1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q ∧
         S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
           S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
-v0014_step05_grouped_order_parameters : ∀
-  (kc ka kmu keta yw yp d1 d2 t1 t2 gw1 gw2 gp1 gp2 gm1 gm2 ge1 ge2 Wvar Pvar Evar Gw Gpi : ℝ),
-  -(1 / 2) *
-        ((yw * d1 + yp * t1 + gw1 * Wvar + gp1 * Pvar + ge1 * Evar) ^ 2 +
-          (yw * d2 + yp * t2 + gw2 * Wvar + gp2 * Pvar + ge2 * Evar) ^ 2) =
-      -(1 / 2) *
-        ((d1 ^ 2 + d2 ^ 2) * yw ^ 2 + 2 * (d1 * t1 + d2 * t2) * yw * yp + (t1 ^ 2 + t2 ^ 2) * yp ^ 2 +
-                                2 * (d1 * gw1 + d2 * gw2) * yw * Wvar +
-                              2 * (d1 * gp1 + d2 * gp2) * yw * Pvar +
-                            2 * (d1 * ge1 + d2 * ge2) * yw * Evar +
-                          2 * (t1 * gw1 + t2 * gw2) * yp * Wvar +
-                        2 * (t1 * gp1 + t2 * gp2) * yp * Pvar +
-                      2 * (t1 * ge1 + t2 * ge2) * yp * Evar +
-                    (gw1 ^ 2 + gw2 ^ 2) * Wvar ^ 2 +
-                  2 * (gw1 * gp1 + gw2 * gp2) * Wvar * Pvar +
-                2 * (gw1 * ge1 + gw2 * ge2) * Wvar * Evar +
-              (gp1 ^ 2 + gp2 ^ 2) * Pvar ^ 2 +
-            2 * (gp1 * ge1 + gp2 * ge2) * Pvar * Evar +
-          (ge1 ^ 2 + ge2 ^ 2) * Evar ^ 2) ∧
-    kc * Gw * (ka * Gpi) = kc * ka * (Gw * Gpi) ∧
-      kc * gw1 * (kc * gw1) + kc * gw2 * (kc * gw2) = kc ^ 2 * (gw1 * gw1 + gw2 * gw2) ∧
-        kc * gw1 * (ka * gp1) + kc * gw2 * (ka * gp2) = kc * ka * (gw1 * gp1 + gw2 * gp2) ∧
-          ka * gp1 * (ka * gp1) + ka * gp2 * (ka * gp2) = ka ^ 2 * (gp1 * gp1 + gp2 * gp2) ∧
-            kmu * gm1 * (kmu * gm1) + kmu * gm2 * (kmu * gm2) = kmu ^ 2 * (gm1 * gm1 + gm2 * gm2) ∧
-              keta * ge1 * (keta * ge1) + keta * ge2 * (keta * ge2) = keta ^ 2 * (ge1 * ge1 + ge2 * ge2)
+v0014_step05_grouped_order_parameters : ∀ (N M B : ℕ) (KB : KernelBlocks)
+  (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3) (kc Gw ka Gpi : Vec)
+  (eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp : ℝ),
+  sig_pi2 ≠ 0 →
+    ((sumN B fun b ↦ (kc b * Gw b) ^ 2) = sumN B fun b ↦ kc b ^ 2 * Gw b ^ 2) ∧
+      ((sumN B fun b ↦ (ka b * Gpi b) ^ 2) = sumN B fun b ↦ ka b ^ 2 * Gpi b ^ 2) ∧
+        S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+            -(1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w -
+                    yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu -
+                  1 / 2 * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu +
+                (-(cw * Fw) * yD * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w -
+                          cw * Fw * ytau * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu -
+                        cpi * Fpi * yD * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi -
+                      cpi * Fpi * ytau * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi -
+                    cmu * Fmu * yD * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu -
+                  cmu * Fmu * ytau * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu) +
+              (-(1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N KB.mat_pp Xhat.p_w Xhat.p_w -
+                        1 / 2 * cpi ^ 2 * (Fpi * Fpi) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi -
+                      1 / 2 * cmu ^ 2 * (Fmu * Fmu) * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu -
+                    cw * cpi * (Fw * Fpi) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi -
+                  cw * cmu * (Fw * Fmu) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu -
+                cpi * cmu * (Fpi * Fmu) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu) ∧
+          let eps_f := i_sp - f_sp + gamma * rho * f_s;
+          let h_w := eta_w * kc_v * rho * delta;
+          let h_pi := eta_pi / sig_pi2 * ka_v * rho * delta * R_act;
+          let h_eta := eta_f * eps_f;
+          h_eta ^ 2 =
+              eta_f ^ 2 * ((i_sp - f_sp) ^ 2 + 2 * gamma * rho * f_s * (i_sp - f_sp) + gamma ^ 2 * rho ^ 2 * f_s ^ 2) ∧
+            h_w * h_eta = eta_w * eta_f * (kc_v * rho * delta * (i_sp - f_sp) + gamma * kc_v * rho ^ 2 * delta * f_s) ∧
+              h_pi * h_eta =
+                eta_pi * eta_f / sig_pi2 *
+                  (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma * ka_v * rho ^ 2 * delta * R_act * f_s)
 v0014_step06_macro_action_three_part_split : ∀ (N M B : ℕ) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : ℝ)
   (w_R : Vec) (X Xhat : Param3) (yD ytau Fw Fpi Fmu : ℕ → ℝ) (OP : CollectiveOP) (L : ConjugateOP),
   0 < B →
+    let B_r := ↑B;
+    let cw := kw / √B_r;
+    let cpi := kpi / √B_r;
+    let cmu := kmu / √B_r;
     OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w →
       OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu →
         OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu →
@@ -96,16 +120,12 @@ v0014_step06_macro_action_three_part_split : ∀ (N M B : ℕ) (KB : KernelBlock
                 OP.U_pitau = r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi →
                   OP.U_muD = r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu →
                     OP.U_mutau = r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu →
-                      (↑B * OP.Q_ww = sumN B fun b ↦ Fw b * Fw b) →
-                        (↑B * OP.Q_pipi = sumN B fun b ↦ Fpi b * Fpi b) →
-                          (↑B * OP.Q_mumu = sumN B fun b ↦ Fmu b * Fmu b) →
-                            (↑B * OP.Q_wpi = sumN B fun b ↦ Fw b * Fpi b) →
-                              (↑B * OP.Q_wmu = sumN B fun b ↦ Fw b * Fmu b) →
-                                (↑B * OP.Q_pimu = sumN B fun b ↦ Fpi b * Fmu b) →
-                                  let B_r := ↑B;
-                                  let cw := kw / √B_r;
-                                  let cpi := kpi / √B_r;
-                                  let cmu := kmu / √B_r;
+                      (B_r * OP.Q_ww = sumN B fun b ↦ Fw b * Fw b) →
+                        (B_r * OP.Q_pipi = sumN B fun b ↦ Fpi b * Fpi b) →
+                          (B_r * OP.Q_mumu = sumN B fun b ↦ Fmu b * Fmu b) →
+                            (B_r * OP.Q_wpi = sumN B fun b ↦ Fw b * Fpi b) →
+                              (B_r * OP.Q_wmu = sumN B fun b ↦ Fw b * Fmu b) →
+                                (B_r * OP.Q_pimu = sumN B fun b ↦ Fpi b * Fmu b) →
                                   (S_collective_pair B_r OP L +
                                         S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
                                       sumN B fun b ↦
@@ -113,94 +133,134 @@ v0014_step06_macro_action_three_part_split : ∀ (N M B : ℕ) (KB : KernelBlock
                                     sumN B fun b ↦
                                       S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b)
                                         (ytau b) inv_sM w_R X Xhat
-v0014_step07_causal_saddle_reduction : ℕ →
-  ℕ →
-    KernelBlocks →
-      ∀ (B_r : ℝ),
-        ℝ →
-          ℝ →
-            ℝ →
-              ℝ →
-                ℝ →
-                  ℝ →
-                    ∀
-                      (cw cpi cmu yD ytau Fw Fpi Fmu Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm LUwd LUwt LUpd LUpt LUmd LUmt :
-                        ℝ),
-                      Vec →
-                        Param3 →
-                          Param3 →
-                            ∀ (scale : ℝ) (phi cvec : Vec),
-                              S_collective_pair B_r (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
-                                    (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
-                                  0 ∧
-                                S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu
-                                      (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
-                                      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
-                                    -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt) ∧
-                                  ∀ (n : ℕ),
-                                    kernelProjection n scale phi cvec =
-                                      sumN n fun j ↦ sampleKernel scale phi n j * cvec j
-v0014_step08_dual_hst_and_langevin_grouping : ∀ (Hdd Hdt Htt uD utau : ℝ),
-  Hdd * Htt - Hdt ^ 2 ≠ 0 →
+v0014_step07_causal_saddle_reduction : ∀ (N S : ℕ),
+  KernelBlocks →
     ∀
-      (Xw Xp Xm Xe Driftw Driftp Driftm Drifte zetaw zetap zetam zetae Xhatw Xhatp Xhatm Xhate Xnextw Xnextp Xnextm
-        Xnexte : ℝ),
-      Hdd * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) +
-            Hdt * ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) =
-          uD ∧
-        Hdt * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) +
-              Htt * ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) =
-            utau ∧
-          uD * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) +
-                utau * ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) =
-              (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2) / (Hdd * Htt - Hdt ^ 2) ∧
-            Xhatw * (Xnextw - Xw) + Xhatp * (Xnextp - Xp) + Xhatm * (Xnextm - Xm) + Xhate * (Xnexte - Xe) -
-                  (Xhatw * Driftw + Xhatp * Driftp + Xhatm * Driftm + Xhate * Drifte) -
-                (Xhatw * zetaw + Xhatp * zetap + Xhatm * zetam + Xhate * zetae) =
-              Xhatw * (Xnextw - (Xw + Driftw + zetaw)) + Xhatp * (Xnextp - (Xp + Driftp + zetap)) +
-                  Xhatm * (Xnextm - (Xm + Driftm + zetam)) +
-                Xhate * (Xnexte - (Xe + Drifte + zetae))
+      (B_r cw cpi cmu yD ytau Fw Fpi Fmu Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm LUwd LUwt LUpd LUpt LUmd LUmt alpha invN :
+        ℝ),
+      alpha * alpha = invN →
+        ∀ (Phi : Mat) (c_vec : Vec),
+          S_collective_pair B_r (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
+                (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
+              0 ∧
+            S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
+                  (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
+                -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt) ∧
+              ∀ (s : ℕ), Step07_V N S alpha Phi c_vec s = Step07_Kc N S invN Phi c_vec s
+v0014_step08_dual_hst_and_langevin_grouping : ∀ (N M D4 : ℕ) (Hdd Hdt Htt uD utau yD ytau : ℝ),
+  Hdd * Htt - Hdt ^ 2 ≠ 0 →
+    ∀ (Xn Xnext Xhat Drift xi_step : Param4),
+      Hdd * yD * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) +
+              Hdt *
+                (yD * ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) +
+                  ytau * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2))) +
+            Htt * ytau * ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) =
+          yD * uD + ytau * utau ∧
+        -(1 / 2) *
+              (uD * ((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) +
+                utau * ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2))) =
+            -(1 / (2 * (Hdd * Htt - Hdt ^ 2))) * (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2) ∧
+          dot4 N M D4 Xhat
+                  { p4_w := fun j ↦ Xnext.p4_w j - Xn.p4_w j, p4_pi := fun j ↦ Xnext.p4_pi j - Xn.p4_pi j,
+                    p4_mu := fun j ↦ Xnext.p4_mu j - Xn.p4_mu j, p4_aux := fun j ↦ Xnext.p4_aux j - Xn.p4_aux j } -
+                dot4 N M D4 Xhat Drift -
+              dot4 N M D4 Xhat xi_step =
+            dot4 N M D4 Xhat
+              { p4_w := fun j ↦ Xnext.p4_w j - (Xn.p4_w j + Drift.p4_w j + xi_step.p4_w j),
+                p4_pi := fun j ↦ Xnext.p4_pi j - (Xn.p4_pi j + Drift.p4_pi j + xi_step.p4_pi j),
+                p4_mu := fun j ↦ Xnext.p4_mu j - (Xn.p4_mu j + Drift.p4_mu j + xi_step.p4_mu j),
+                p4_aux := fun j ↦ Xnext.p4_aux j - (Xn.p4_aux j + Drift.p4_aux j + xi_step.p4_aux j) }
 @v0014_step09_tilted_gaussian_and_wick_moments : ∀ {Omega : Type u_1} (B2 : BiStdNormal Omega)
   (sig_pi sig_mu tau xi mD mtau s_t a_d b_d : ℝ),
   sig_pi ≠ 0 →
     2 * sig_mu ^ 2 - sig_pi ^ 2 ≠ 0 →
-      -xi ^ 2 / 2 + 2 * (-(tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2) + xi ^ 2 / 2) =
-          -((2 * sig_mu ^ 2 - sig_pi ^ 2) / (2 * sig_pi ^ 2)) *
-              (xi + 2 * sig_mu / (2 * sig_mu ^ 2 - sig_pi ^ 2) * tau) ^ 2 +
-            tau ^ 2 / (2 * sig_mu ^ 2 - sig_pi ^ 2) ∧
-        (B2.BSN_E.E_val fun w ↦ (mD + a_d * B2.BSN_Z1 w + b_d * B2.BSN_Z2 w) ^ 2 * (mtau + s_t * B2.BSN_Z1 w) ^ 2) =
-          (mD ^ 2 + (a_d ^ 2 + b_d ^ 2)) * (mtau ^ 2 + s_t ^ 2) + 4 * mD * mtau * (a_d * s_t) + 2 * (a_d * s_t) ^ 2
-v0014_step10_closed_macro_evolution_and_symmetry : ∀ (D B : ℕ) (P A Q1 : Mat) (bbar : Vec) (i k : ℕ),
+      (-xi ^ 2 / 2 + 2 * (-(tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2) + xi ^ 2 / 2) =
+            -((2 * sig_mu ^ 2 - sig_pi ^ 2) / (2 * sig_pi ^ 2)) *
+                (xi + 2 * sig_mu / (2 * sig_mu ^ 2 - sig_pi ^ 2) * tau) ^ 2 +
+              tau ^ 2 / (2 * sig_mu ^ 2 - sig_pi ^ 2) ∧
+          (B2.BSN_E.E_val fun w ↦ (mD + a_d * B2.BSN_Z1 w + b_d * B2.BSN_Z2 w) ^ 2 * (mtau + s_t * B2.BSN_Z1 w) ^ 2) =
+            (mD ^ 2 + (a_d ^ 2 + b_d ^ 2)) * (mtau ^ 2 + s_t ^ 2) + 4 * mD * mtau * (a_d * s_t) + 2 * (a_d * s_t) ^ 2) ∧
+        (B2.BSN_E.E_val fun w ↦ (mD + a_d * B2.BSN_Z1 w + b_d * B2.BSN_Z2 w) ^ 2 * (mtau + s_t * B2.BSN_Z1 w)) =
+          (mD ^ 2 + (a_d ^ 2 + b_d ^ 2)) * mtau + 2 * mD * (a_d * s_t)
+v0014_step10_closed_macro_evolution_and_symmetry : ∀ (D B S_cnt : ℕ) (P A Q1 Adyn Sigma_step : Mat)
+  (bbar c_start p0 p1 : Vec) (mu0 mu1 : ℕ → Vec) (W0 W1 : ℕ → Mat) (h_step : ℕ → Vec) (i k : ℕ),
   0 < B →
-    i < D →
-      k < D →
-        (∀ (r s : ℕ), r < D → s < D → P r s = P s r) →
-          ∀ (S_cnt : ℕ) (p0 p1 : Vec) (mu0 mu1 : ℕ → Vec) (W0 W1 : ℕ → Mat),
-            (sumN S_cnt fun s ↦ p0 s + p1 s) = 1 →
-              ∀ (B_bridge : ℕ) (c_start : Vec) (h_step : ℕ → Vec) (j : ℕ),
-                (let B_r := ↑B;
-                  let R_mat := mat_mul D P (mat_trans A);
-                  let APA := mat_mul D (mat_mul D A P) (mat_trans A);
-                  let bbT := mat_outer bbar bbar;
-                  let I_p_A := mat_add mat_id A;
-                  let D_eff := fun r s ↦ 1 / B_r * (Q1 r s - bbT r s - APA r s);
-                  P i k + R_mat i k + mat_trans R_mat i k + 1 / B_r * (Q1 i k - bbT i k) + (B_r - 1) / B_r * APA i k =
-                      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k ∧
-                    (B = 1 →
-                      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
-                        P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k)) ∧
+    (sumN S_cnt fun s ↦ p0 s + p1 s) = 1 →
+      i < D →
+        k < D →
+          (∀ (r s : ℕ), r < D → s < D → P r s = P s r) →
+            (∀ (r s : ℕ), r < D → s < D → Sigma_step r s = Sigma_step s r) →
+              (let B_r := ↑B;
+                let R_mat := mat_mul D P (mat_trans A);
+                let APA := mat_mul D (mat_mul D A P) (mat_trans A);
+                let bbT := mat_outer bbar bbar;
+                let I_p_A := mat_add mat_id A;
+                let D_eff := fun r s ↦ 1 / B_r * (Q1 r s - bbT r s - APA r s);
+                P i k + R_mat i k + mat_trans R_mat i k + 1 / B_r * (Q1 i k - bbT i k) + (B_r - 1) / B_r * APA i k =
+                    mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k ∧
+                  (B = 1 →
+                    mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+                      P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k)) ∧
+                (let P_next := mat_add (mat_mul D (mat_mul D Adyn P) (mat_trans Adyn)) Sigma_step;
+                  mat_trans P_next i k = P_next i k) ∧
                   (let cbar := fun r ↦ sumN S_cnt fun s ↦ p0 s * mu0 s r + p1 s * mu1 s r;
                     (sumN S_cnt fun s ↦ p0 s * (W0 s i k + mu0 s i * mu0 s k) + p1 s * (W1 s i k + mu1 s i * mu1 s k)) -
                         cbar i * cbar k =
                       sumN S_cnt fun s ↦
                         p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) +
                           p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k))) ∧
-                    let C_B := acc_prefix B_bridge h_step;
-                    (c_start i + C_B i) * (c_start j + C_B j) =
-                      c_start i * c_start j + c_start i * C_B j + C_B i * c_start j +
-                        sumN B_bridge fun k ↦
-                          acc_prefix k h_step i * h_step k j + h_step k i * acc_prefix k h_step j +
-                            h_step k i * h_step k j
+                    let C_B := acc_prefix B h_step;
+                    (c_start i + C_B i) * (c_start k + C_B k) =
+                      c_start i * c_start k + c_start i * C_B k + C_B i * c_start k +
+                        sumN B fun j ↦
+                          acc_prefix j h_step i * h_step j k + h_step j i * acc_prefix j h_step k +
+                            h_step j i * h_step j k
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:32:5: warning: unused variable `hspi`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:32:25: warning: unused variable `hsmu`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:34:5: warning: unused variable `hp_cur`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:35:5: warning: unused variable `hrow`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:41:12: warning: unused variable `sig_mu`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:41:19: warning: unused variable `tau`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:41:23: warning: unused variable `xi`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:46:14: warning: unused variable `hkw`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:91:5: warning: unused variable `hsym_pp`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:92:5: warning: unused variable `hsym_ss`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:102:5: warning: unused variable `hsig`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:133:43: warning: unused variable `hB`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:156:18: warning: unused variable `KB`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:160:22: warning: unused variable `halpha`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:173:5: warning: unused variable `hdet`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:199:5: warning: unused variable `hspi`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:200:5: warning: unused variable `hh`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:225:5: warning: unused variable `hB`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:226:5: warning: unused variable `hmass`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:227:5: warning: unused variable `hi`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:227:18: warning: unused variable `hk`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:228:5: warning: unused variable `hsymP`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
+<REMOTE_WORK_ROOT>/examples/V0014_Gaussian_DMFT/03_formal_verification/lean4/ActiveProof.lean:229:5: warning: unused variable `hsymS`
+note: this linter can be disabled with `set_option linter.unusedVariables false`
 
 === [3/3] Kernel Axiom Audit (`#print axioms`) ===
 'V0014Cert.v0014_step01_fgf_and_rho_identity' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -1,26 +1,43 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0021_S_pair (LambdaO : R) : R := LambdaO.
-
-Definition v0021_S_AC (Phi LambdaO Ohat ShX : R) : R :=
-  - (1 / 2) * Phi - LambdaO + Ohat + ShX.
-
-Definition v0021_S_traj_total (B Kin Ohat ShX : R) : R :=
-  Kin - (1 / B) * (B * Ohat) - (1 / B) * (B * ShX).
-
-Definition v0021_S_macro (B Phi LambdaO Ohat ShX Kin : R) : R :=
-  v0021_S_pair LambdaO +
-  v0021_S_AC Phi LambdaO Ohat ShX +
-  v0021_S_traj_total B Kin Ohat ShX.
-
 Theorem v0021_step06_macro_action_three_part_split :
-  forall (B Phi LambdaO Ohat ShX Kin : R),
-    0 < B ->
-    v0021_S_macro B Phi LambdaO Ohat ShX Kin = Kin - (1 / 2) * Phi.
+  forall (N M B : nat) (KB : KernelBlocks)
+    (inv_sN inv_sM gamma kw kpi kmu : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (yD ytau Fw Fpi Fmu : nat -> R)
+    (OP : CollectiveOP) (L : ConjugateOP),
+    (0 < B)%nat ->
+    let B_r := INR B in
+    let cw := kw / sqrt B_r in
+    let cpi := kpi / sqrt B_r in
+    let cmu := kmu / sqrt B_r in
+    H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+    B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+    B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+    B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+    B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+    B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+    S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros B Phi LambdaO Ohat ShX Kin HB.
-  unfold v0021_S_macro, v0021_S_pair, v0021_S_AC, v0021_S_traj_total.
-  field; lra.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L.
+  intros HB.
+  intros Br cw cpi cmu.
+  intros HH_DD HH_Dtau HH_tautau HU_wD HU_wtau HU_piD HU_pitau HU_muD HU_mutau HQ_ww HQ_pipi HQ_mumu HQ_wpi HQ_wmu HQ_pimu.
+  exact (eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu
+    w_R X Xhat yD ytau Fw Fpi Fmu OP L
+    HB HH_DD HH_Dtau HH_tautau HU_wD HU_wtau HU_piD HU_pitau HU_muD HU_mutau
+    HQ_ww HQ_pipi HQ_mumu HQ_wpi HQ_wmu HQ_pimu).
 Qed.

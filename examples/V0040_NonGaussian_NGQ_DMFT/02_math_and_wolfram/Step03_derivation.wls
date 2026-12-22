@@ -1,9 +1,10 @@
-DeclarePositive["Ndim", "Mdim", "Bbatch"];
-StotLHS = Expand[Fhat*(Fnext - inext - gamma*rho*Ftr) + Dhat*(Dcur - rval - gamma*wcur*phinext/Sqrt[Ndim] + wcur*phicur/Sqrt[Ndim]) + Thhat*(taucur - (bp + thpicur*psicur/Sqrt[Mdim]) + (bm + thmucur*psicur/Sqrt[Mdim])) + what*(wnext - wcur - etaw/(Bbatch*Sqrt[Ndim])*feta*rho*Dcur*phicur) + thpihat*(thpinext - thpicur - etapi/(Bbatch*Sqrt[Mdim])*Ftr*rho*Dcur*Ract/sigpi^2*psicur) + thmuhat*(thmunext - thmucur) + etahat*(etanext - etacur - etaf/(Bbatch*Sqrt[Mdim])*(inext + gamma*rho*feta - fetanex)*psinext)];
-SkinNGQ = Fhat*(Fnext - inext - gamma*rho*Ftr) + Dhat*(Dcur - rval) + Thhat*(taucur - bp + bm) + what*(wnext - wcur) + thpihat*(thpinext - thpicur) + thmuhat*(thmunext - thmucur) + etahat*(etanext - etacur);
-Jphi = Dhat*wcur/Sqrt[Ndim] - etaw/(Bbatch*Sqrt[Ndim])*feta*rho*Dcur*what;
-Jphip = -gamma*Dhat*wcur/Sqrt[Ndim];
-Jpsi = -Thhat*(thpicur - thmucur)/Sqrt[Mdim] - etapi/(Bbatch*Sqrt[Mdim])*Ftr*rho*Dcur*Ract/sigpi^2*thpihat;
-Jpsip = -etaf/(Bbatch*Sqrt[Mdim])*(inext + gamma*rho*feta - fetanex)*etahat;
-SfeatNGQ = Jphi*phicur + Jphip*phinext + Jpsi*psicur + Jpsip*psinext;
+feta = 1 + eta*psiCur/Sqrt[Mdim];
+fetaNext = 1 + eta*psiNext/Sqrt[Mdim];
+StotLHS = Fh*(Fnext - inext - gamma*rho*Ftr) + Dh*(Delt - rscalar - gamma*w*phiNext + w*phiCur) + Th*(tau - mubase - thmu*psiCur + thpi*psiCur) + wh*(wNext - w - etaw*feta*rho*Delt*phiCur) + thpih*(thpiNext - thpi - etap*Ftr*rho*Delt*Ract*psiCur) + thmuh*(thmuNext - thmu) + etah*(etaNext - eta - etaf*(inext + gamma*rho*feta - fetaNext)*psiNext);
+Jphi = Dh*w - etaw*feta*rho*Delt*wh;
+Jphip = -gamma*Dh*w;
+Jpsi = -Th*(thmu - thpi) - etap*Ftr*rho*Delt*Ract*thpih;
+JpsiNext = -etaf*(inext + gamma*rho*feta - fetaNext)*etah;
+SkinNGQ = Fh*(Fnext - inext - gamma*rho*Ftr) + Dh*(Delt - rscalar) + Th*(tau - mubase) + wh*(wNext - w) + thpih*(thpiNext - thpi) + thmuh*(thmuNext - thmu) + etah*(etaNext - eta);
+SfeatNGQ = Jphi*phiCur + Jphip*phiNext + Jpsi*psiCur + JpsiNext*psiNext;
 AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

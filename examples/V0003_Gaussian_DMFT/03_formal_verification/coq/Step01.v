@@ -1,12 +1,11 @@
-From Coq Require Import Reals Lra.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
+From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
-
 Open Scope R_scope.
 
 Theorem v0003_step01_fgf_and_rho_identity :
-  forall {Omega : Type} (E : NormExpectation Omega) (L N M : nat)
-         (X_traj : Omega -> nat -> Param3)
+  forall {Omega : Type} (E : NormExpectation Omega)
+         (L N M : nat) (X_traj : Omega -> nat -> Param3)
          (m_pi m_mu sig_pi sig_mu xi : R)
          (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
     0 < sig_pi ->
@@ -18,11 +17,15 @@ Theorem v0003_step01_fgf_and_rho_identity :
     sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
       sumN S_cnt p_cur.
 Proof.
-  intros Omega E L N M X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu Hs_pi Hs_mu Hmarkov.
-  repeat split.
-  - exact (eq05_fgf_zero_source_normalization E L N M X_traj).
-  - destruct (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi Hs_pi Hs_mu) as [Hrho_compact Hcompact_expanded].
-    rewrite Hrho_compact.
-    exact Hcompact_expanded.
-  - exact (v0032_eq00_markov_marginal_mass_conservation S_cnt p_cur P_mu Hmarkov).
+  intros Omega E L N M X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu
+         Hsig_pi Hsig_mu Hmarkov.
+  repeat match goal with |- _ /\ _ => split end.
+  - apply eq05_fgf_zero_source_normalization.
+  - assert (Hrho := eq02_v0001_gaussian_importance_ratio
+                      m_pi m_mu sig_pi sig_mu xi Hsig_pi Hsig_mu).
+    destruct Hrho as [Hrho1 Hrho2].
+    rewrite Hrho1.
+    exact Hrho2.
+  - apply v0032_eq00_markov_marginal_mass_conservation.
+    exact Hmarkov.
 Qed.

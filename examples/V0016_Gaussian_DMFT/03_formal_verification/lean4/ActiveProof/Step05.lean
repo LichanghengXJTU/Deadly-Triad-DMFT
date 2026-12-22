@@ -6,61 +6,60 @@ namespace V0016Cert
 
 open DMFTFoundations
 
-def step05Compact
-    (g1 g2 fw fp fm fe h11 h12 h22 uw1 uw2 up1 up2 um1 um2 ue1 ue2
-     qww qwp qwm qwe qpp qpm qpe qmm qme qee : ℝ) : ℝ :=
-  -(1 / 2) * (g1 * (h11 * g1 + h12 * g2 + uw1 * fw + up1 * fp + um1 * fm + ue1 * fe) +
-    g2 * (h12 * g1 + h22 * g2 + uw2 * fw + up2 * fp + um2 * fm + ue2 * fe) +
-    fw * (uw1 * g1 + uw2 * g2 + qww * fw + qwp * fp + qwm * fm + qwe * fe) +
-    fp * (up1 * g1 + up2 * g2 + qwp * fw + qpp * fp + qpm * fm + qpe * fe) +
-    fm * (um1 * g1 + um2 * g2 + qwm * fw + qpm * fp + qmm * fm + qme * fe) +
-    fe * (ue1 * g1 + ue2 * g2 + qwe * fw + qpe * fp + qme * fm + qee * fe))
-
-def step05Grouped
-    (g1 g2 fw fp fm fe h11 h12 h22 uw1 uw2 up1 up2 um1 um2 ue1 ue2
-     qww qwp qwm qwe qpp qpm qpe qmm qme qee : ℝ) : ℝ :=
-  -(1 / 2) * (h11 * g1 ^ 2 + 2 * h12 * g1 * g2 + h22 * g2 ^ 2 +
-    2 * uw1 * g1 * fw + 2 * uw2 * g2 * fw +
-    2 * up1 * g1 * fp + 2 * up2 * g2 * fp +
-    2 * um1 * g1 * fm + 2 * um2 * g2 * fm +
-    2 * ue1 * g1 * fe + 2 * ue2 * g2 * fe +
-    qww * fw ^ 2 + qpp * fp ^ 2 + qmm * fm ^ 2 + qee * fe ^ 2 +
-    2 * qwp * fw * fp + 2 * qwm * fw * fm + 2 * qwe * fw * fe +
-    2 * qpm * fp * fm + 2 * qpe * fp * fe + 2 * qme * fm * fe)
-
-def step05QSub
-    (qww qwp qwm qwe qpp qpm qpe qmm qme qee
-     kc ka km epsf gw gp gm : ℝ) : ℝ :=
-  qww * (kc * gw) ^ 2 + qpp * (ka * gp) ^ 2 + qmm * (km * gm) ^ 2 + qee * epsf ^ 2 +
-    2 * qwp * (kc * gw) * (ka * gp) + 2 * qwm * (kc * gw) * (km * gm) +
-    2 * qwe * (kc * gw) * epsf + 2 * qpm * (ka * gp) * (km * gm) +
-    2 * qpe * (ka * gp) * epsf + 2 * qme * (km * gm) * epsf
-
-def step05QFactored
-    (qww qwp qwm qwe qpp qpm qpe qmm qme qee
-     kc ka km epsf gw gp gm : ℝ) : ℝ :=
-  kc ^ 2 * qww * gw ^ 2 + ka ^ 2 * qpp * gp ^ 2 + km ^ 2 * qmm * gm ^ 2 + qee * epsf ^ 2 +
-    2 * kc * ka * qwp * gw * gp + 2 * kc * km * qwm * gw * gm +
-    2 * kc * epsf * qwe * gw + 2 * ka * km * qpm * gp * gm +
-    2 * ka * epsf * qpe * gp + 2 * km * epsf * qme * gm
-
 theorem v0016_step05_grouped_order_parameters
-    (g1 g2 fw fp fm fe h11 h12 h22 uw1 uw2 up1 up2 um1 um2 ue1 ue2
-     qww qwp qwm qwe qpp qpm qpe qmm qme qee
-     kc ka km epsf gw gp gm : ℝ) :
-    step05Compact g1 g2 fw fp fm fe h11 h12 h22 uw1 uw2 up1 up2 um1 um2 ue1 ue2
-        qww qwp qwm qwe qpp qpm qpe qmm qme qee =
-      step05Grouped g1 g2 fw fp fm fe h11 h12 h22 uw1 uw2 up1 up2 um1 um2 ue1 ue2
-        qww qwp qwm qwe qpp qpm qpe qmm qme qee ∧
-    ((kc * gw) * (ka * gp) = (kc * ka) * (gw * gp)) ∧
-    step05QSub qww qwp qwm qwe qpp qpm qpe qmm qme qee kc ka km epsf gw gp gm =
-      step05QFactored qww qwp qwm qwe qpp qpm qpe qmm qme qee kc ka km epsf gw gp gm := by
-  constructor
-  · unfold step05Compact step05Grouped
+    (N M B : ℕ) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ)
+    (w_R : Vec) (X Xhat : Param3)
+    (kc ka Gw Gpi : ℕ → ℝ)
+    (eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp gamma38 : ℝ)
+    (hsp2 : sig_pi2 ≠ 0) :
+    (S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+      (-(1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu - (1 / 2) * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu)
+      + (-(cw * Fw) * yD * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w - (cw * Fw) * ytau * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu
+         - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi - (cpi * Fpi) * ytau * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi
+         - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu - (cmu * Fmu) * ytau * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu)
+      + (-(1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N KB.mat_pp Xhat.p_w Xhat.p_w - (1 / 2) * cpi ^ 2 * (Fpi * Fpi) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi - (1 / 2) * cmu ^ 2 * (Fmu * Fmu) * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu
+         - cw * cpi * (Fw * Fpi) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi - cw * cmu * (Fw * Fmu) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu - cpi * cmu * (Fpi * Fmu) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu))
+    ∧
+    (sumN B (fun b => (kc b * Gw b) ^ 2) = sumN B (fun b => kc b ^ 2 * Gw b ^ 2))
+    ∧
+    (sumN B (fun b => (ka b * Gpi b) ^ 2) = sumN B (fun b => ka b ^ 2 * Gpi b ^ 2))
+    ∧
+    (let eps_f := (i_sp - f_sp) + gamma38 * rho * f_s
+     let h_w := eta_w * kc_v * rho * delta
+     let h_pi := (eta_pi / sig_pi2) * ka_v * rho * delta * R_act
+     let h_eta := eta_f * eps_f
+     (h_eta ^ 2 = (eta_f ^ 2) * ((i_sp - f_sp) ^ 2 + 2 * gamma38 * rho * f_s * (i_sp - f_sp) + (gamma38 ^ 2) * (rho ^ 2) * (f_s ^ 2)))
+     ∧
+     (h_w * h_eta = (eta_w * eta_f) * (kc_v * rho * delta * (i_sp - f_sp) + gamma38 * kc_v * (rho ^ 2) * delta * f_s))
+     ∧
+     (h_pi * h_eta = (eta_pi * eta_f / sig_pi2) * (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma38 * ka_v * (rho ^ 2) * delta * R_act * f_s))) := by
+  have h11 : S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+      (-(1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu - (1 / 2) * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu)
+      + (-(cw * Fw) * yD * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w - (cw * Fw) * ytau * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu
+         - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi - (cpi * Fpi) * ytau * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi
+         - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu - (cmu * Fmu) * ytau * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu)
+      + (-(1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N KB.mat_pp Xhat.p_w Xhat.p_w - (1 / 2) * cpi ^ 2 * (Fpi * Fpi) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi - (1 / 2) * cmu ^ 2 * (Fmu * Fmu) * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu
+         - cw * cpi * (Fw * Fpi) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi - cw * cmu * (Fw * Fmu) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu - cpi * cmu * (Fpi * Fmu) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu) := by
+    exact eq11_S_GA_grouped_by_order_parameters N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
+  have hsumc : sumN B (fun b => (kc b * Gw b) ^ 2) = sumN B (fun b => kc b ^ 2 * Gw b ^ 2) := by
+    apply sumN_ext
+    intro i hi
     ring
-  · constructor
-    · ring
-    · unfold step05QSub step05QFactored
-      ring
+  have hsuma : sumN B (fun b => (ka b * Gpi b) ^ 2) = sumN B (fun b => ka b ^ 2 * Gpi b ^ 2) := by
+    apply sumN_ext
+    intro i hi
+    ring
+  have h38 := eq38_learned_4sector_coupled_second_moment_expansion
+    eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp gamma38 hsp2
+  constructor
+  · exact h11
+  constructor
+  · exact hsumc
+  constructor
+  · exact hsuma
+  · exact h38
 
 end V0016Cert
+
+end

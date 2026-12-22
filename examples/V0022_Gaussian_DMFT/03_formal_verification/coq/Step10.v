@@ -1,258 +1,81 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Record V22Mat2 := V22mkMat2 {
-  v22_11 : R;
-  v22_12 : R;
-  v22_21 : R;
-  v22_22 : R
-}.
-
-Definition v22_add (A B : V22Mat2) : V22Mat2 :=
-  V22mkMat2 (v22_11 A + v22_11 B)
-            (v22_12 A + v22_12 B)
-            (v22_21 A + v22_21 B)
-            (v22_22 A + v22_22 B).
-
-Definition v22_neg (A : V22Mat2) : V22Mat2 :=
-  V22mkMat2 (- v22_11 A) (- v22_12 A) (- v22_21 A) (- v22_22 A).
-
-Definition v22_sub (A B : V22Mat2) : V22Mat2 :=
-  v22_add A (v22_neg B).
-
-Definition v22_scale (c : R) (A : V22Mat2) : V22Mat2 :=
-  V22mkMat2 (c * v22_11 A) (c * v22_12 A) (c * v22_21 A) (c * v22_22 A).
-
-Definition v22_mul (A B : V22Mat2) : V22Mat2 :=
-  V22mkMat2
-    (v22_11 A * v22_11 B + v22_12 A * v22_21 B)
-    (v22_11 A * v22_12 B + v22_12 A * v22_22 B)
-    (v22_21 A * v22_11 B + v22_22 A * v22_21 B)
-    (v22_21 A * v22_12 B + v22_22 A * v22_22 B).
-
-Definition v22_trans (A : V22Mat2) : V22Mat2 :=
-  V22mkMat2 (v22_11 A) (v22_21 A) (v22_12 A) (v22_22 A).
-
-Definition v22_I : V22Mat2 := V22mkMat2 1 0 0 1.
-
-Definition v22_sym (A : V22Mat2) : Prop := v22_12 A = v22_21 A.
-
-Definition v22_trace (A : V22Mat2) : R := v22_11 A + v22_22 A.
-
-Lemma v22_mk_eq : forall a11 a12 a21 a22 b11 b12 b21 b22 : R,
-  a11 = b11 ->
-  a12 = b12 ->
-  a21 = b21 ->
-  a22 = b22 ->
-  V22mkMat2 a11 a12 a21 a22 = V22mkMat2 b11 b12 b21 b22.
-Proof.
-  intros a11 a12 a21 a22 b11 b12 b21 b22 H11 H12 H21 H22.
-  rewrite H11.
-  rewrite H12.
-  rewrite H21.
-  rewrite H22.
-  reflexivity.
-Qed.
-
-Lemma v22_batch_coeff : forall B : R,
-  B <> 0 -> (B - 1) / B = 1 - Rinv B.
-Proof.
-  intros B HB.
-  unfold Rdiv.
-  replace ((B - 1) * / B) with (B * / B - 1 * / B) by ring.
-  rewrite (Rinv_r B HB).
-  ring.
-Qed.
-
-Lemma v22_scalar_div_cancel : forall p x : R,
-  p <> 0 -> p * (x / p) = x.
-Proof.
-  intros p x Hp.
-  unfold Rdiv.
-  replace (p * (x * / p)) with (x * (p * / p)) by ring.
-  rewrite (Rinv_r p Hp).
-  ring.
-Qed.
-
-Definition v22_Pnext1 (P Amat Q bb : V22Mat2) (c d : R) : V22Mat2 :=
-  v22_add
-    (v22_add
-       (v22_add P (v22_mul P (v22_trans Amat)))
-       (v22_add (v22_mul Amat P) (v22_scale c (v22_sub Q bb))))
-    (v22_scale d (v22_mul (v22_mul Amat P) (v22_trans Amat))).
-
-Definition v22_Pnext2 (P Amat Q bb : V22Mat2) (c : R) : V22Mat2 :=
-  v22_add
-    (v22_mul (v22_mul (v22_add v22_I Amat) P) (v22_trans (v22_add v22_I Amat)))
-    (v22_scale c
-       (v22_sub (v22_sub Q bb) (v22_mul (v22_mul Amat P) (v22_trans Amat)))).
-
-Definition v22_Pboundary (P Amat Q bb : V22Mat2) : V22Mat2 :=
-  v22_add
-    (v22_add
-       (v22_add P (v22_mul P (v22_trans Amat)))
-       (v22_mul Amat P))
-    (v22_sub Q bb).
-
-Lemma v22_Pnext_equiv : forall (P Amat Q bb : V22Mat2) (c d : R),
-  d = 1 - c ->
-  v22_Pnext1 P Amat Q bb c d = v22_Pnext2 P Amat Q bb c.
-Proof.
-  intros P Amat Q bb c d Hd.
-  rewrite Hd.
-  unfold v22_Pnext1, v22_Pnext2, v22_add, v22_sub, v22_neg,
-         v22_scale, v22_mul, v22_trans, v22_I.
-  apply v22_mk_eq; simpl; ring.
-Qed.
-
-Lemma v22_Pnext_equiv_batch : forall (P Amat Q bb : V22Mat2) (B : R),
-  B <> 0 ->
-  v22_Pnext1 P Amat Q bb (Rinv B) ((B - 1) / B) =
-  v22_Pnext2 P Amat Q bb (Rinv B).
-Proof.
-  intros P Amat Q bb B HB.
-  apply v22_Pnext_equiv.
-  apply v22_batch_coeff.
-  exact HB.
-Qed.
-
-Lemma v22_Pnext2_trans_eq : forall (P Amat Q bb : V22Mat2) (c : R),
-  v22_sym P -> v22_sym Q -> v22_sym bb ->
-  v22_trans (v22_Pnext2 P Amat Q bb c) = v22_Pnext2 P Amat Q bb c.
-Proof.
-  intros P Amat Q bb c HP HQ Hbb.
-  unfold v22_sym in HP, HQ, Hbb.
-  destruct P as [p11 p12 p21 p22].
-  destruct Amat as [a11 a12 a21 a22].
-  destruct Q as [q11 q12 q21 q22].
-  destruct bb as [b11 b12 b21 b22].
-  simpl in HP.
-  simpl in HQ.
-  simpl in Hbb.
-  unfold v22_Pnext2, v22_add, v22_sub, v22_neg,
-         v22_scale, v22_mul, v22_trans, v22_I.
-  simpl.
-  repeat rewrite <- HP.
-  repeat rewrite <- HQ.
-  repeat rewrite <- Hbb.
-  apply v22_mk_eq; simpl; ring.
-Qed.
-
-Lemma v22_Pnext2_boundary : forall P Amat Q bb : V22Mat2,
-  v22_Pnext2 P Amat Q bb 1 = v22_Pboundary P Amat Q bb.
-Proof.
-  intros P Amat Q bb.
-  unfold v22_Pnext2, v22_Pboundary, v22_add, v22_sub, v22_neg,
-         v22_scale, v22_mul, v22_trans, v22_I.
-  apply v22_mk_eq; simpl; ring.
-Qed.
-
-Lemma v22_total_covariance :
-  forall p0 p1 m0 m1 W0 W1 : R,
-  p0 + p1 = 1 ->
-  p0 * (W0 + (m0 - (p0 * m0 + p1 * m1)) ^ 2) +
-  p1 * (W1 + (m1 - (p0 * m0 + p1 * m1)) ^ 2)
-  =
-  p0 * (W0 + m0 ^ 2) + p1 * (W1 + m1 ^ 2) -
-  (p0 * m0 + p1 * m1) ^ 2.
-Proof.
-  intros p0 p1 m0 m1 W0 W1 Hp.
-  replace p1 with (1 - p0) by lra.
-  ring.
-Qed.
-
-Lemma v22_markov_bridge :
-  forall p0 p1 k00 k01 k10 k11 mu0 mu1 b0 b1
-         pn0 pn1 mun0 mun1 : R,
-  pn0 <> 0 ->
-  pn1 <> 0 ->
-  pn0 = p0 * k00 + p1 * k10 ->
-  pn1 = p0 * k01 + p1 * k11 ->
-  mun0 = (p0 * k00 * (mu0 + b0) + p1 * k10 * (mu1 + b1)) / pn0 ->
-  mun1 = (p0 * k01 * (mu0 + b0) + p1 * k11 * (mu1 + b1)) / pn1 ->
-  and
-    (pn0 * mun0 = p0 * k00 * (mu0 + b0) + p1 * k10 * (mu1 + b1))
-    (pn1 * mun1 = p0 * k01 * (mu0 + b0) + p1 * k11 * (mu1 + b1)).
-Proof.
-  intros p0 p1 k00 k01 k10 k11 mu0 mu1 b0 b1
-         pn0 pn1 mun0 mun1 Hn0 Hn1 Hp0 Hp1 Hmu0 Hmu1.
-  split.
-  - rewrite Hmu0.
-    apply v22_scalar_div_cancel.
-    exact Hn0.
-  - rewrite Hmu1.
-    apply v22_scalar_div_cancel.
-    exact Hn1.
-Qed.
-
-Definition v22_Pab (Phi V Psi : V22Mat2) : V22Mat2 :=
-  v22_mul (v22_mul (v22_trans Phi) V) Psi.
-
-Definition v22_frob_lhs (Phi V Psi : V22Mat2) : R :=
-  v22_trace
-    (v22_mul (v22_Pab Phi V Psi) (v22_trans (v22_Pab Phi V Psi))).
-
-Definition v22_frob_rhs (Phi V Psi : V22Mat2) : R :=
-  v22_trace
-    (v22_mul
-      (v22_mul
-        (v22_mul (v22_mul Phi (v22_trans Phi)) V)
-        (v22_mul Psi (v22_trans Psi)))
-      (v22_trans V)).
-
-Lemma v22_frob_gram_isometry : forall Phi V Psi : V22Mat2,
-  v22_frob_lhs Phi V Psi = v22_frob_rhs Phi V Psi.
-Proof.
-  intros Phi V Psi.
-  unfold v22_frob_lhs, v22_frob_rhs, v22_Pab, v22_trace, v22_mul, v22_trans.
-  simpl.
-  ring.
-Qed.
-
 Theorem v0022_step10_closed_macro_evolution_and_symmetry :
-  and
-    (forall (P Amat Q bb : V22Mat2) (B : R),
-      B <> 0 ->
-      v22_Pnext1 P Amat Q bb (Rinv B) ((B - 1) / B) =
-      v22_Pnext2 P Amat Q bb (Rinv B))
-    (and
-      (forall (P Amat Q bb : V22Mat2) (c : R),
-        v22_sym P -> v22_sym Q -> v22_sym bb ->
-        v22_trans (v22_Pnext2 P Amat Q bb c) =
-        v22_Pnext2 P Amat Q bb c)
-      (and
-        (forall P Amat Q bb : V22Mat2,
-          v22_Pnext2 P Amat Q bb 1 = v22_Pboundary P Amat Q bb)
-        (and
-          (forall (q0 q1 qm0 qm1 qW0 qW1 : R),
-            q0 + q1 = 1 ->
-            q0 * (qW0 + (qm0 - (q0 * qm0 + q1 * qm1)) ^ 2) +
-            q1 * (qW1 + (qm1 - (q0 * qm0 + q1 * qm1)) ^ 2)
-            = q0 * (qW0 + qm0 ^ 2) + q1 * (qW1 + qm1 ^ 2) -
-              (q0 * qm0 + q1 * qm1) ^ 2)
-          (and
-            (forall (r0 r1 rk00 rk01 rk10 rk11 rmu0 rmu1 rb0 rb1
-                     rpn0 rpn1 rmun0 rmun1 : R),
-              rpn0 <> 0 -> rpn1 <> 0 ->
-              rpn0 = r0 * rk00 + r1 * rk10 ->
-              rpn1 = r0 * rk01 + r1 * rk11 ->
-              rmun0 = (r0 * rk00 * (rmu0 + rb0) + r1 * rk10 * (rmu1 + rb1)) / rpn0 ->
-              rmun1 = (r0 * rk01 * (rmu0 + rb0) + r1 * rk11 * (rmu1 + rb1)) / rpn1 ->
-              and
-                (rpn0 * rmun0 = r0 * rk00 * (rmu0 + rb0) + r1 * rk10 * (rmu1 + rb1))
-                (rpn1 * rmun1 = r0 * rk01 * (rmu0 + rb0) + r1 * rk11 * (rmu1 + rb1)))
-            (forall Phi V Psi : V22Mat2,
-              v22_frob_lhs Phi V Psi = v22_frob_rhs Phi V Psi))))).
+  forall (D B : nat) (P A Q1 : Mat) (bbar : Vec) (i k : nat)
+         (A_dyn Sigma_step : Mat) (j l : nat)
+         (S_cnt N : nat) (inv_N : R) (Phi M1 M2 : Mat)
+         (p0 p1 : Vec) (mu0 mu1 : nat -> Vec) (W0 W1 : nat -> Mat)
+         (B_bridge : nat) (c_start : Vec) (h_step : nat -> Vec) (u v : nat),
+    (0 < B)%nat ->
+    (i < D)%nat ->
+    (k < D)%nat ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r) ->
+    (j < D)%nat ->
+    (l < D)%nat ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> Sigma_step r s = Sigma_step s r) ->
+    sumN S_cnt (fun s => p0 s + p1 s) = 1 ->
+    (let B_r := INR B in
+     let R_mat := mat_mul D P (mat_trans A) in
+     let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+     let bbT := mat_outer bbar bbar in
+     let I_p_A := mat_add mat_id A in
+     let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+     (P i k + R_mat i k + mat_trans R_mat i k +
+        (1 / B_r) * (Q1 i k - bbT i k) +
+        ((B_r - 1) / B_r) * APA i k =
+      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) /\
+     (B = 1%nat ->
+      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+      P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k +
+      Q1 i k - bbT i k))
+    /\
+    (let P_next := mat_add (mat_mul D (mat_mul D A_dyn P) (mat_trans A_dyn)) Sigma_step in
+     mat_trans P_next j l = P_next j l)
+    /\
+    (let P1 := span_cov S_cnt N inv_N Phi M1 in
+     let P2 := span_cov S_cnt N inv_N Phi M2 in
+     let K := gram_from_Phi N inv_N Phi in
+     frob_inner N P1 P2 =
+     sumN S_cnt (fun s1 =>
+       sumN S_cnt (fun s2 =>
+         sumN S_cnt (fun t1 =>
+           sumN S_cnt (fun t2 =>
+             K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2)))))
+    /\
+    (let cbar := fun r => sumN S_cnt (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+     sumN S_cnt (fun s =>
+       p0 s * (W0 s i k + mu0 s i * mu0 s k) +
+       p1 s * (W1 s i k + mu1 s i * mu1 s k)) -
+     cbar i * cbar k =
+     sumN S_cnt (fun s =>
+       p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) +
+       p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k))))
+    /\
+    (let C_B := acc_prefix B_bridge h_step in
+     (c_start u + C_B u) * (c_start v + C_B v) =
+     c_start u * c_start v + c_start u * C_B v + C_B u * c_start v +
+     sumN B_bridge (fun m =>
+       acc_prefix m h_step u * h_step m v +
+       h_step m u * acc_prefix m h_step v +
+       h_step m u * h_step m v)).
 Proof.
+  intros D B P A Q1 bbar i k A_dyn Sigma_step j l S_cnt N inv_N Phi M1 M2
+         p0 p1 mu0 mu1 W0 W1 B_bridge c_start h_step u v.
+  intros Hpos Hi Hk HP Hj Hl HSigma Hsum.
   split.
-  - exact v22_Pnext_equiv_batch.
+  - exact (eq30_macroscopic_noise_covariance_evolution_equivalence
+             D B P A Q1 bbar i k Hpos Hi Hk HP).
   - split.
-    + exact v22_Pnext2_trans_eq.
+    + exact (eq45_closed_canonical_covariance_lyapunov_symmetry
+               D P A_dyn Sigma_step j l Hj Hl HP HSigma).
     + split.
-      * exact v22_Pnext2_boundary.
+      * exact (eq32_highdim_frobenius_gram_isometry
+                 S_cnt N inv_N Phi M1 M2).
       * split.
-        -- exact v22_total_covariance.
-        -- split.
-           ++ exact v22_markov_bridge.
-           ++ exact v22_frob_gram_isometry.
+        -- exact (eq34_two_phase_state_conditional_total_covariance
+                   S_cnt p0 p1 mu0 mu1 W0 W1 i k Hsum).
+        -- exact (eq37_markov_intra_batch_forward_backward_bridge_identity
+                   B_bridge c_start h_step u v).
 Qed.

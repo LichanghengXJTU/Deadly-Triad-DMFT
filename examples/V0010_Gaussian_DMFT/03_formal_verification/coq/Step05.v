@@ -1,110 +1,43 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Theorem v0010_step05_grouped_order_parameters :
-  forall
-    (K11 K12 K13 K14 K15 K22 K23 K24 K25 K33 K34 K35 K44 K45 K55 : R)
-    (D T Gw Gpi Gmu kw kpi kmu : R)
-    (QwwRaw QwpRaw QppRaw : R)
-    (fstar k0 qbarww qbarwpi qbarpipi : R),
-    ( (- (1 / 2)) *
-      ( K11 * D * D + 2 * K12 * D * T + K22 * T * T
-        + 2 * K13 * D * (kw * Gw) + 2 * K14 * D * (kpi * Gpi)
-        + 2 * K15 * D * (kmu * Gmu)
-        + 2 * K23 * T * (kw * Gw) + 2 * K24 * T * (kpi * Gpi)
-        + 2 * K25 * T * (kmu * Gmu)
-        + K33 * (kw * Gw) * (kw * Gw)
-        + 2 * K34 * (kw * Gw) * (kpi * Gpi)
-        + 2 * K35 * (kw * Gw) * (kmu * Gmu)
-        + K44 * (kpi * Gpi) * (kpi * Gpi)
-        + 2 * K45 * (kpi * Gpi) * (kmu * Gmu)
-        + K55 * (kmu * Gmu) * (kmu * Gmu) )
-      =
-      (- (1 / 2)) *
-      ( K11 * D * D + 2 * K12 * D * T + K22 * T * T
-        + 2 * (kw * K13) * D * Gw + 2 * (kpi * K14) * D * Gpi
-        + 2 * (kmu * K15) * D * Gmu
-        + 2 * (kw * K23) * T * Gw + 2 * (kpi * K24) * T * Gpi
-        + 2 * (kmu * K25) * T * Gmu
-        + (kw * kw * K33) * Gw * Gw
-        + 2 * (kw * kpi * K34) * Gw * Gpi
-        + 2 * (kw * kmu * K35) * Gw * Gmu
-        + (kpi * kpi * K44) * Gpi * Gpi
-        + 2 * (kpi * kmu * K45) * Gpi * Gmu
-        + (kmu * kmu * K55) * Gmu * Gmu ) )
-    /\ ( ( (- (1 / 2)) *
-           ( QwwRaw * (kw * Gw) * (kw * Gw)
-             + 2 * QwpRaw * (kw * Gw) * (kpi * Gpi)
-             + QppRaw * (kpi * Gpi) * (kpi * Gpi) )
-           =
-           (- (1 / 2)) *
-           ( (kw * kw * QwwRaw) * Gw * Gw
-             + 2 * (kw * kpi * QwpRaw) * Gw * Gpi
-             + (kpi * kpi * QppRaw) * Gpi * Gpi ) )
-         /\ ( ( (- (1 / 2)) *
-                ( qbarww * (fstar * Gw) * (fstar * Gw)
-                  + 2 * qbarwpi * (fstar * Gw) * (k0 * Gpi)
-                  + qbarpipi * (k0 * Gpi) * (k0 * Gpi) )
-                =
-                (- (1 / 2)) *
-                ( (fstar * fstar * qbarww) * Gw * Gw
-                  + 2 * (fstar * k0 * qbarwpi) * Gw * Gpi
-                  + (k0 * k0 * qbarpipi) * Gpi * Gpi ) )
-              /\ ( kmu = 0 ->
-                   ( (kmu * K15 * D * Gmu = 0)
-                     /\ ( (kmu * K25 * T * Gmu = 0)
-                          /\ ( (kw * kmu * K35 * Gw * Gmu = 0)
-                               /\ ( (kpi * kmu * K45 * Gpi * Gmu = 0)
-                                    /\ (kmu * kmu * K55 * Gmu * Gmu = 0) ) ) ) ) ) ) ).
+Theorem v0010_step05_grouped_order_parameters
+  (N M : nat) (KB : KernelBlocks)
+  (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R)
+  (w_R : Vec) (X Xhat : Param3)
+  (B : nat) (kc_v ka_v Gw Gp : nat -> R) :
+  (S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+       (- (1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X)
+          - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X)
+          - (1 / 2) * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X))
+       + (- (cw * Fw) * yD * r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat)
+          - (cw * Fw) * ytau * r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X)
+          - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat)
+          - (cpi * Fpi) * ytau * r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat)
+          - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat)
+          - (cmu * Fmu) * ytau * r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat))
+       + (- (1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N (mat_pp KB) (p_w Xhat) (p_w Xhat)
+          - (1 / 2) * cpi ^ 2 * (Fpi * Fpi) * blin M M (mat_ss KB) (p_pi Xhat) (p_pi Xhat)
+          - (1 / 2) * cmu ^ 2 * (Fmu * Fmu) * blin M M (mat_ss KB) (p_mu Xhat) (p_mu Xhat)
+          - cw * cpi * (Fw * Fpi) * blin N M (mat_ppsi KB) (p_w Xhat) (p_pi Xhat)
+          - cw * cmu * (Fw * Fmu) * blin N M (mat_ppsi KB) (p_w Xhat) (p_mu Xhat)
+          - cpi * cmu * (Fpi * Fmu) * blin M M (mat_ss KB) (p_pi Xhat) (p_mu Xhat)))
+  /\
+  (sumN B (fun b => (kc_v b * Gw b + ka_v b * Gp b) ^ 2) =
+       sumN B (fun b => kc_v b ^ 2 * Gw b ^ 2)
+       + 2 * sumN B (fun b => kc_v b * ka_v b * Gw b * Gp b)
+       + sumN B (fun b => ka_v b ^ 2 * Gp b ^ 2)).
 Proof.
-  intros.
   split.
-  - replace
-      (K11 * D * D + 2 * K12 * D * T + K22 * T * T
-       + 2 * K13 * D * (kw * Gw) + 2 * K14 * D * (kpi * Gpi)
-       + 2 * K15 * D * (kmu * Gmu)
-       + 2 * K23 * T * (kw * Gw) + 2 * K24 * T * (kpi * Gpi)
-       + 2 * K25 * T * (kmu * Gmu)
-       + K33 * (kw * Gw) * (kw * Gw)
-       + 2 * K34 * (kw * Gw) * (kpi * Gpi)
-       + 2 * K35 * (kw * Gw) * (kmu * Gmu)
-       + K44 * (kpi * Gpi) * (kpi * Gpi)
-       + 2 * K45 * (kpi * Gpi) * (kmu * Gmu)
-       + K55 * (kmu * Gmu) * (kmu * Gmu))
-    with
-      (K11 * D * D + 2 * K12 * D * T + K22 * T * T
-       + 2 * (kw * K13) * D * Gw + 2 * (kpi * K14) * D * Gpi
-       + 2 * (kmu * K15) * D * Gmu
-       + 2 * (kw * K23) * T * Gw + 2 * (kpi * K24) * T * Gpi
-       + 2 * (kmu * K25) * T * Gmu
-       + (kw * kw * K33) * Gw * Gw
-       + 2 * (kw * kpi * K34) * Gw * Gpi
-       + 2 * (kw * kmu * K35) * Gw * Gmu
-       + (kpi * kpi * K44) * Gpi * Gpi
-       + 2 * (kpi * kmu * K45) * Gpi * Gmu
-       + (kmu * kmu * K55) * Gmu * Gmu) by ring.
-    reflexivity.
-  - split.
-    + replace
-        (QwwRaw * (kw * Gw) * (kw * Gw)
-         + 2 * QwpRaw * (kw * Gw) * (kpi * Gpi)
-         + QppRaw * (kpi * Gpi) * (kpi * Gpi))
-      with
-        ((kw * kw * QwwRaw) * Gw * Gw
-         + 2 * (kw * kpi * QwpRaw) * Gw * Gpi
-         + (kpi * kpi * QppRaw) * Gpi * Gpi) by ring.
-      reflexivity.
-    + split.
-      * replace
-          (qbarww * (fstar * Gw) * (fstar * Gw)
-           + 2 * qbarwpi * (fstar * Gw) * (k0 * Gpi)
-           + qbarpipi * (k0 * Gpi) * (k0 * Gpi))
-        with
-          ((fstar * fstar * qbarww) * Gw * Gw
-           + 2 * (fstar * k0 * qbarwpi) * Gw * Gpi
-           + (k0 * k0 * qbarpipi) * Gpi * Gpi) by ring.
-        reflexivity.
-      * intros Hkmu.
-        rewrite Hkmu.
-        split; [ ring | split; [ ring | split; [ ring | split; [ ring | ring ] ] ] ].
+  - apply eq11_S_GA_grouped_by_order_parameters.
+  - replace (sumN B (fun b => (kc_v b * Gw b + ka_v b * Gp b) ^ 2))
+      with (sumN B (fun b => kc_v b ^ 2 * Gw b ^ 2 +
+                         (2 * (kc_v b * ka_v b * Gw b * Gp b) +
+                          ka_v b ^ 2 * Gp b ^ 2)))
+      by (apply sumN_ext; intros b Hb; ring).
+    rewrite sumN_plus.
+    rewrite sumN_plus.
+    rewrite sumN_scale_l.
+    ring.
 Qed.

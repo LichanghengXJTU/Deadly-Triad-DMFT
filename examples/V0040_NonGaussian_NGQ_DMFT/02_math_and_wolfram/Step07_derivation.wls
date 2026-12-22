@@ -1,4 +1,6 @@
-Kphi = {{k11, k12}, {k21, k22}};
-cwVec = {{cw11, cw12}, {cw21, cw22}};
-VwLHS = {{k11*cw11 + k12*cw21, k11*cw12 + k12*cw22}, {k21*cw11 + k22*cw21, k21*cw12 + k22*cw22}};
+Phi = {{p11, p12}, {p21, p22}};
+wVec = {{w1}, {w2}};
+VwLHS = Dot[Phi, wVec];
+Kphi = Dot[Phi, Transpose[Phi]];
+cwVec = Dot[Inverse[Transpose[Phi]], wVec];
 AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

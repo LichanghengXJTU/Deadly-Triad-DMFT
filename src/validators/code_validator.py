@@ -263,6 +263,11 @@ class ComputeCodeValidator:
                     False,
                     f"[MacroSemantic] Configuration {spec.config_id} has i.i.d. sampling `I`, so `ClosedGaussianMacroDMFT` MUST propagate moments via `propagate_iid_gaussian_runtime`!",
                 )
+            if spec.sampling == "M" and "exact_zero_phase0" not in slot_code:
+                return (
+                    False,
+                    f"[MacroSemantic] Configuration {spec.config_id} has continuing Markov sampling `M`, so `ClosedGaussianMacroDMFT.step()` MUST include the tiny-mass phase-0 merge guard (`if ((not self.exact_zero_phase0) or self.has_eta or self.has_y or self.has_beta) and 0.0 < float(self.p0_vec.sum().item()) < 1e-4 ...`) to prevent underflow cancellation on `E2`!",
+                )
             if "project_psd_sym_torch" not in class_calls:
                 return (
                     False,
@@ -270,13 +275,213 @@ class ComputeCodeValidator:
                 )
             return True, "[MacroSemantic] Deterministic ClosedGaussianMacroDMFT & multi-sector bridge AST verified."
 
-        fn_names = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        fn_map = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
         for req_fn in ("_cramer_quenched_functional_moments", "_ngq_functional_pushforward_step"):
-            if req_fn not in fn_names:
+            if req_fn not in fn_map:
                 return False, f"[MacroSemantic] `NGQ_11_STEP` slot must define `{req_fn}`!"
         if "RESET" not in slot_code and '"reset"' not in slot_code and "'reset'" not in slot_code:
             return False, "[MacroSemantic] `_ngq_functional_pushforward_step` must use `env_gpu['reset']` (`0.005`), never hardcoded `0.05`!"
+        if spec.sampling == "T":
+            pf_node = fn_map["_ngq_functional_pushforward_step"]
+            pre_loop_stmts = []
+            for st_node in pf_node.body:
+                if isinstance(st_node, ast.For):
+                    break
+                pre_loop_stmts.append(st_node)
+            pre_loop_src = "\n".join(
+                (ast.get_source_segment(slot_code, st_n) or "") for st_n in pre_loop_stmts
+            )
+            if "randint" not in pre_loop_src:
+                return (
+                    False,
+                    "[MacroSemantic] `SAMPLING_MODE == 'T'` requires resetting each outer batch start state via "
+                    "`s_work = torch.randint(0, S, (Q,), dtype=torch.int64, device=device, generator=gen)` "
+                    "BEFORE the `batch_B` loop in `_ngq_functional_pushforward_step`!",
+                )
+            if spec.has_emphatic_trace:
+                uncond_zq_fwork = False
+                fwork_from_interest = False
+                for st_n in pre_loop_stmts:
+                    if isinstance(st_n, ast.Assign):
+                        tgts = [t.id for t in st_n.targets if isinstance(t, ast.Name)]
+                        if "F_work" in tgts:
+                            rhs_s = ast.get_source_segment(slot_code, st_n.value) or ""
+                            if "z_q" in rhs_s and "SAMPLING_MODE" not in rhs_s:
+                                uncond_zq_fwork = True
+                            if "interest" in rhs_s:
+                                fwork_from_interest = True
+                    elif isinstance(st_n, ast.If):
+                        for sub_n in ast.walk(st_n):
+                            if isinstance(sub_n, ast.Assign):
+                                tgts = [t.id for t in sub_n.targets if isinstance(t, ast.Name)]
+                                if "F_work" in tgts:
+                                    rhs_s = ast.get_source_segment(slot_code, sub_n.value) or ""
+                                    if "interest" in rhs_s:
+                                        fwork_from_interest = True
+                if uncond_zq_fwork or not fwork_from_interest:
+                    return (
+                        False,
+                        "[MacroSemantic] FATAL `SAMPLING_MODE == 'T'` TRACE BUG: In `_ngq_functional_pushforward_step`, "
+                        "`F_work` MUST be reset to `env_gpu['interest'][s_work].clone()` at the start of every outer batch "
+                        "(BEFORE the `batch_B` loop) when `SAMPLING_MODE == 'T'` — NEVER carry `F_work = z_q[:, -1].clone()` across outer batches!",
+                    )
         return True, "[MacroSemantic] Non-Gaussian Quenched Cramér functional operator AST verified."
+
+    def validate_parameter_mathematics(
+        self,
+        full_code: str,
+        slot_code: str,
+        role: str,
+        spec: RLConfigSpec,
+    ) -> Tuple[bool, str]:
+        """
+        AST Parameter-Mathematics Auditor verifying exact alignment of mathematical constants,
+        scaling powers, variance prefactors, baseline offsets, and dynamic behavior laws against
+        the reference CUDA/Python RL classification kernel (`catalog.py`, `train_kernels.cu`, `model.cuh`).
+        """
+        try:
+            full_tree = ast.parse(full_code)
+            slot_tree = ast.parse(slot_code)
+        except SyntaxError as exc:
+            return False, f"[ParamMath:{role}] SyntaxError: {exc}"
+
+        top_consts = {}
+        for node in full_tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                if isinstance(node.value, ast.Constant) and isinstance(node.value.value, (int, float, str)):
+                    top_consts[node.targets[0].id] = node.value.value
+
+        if top_consts.get("S") != 128:
+            return False, f"[ParamMath:{role}] State count `S` must be 128, got {top_consts.get('S')!r}!"
+        reset_c = top_consts.get("RESET")
+        if not isinstance(reset_c, (int, float)) or abs(float(reset_c) - 0.005) > 1e-12:
+            return False, f"[ParamMath:{role}] Non-E1 reset constant `RESET` must be 0.005 (`model.cuh`), got {reset_c!r}!"
+
+        if (
+            "sqrt(float(m_bulk))" not in full_code
+            and "sqrt(float(N_dim))" not in full_code
+            and "sqrt(N_dim)" not in full_code
+        ):
+            return False, f"[ParamMath:{role}] Missing high-dimensional feature scaling `1 / sqrt(N)` in feature table!"
+
+        if "torch.float32" in full_code or "float32" in slot_code:
+            return (
+                False,
+                f"[ParamMath:{role}] Forbidden `float32` downcast detected! Pure FP64 (`torch.float64`) is mandatory across all micro/macro operators.",
+            )
+
+        slot_calls: Set[str] = set()
+        slot_num_consts: Set[float] = set()
+        for node in ast.walk(slot_tree):
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Name):
+                    slot_calls.add(node.func.id)
+                elif isinstance(node.func, ast.Attribute):
+                    slot_calls.add(node.func.attr)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+                slot_num_consts.add(float(node.value))
+
+        is_particle_step = (role == "micro") or (role == "macro" and spec.dmft_route != "GAUSSIAN_10_STEP")
+        if is_particle_step:
+            if "batch_B" not in slot_code:
+                return False, f"[ParamMath:{role}] Step update in `{spec.config_id}` must normalize batch increments by `1 / batch_B`!"
+            z_scaled_vars: Set[str] = set()
+            for n_ast in ast.walk(slot_tree):
+                if isinstance(n_ast, ast.Assign) and isinstance(n_ast.value, ast.BinOp) and isinstance(n_ast.value.op, ast.Div):
+                    if any(isinstance(sub, ast.Name) and sub.id == "sigma_pi" for sub in ast.walk(n_ast.value.right)):
+                        # Exclude density prefactor `1.0 / sigma_pi`
+                        if not (isinstance(n_ast.value.left, ast.Constant) and isinstance(n_ast.value.left.value, (int, float))):
+                            for tgt in n_ast.targets:
+                                if isinstance(tgt, ast.Name):
+                                    z_scaled_vars.add(tgt.id)
+            chained_sig_pi2 = False
+            for n_ast in ast.walk(slot_tree):
+                if isinstance(n_ast, ast.BinOp) and isinstance(n_ast.op, ast.Div):
+                    rhs_has_sp = any(isinstance(sub, ast.Name) and sub.id == "sigma_pi" for sub in ast.walk(n_ast.right))
+                    if rhs_has_sp:
+                        if (
+                            isinstance(n_ast.left, ast.BinOp)
+                            and isinstance(n_ast.left.op, ast.Div)
+                            and any(isinstance(sub, ast.Name) and sub.id == "sigma_pi" for sub in ast.walk(n_ast.left.right))
+                        ):
+                            chained_sig_pi2 = True
+                        elif any(isinstance(sub, ast.Name) and sub.id in z_scaled_vars for sub in ast.walk(n_ast.left)):
+                            chained_sig_pi2 = True
+
+            has_sig_pi2 = (
+                "sig_pi2" in slot_code
+                or "sigma_pi * sigma_pi" in slot_code
+                or "sigma_pi**2" in slot_code
+                or "sigma_pi ** 2" in slot_code
+                or "pow(sigma_pi, 2)" in slot_code
+                or chained_sig_pi2
+            )
+            if not has_sig_pi2:
+                return (
+                    False,
+                    f"[ParamMath:{role}] Actor policy-gradient score in `{spec.config_id}` MUST divide by `sigma_pi^2` (`sig_pi2 = sigma_pi * sigma_pi`), never omit `1 / sigma_pi^2`!",
+                )
+
+            if spec.behavior == "B":
+                if not any(abs(c - 0.25) < 1e-9 or abs(c - 0.75) < 1e-9 for c in slot_num_consts):
+                    return (
+                        False,
+                        f"[ParamMath:{role}] Behavior `B` (`{spec.config_id}`) must use exact mixture weight `eps_mix = 0.25` (`1 - eps_mix = 0.75`)!",
+                    )
+                if "sigma_mu" not in slot_code or "sigma_pi" not in slot_code:
+                    return (
+                        False,
+                        f"[ParamMath:{role}] Behavior `B` (`{spec.config_id}`) density ratio must retain BOTH `1 / sigma_pi` and `1 / sigma_mu` Gaussian prefactors!",
+                    )
+                if (
+                    "max=4.0" in slot_code
+                    or "max = 4.0" in slot_code
+                    or "1.0 / eps" in slot_code
+                    or "1 / eps" in slot_code
+                ):
+                    return (
+                        False,
+                        f"[ParamMath:{role}] Behavior `B` (`{spec.config_id}`) contains forbidden `max=4.0` or `1/eps` bound (tight upper bound is `1/(1 - eps) = 4/3`, NEVER `1/eps = 4`)!",
+                    )
+
+            if spec.behavior in ("B", "T", "D") and "batched_behavior_laws_gpu" not in slot_calls:
+                return (
+                    False,
+                    f"[ParamMath:{role}] Configuration `{spec.config_id}` (`behavior={spec.behavior}`) has a policy-dependent behavior law, "
+                    "so the step function MUST call `batched_behavior_laws_gpu(env_gpu, Mpi_cur, Mmu_cur, gamma, sigma_pi, sigma_mu)` "
+                    "to update `(q_n, q_cdf_n, interest_n)` dynamically every outer step (`train_kernels.cu:161-168`)!",
+                )
+
+            if spec.behavior == "D" and role == "macro":
+                if not any(abs(c - 0.05) < 1e-9 for c in slot_num_consts):
+                    return (
+                        False,
+                        f"[ParamMath:{role}] Behavior `D` (`{spec.config_id}`) must apply pull-back coefficient `0.05` (`pull_r = eta_pi * 0.05`)!",
+                    )
+
+        if spec.has_learned_eta:
+            if "1.0 +" not in full_code and "1 +" not in full_code:
+                return (
+                    False,
+                    f"[ParamMath:{role}] `learned` emphasis weight (`{spec.config_id}`) must include baseline offset `1.0 +` (`f_eta = 1 + Psi^T eta / sqrt(M)`)!",
+                )
+
+        if role == "macro" and spec.dmft_route == "GAUSSIAN_10_STEP":
+            has_quad_mult = ("(sw * sw)" in full_code or "sw ** 2" in full_code) and (
+                "(sa * sa)" in full_code or "sa ** 2" in full_code
+            )
+            if not has_quad_mult:
+                return (
+                    False,
+                    f"[ParamMath:{role}] Macroscopic single-step noise covariance kernel must scale quadratically in `(k_c^2, k_c k_a, k_a^2)` (`sw * sw`, `sw * sa`, `sa * sa`)!",
+                )
+            if spec.behavior in ("B", "T", "D") and "refresh_dynamic_behavior_kernel" not in full_code:
+                return (
+                    False,
+                    f"[ParamMath:{role}] Macroscopic solver for `behavior={spec.behavior}` must dynamically update `(P_mu_n, q_mu_n)` via `refresh_dynamic_behavior_kernel()`!",
+                )
+
+        return True, f"[ParamMath:{role}] All parameter-mathematics constants, scaling powers & dynamic behavior invariants verified."
 
     def run_local_smoke_test(self, compute_dir: Path, role: str, spec: Optional[RLConfigSpec] = None) -> Tuple[bool, str]:
         """
@@ -287,6 +492,12 @@ class ComputeCodeValidator:
         if spec is not None:
             n_mov = 2 + (1 if spec.has_tracked_beta else 0) + (1 if spec.has_aux_y else 0) + (1 if spec.has_learned_eta else 0)
         expect_closed = (spec is not None and spec.dmft_route == "GAUSSIAN_10_STEP")
+        expect_frozen_ngq_alpha_mu = (
+            spec is not None
+            and spec.dmft_route != "GAUSSIAN_10_STEP"
+            and (not spec.has_tracked_beta)
+        )
+        dz_ngq = n_mov * 128 + (1 if (spec is not None and spec.has_emphatic_trace) else 0)
 
         if role == "micro":
             test_code = (
@@ -310,6 +521,99 @@ class ComputeCodeValidator:
                 "        assert ck['Vc'].shape == (exp_dim, exp_dim), f\"{env_nm}: Vc shape {ck['Vc'].shape} != ({exp_dim}, {exp_dim})\"\n"
                 "    sym_err = float((ck['Vc'] - ck['Vc'].T).abs().max().item())\n"
                 "    assert sym_err < 1e-10, f'{env_nm}: Vc asymmetric {sym_err}'\n"
+                "_orig_beh_laws = getattr(m, 'batched_behavior_laws_gpu', None)\n"
+                "_orig_ex_occ = getattr(m, 'batched_exact_occupancy_gpu', None)\n"
+                "def _unit_beh_laws(eg, mpi, mmu, gam, sp, sm):\n"
+                "    _q1 = torch.full((128,), 1.0 / 128.0, dtype=torch.float64)\n"
+                "    _qc1 = torch.cumsum(_q1, dim=0); _qc1[-1] = 1.0\n"
+                "    _i1 = torch.ones((128,), dtype=torch.float64)\n"
+                "    return _q1, _qc1, _i1\n"
+                "def _unit_ex_occ(eg, mpi, *a, **kw):\n"
+                "    return torch.ones_like(mpi)\n"
+                "if _orig_beh_laws is not None: m.batched_behavior_laws_gpu = _unit_beh_laws\n"
+                "if _orig_ex_occ is not None: m.batched_exact_occupancy_gpu = _unit_ex_occ\n"
+                "if getattr(m, 'BEHAVIOR_MODE', '') == 'B':\n"
+                "    _rb = 16384\n"
+                "    _eg_b = m.build_env_model('E2', 0.0, 0.70, 0.45, 1.50, torch.device('cpu'))\n"
+                "    _eg_b['rewards'] = torch.ones((128,), dtype=torch.float64)\n"
+                "    _eg_b['fixed_mult'] = torch.ones((128,), dtype=torch.float64)\n"
+                "    _eg_b['interest'] = torch.ones((128,), dtype=torch.float64)\n"
+                "    _eg_b['q'] = torch.full((128,), 1.0 / 128.0, dtype=torch.float64)\n"
+                "    _gn_b = torch.Generator(device='cpu').manual_seed(20261211)\n"
+                "    _dw_b, _dpi_b, _, _, _, _, _ = m.microscopic_batch_step_gpu(\n"
+                "        env_idx=1, env_gpu=_eg_b,\n"
+                "        s_cur=torch.zeros((_rb,), dtype=torch.int64),\n"
+                "        F_cur=torch.ones((_rb,), dtype=torch.float64),\n"
+                "        V_cur=torch.zeros((_rb, 128), dtype=torch.float64),\n"
+                "        Mpi_cur=torch.zeros((_rb, 128), dtype=torch.float64),\n"
+                "        Mmu_cur=torch.full((_rb, 128), 0.70, dtype=torch.float64),\n"
+                "        Y_field_cur=torch.ones((_rb, 128), dtype=torch.float64),\n"
+                "        Feta_cur=torch.ones((_rb, 128), dtype=torch.float64),\n"
+                "        gamma=0.0, sigma_pi=0.45, sigma_mu=1.50, batch_B=1,\n"
+                "        eta_w=1.0, eta_pi=1.0, eta_y=1.0, eta_f=1.0, eta_mu_track=0.10, gen=_gn_b\n"
+                "    )\n"
+                "    _rho_b = _dw_b.sum(dim=1)\n"
+                "    _mean_rho = float(_rho_b.mean().item())\n"
+                "    _max_rho = float(_rho_b.max().item())\n"
+                "    _mean_score = float(_dpi_b.sum(dim=1).mean().item())\n"
+                "    assert abs(_mean_rho - 1.0) < 0.035 and 1.10 < _max_rho <= (4.0 / 3.0) + 1e-6 and abs(_mean_score) < 0.08, (\n"
+                "        f'FATAL BEHAVIOR_MODE=\"B\" IMPORTANCE-SAMPLING BUG: E_mu[rho]={_mean_rho:.4f} (expected 1.0), '\n"
+                "        f'max(rho)={_max_rho:.4f} (expected in (1.10, 4/3]), E_mu[rho*score]={_mean_score:.4f} (expected 0.0)! '\n"
+                "        'Ensure u_mix < 0.25 samples from mu_0 (else pi) AND include BOTH 1/sigma prefactors: '\n"
+                "        'p_pi = (1.0 / sigma_pi) * torch.exp(-0.5 * ((a - m_pi_s) / sigma_pi) ** 2) and '\n"
+                "        'p_mu0 = (1.0 / sigma_mu) * torch.exp(-0.5 * ((a - m_mu_s) / sigma_mu) ** 2) in '\n"
+                "        'rho = p_pi / torch.clamp(0.75 * p_pi + 0.25 * p_mu0, min=1e-30).'\n"
+                "    )\n"
+                "# Analytical Probe A: 1/sigma_pi^2 actor scaling & dynamic q_{mu_n} sensitivity\n"
+                "_rp = 4096\n"
+                "_eg_p = m.build_env_model('E2', 0.0, 0.0, 0.80, 0.80, torch.device('cpu'))\n"
+                "_eg_p['rewards'] = torch.ones((128,), dtype=torch.float64)\n"
+                "_eg_p['fixed_mult'] = torch.ones((128,), dtype=torch.float64)\n"
+                "_eg_p['interest'] = torch.ones((128,), dtype=torch.float64)\n"
+                "def _actor_var_at_sig(sig_v, fmult_scale=1.0):\n"
+                "    _eg_loc = dict(_eg_p)\n"
+                "    _eg_loc['sigma_pi'] = sig_v\n"
+                "    _eg_loc['sigma_mu'] = sig_v\n"
+                "    _eg_loc['fixed_mult'] = torch.full((128,), fmult_scale, dtype=torch.float64)\n"
+                "    if _orig_beh_laws is not None:\n"
+                "        m.batched_behavior_laws_gpu = lambda eg, mpi, mmu, gam, sp, sm: (\n"
+                "            torch.full((128,), 1.0 / 128.0, dtype=torch.float64),\n"
+                "            torch.linspace(1.0 / 128.0, 1.0, 128, dtype=torch.float64),\n"
+                "            torch.full((128,), fmult_scale, dtype=torch.float64),\n"
+                "        )\n"
+                "    _g_loc = torch.Generator(device='cpu').manual_seed(20261220)\n"
+                "    _dw_l, _dpi_l, _, _, _, _, _ = m.microscopic_batch_step_gpu(\n"
+                "        env_idx=1, env_gpu=_eg_loc,\n"
+                "        s_cur=torch.zeros((_rp,), dtype=torch.int64),\n"
+                "        F_cur=torch.full((_rp,), fmult_scale, dtype=torch.float64),\n"
+                "        V_cur=torch.zeros((_rp, 128), dtype=torch.float64),\n"
+                "        Mpi_cur=torch.zeros((_rp, 128), dtype=torch.float64),\n"
+                "        Mmu_cur=torch.zeros((_rp, 128), dtype=torch.float64),\n"
+                "        Y_field_cur=torch.ones((_rp, 128), dtype=torch.float64),\n"
+                "        Feta_cur=torch.full((_rp, 128), fmult_scale, dtype=torch.float64),\n"
+                "        gamma=0.0, sigma_pi=sig_v, sigma_mu=sig_v, batch_B=1,\n"
+                "        eta_w=1.0, eta_pi=1.0, eta_y=1.0, eta_f=1.0, eta_mu_track=0.10, gen=_g_loc\n"
+                "    )\n"
+                "    return float(_dw_l.sum(dim=1).square().mean().item()), float(_dpi_l.sum(dim=1).square().mean().item())\n"
+                "_vw8, _va8 = _actor_var_at_sig(0.80, 1.0)\n"
+                "_vw4, _va4 = _actor_var_at_sig(0.40, 1.0)\n"
+                "assert 3.4 < (_va4 / max(_va8, 1e-30)) < 4.6, (\n"
+                "    f'FATAL 1/sigma_pi^2 SCALING BUG: halving sigma_pi (0.8->0.4) at rho=1 must quadruple actor second moment '\n"
+                "    f'(expected ratio ~4.0, got {_va4 / max(_va8, 1e-30):.4f})!'\n"
+                ")\n"
+                "if getattr(m, 'KA_MODE', '') in ('fixed', 'trace', 'learned'):\n"
+                "    _, _va_k2 = _actor_var_at_sig(0.80, 2.0)\n"
+                "    assert 3.85 < (_va_k2 / max(_va8, 1e-30)) < 4.15, (\n"
+                "        f'FATAL k_a^2 QUADRATIC MULTIPLIER BUG: doubling k_a must quadruple actor second moment (got {_va_k2 / max(_va8, 1e-30):.4f})!'\n"
+                "    )\n"
+                "if _orig_beh_laws is not None: m.batched_behavior_laws_gpu = _orig_beh_laws\n"
+                "if _orig_ex_occ is not None: m.batched_exact_occupancy_gpu = _orig_ex_occ\n"
+                "if getattr(m, 'BEHAVIOR_MODE', '') in ('B', 'T', 'D'):\n"
+                "    assert hasattr(m, 'batched_behavior_laws_gpu'), 'Missing batched_behavior_laws_gpu helper!'\n"
+                "    _q_neg, _, _ = m.batched_behavior_laws_gpu(_eg_p, torch.full((2, 128), -2.5, dtype=torch.float64), torch.full((2, 128), -2.5, dtype=torch.float64), 0.995, 0.80, 1.00)\n"
+                "    _q_pos, _, _ = m.batched_behavior_laws_gpu(_eg_p, torch.full((2, 128), 2.5, dtype=torch.float64), torch.full((2, 128), 2.5, dtype=torch.float64), 0.995, 0.80, 1.00)\n"
+                "    _dq_l1 = float((_q_pos[0] - _q_neg[0]).abs().sum().item())\n"
+                "    assert _dq_l1 > 1e-2, f'Dynamic behavior q_{{mu_n}} failed to respond to policy shift (L1 diff={_dq_l1})!'\n"
                 "print('SMOKE_MICRO_4ENV_OK', f'D={ck[\"cbar\"].shape[0]}', round(res['curve'][-1]['w_norm'], 6), round(res['curve'][-1]['theta_norm'], 6))\n"
             )
         else:
@@ -358,6 +662,49 @@ class ComputeCodeValidator:
                 "        _cb_t, _vc_t = _sv.total_moments()\n"
                 "        assert abs(float(_cb_t[0].item()) - 0.5) < 1e-9, f'Two-phase total_moments mean bug: got {float(_cb_t[0].item())} != 0.5'\n"
                 "        assert abs(float(_vc_t[0, 0].item()) - 0.25) < 1e-9, f'Two-phase total_moments Law-of-Total-Covariance bug (computed cbar before adding phase-0?): got Vc[0,0]={float(_vc_t[0, 0].item())} != 0.25'\n"
+                "        # Analytical Probe B: Exact Two-Phase `step()` Exit-Moment Conservation (`1/(1 - alpha0)` test on E3+)\n"
+                "        _eg2 = d.build_env_model('E3+', 0.90, 0.20, 0.85, 1.00, torch.device('cpu'))\n"
+                "        _eg1 = d.build_env_model('E3+', 0.90, 0.20, 0.85, 1.00, torch.device('cpu'))\n"
+                "        _eg1['has_zero_atom'] = False\n"
+                "        _eg1['has_low_reward_phase'] = False\n"
+                "        _sv_2p = d.ClosedGaussianMacroDMFT(env_gpu=_eg2, K_phi=_kp, K_psi=_kp, gamma=0.90, delta_m=0.20, sigma_pi=0.85, sigma_mu=1.00, eta_w=0.15, eta_pi=0.08, batch_B=5, Q_particles=128)\n"
+                "        _sv_1p = d.ClosedGaussianMacroDMFT(env_gpu=_eg1, K_phi=_kp, K_psi=_kp, gamma=0.90, delta_m=0.20, sigma_pi=0.85, sigma_mu=1.00, eta_w=0.15, eta_pi=0.08, batch_B=5, Q_particles=128)\n"
+                "        assert _sv_2p.step() and _sv_1p.step(), 'Origin step() returned False unexpectedly on E3+'\n"
+                "        _err_cb_2p = float((_sv_2p.cbar - _sv_1p.cbar).abs().max().item())\n"
+                "        _err_vc_2p = float((_sv_2p.Vc - _sv_1p.Vc).abs().max().item())\n"
+                "        assert _err_cb_2p < 1e-9 and _err_vc_2p < 1e-9, (\n"
+                "            f'FATAL TWO-PHASE EXIT-MOMENT CONSERVATION BUG (missing 1/(1 - alpha0) normalization in step()?): '\n"
+                "            f'|cbar_2phase - cbar_1phase|_inf={_err_cb_2p:.3e}, |Vc_2phase - Vc_1phase|_inf={_err_vc_2p:.3e}!'\n"
+                "        )\n"
+                "    # Analytical Probe C: Dynamic Behavior Kernel Refresh (`BEHAVIOR_MODE in (\"B\", \"T\", \"D\")`)\n"
+                "    if getattr(d, 'BEHAVIOR_MODE', '') in ('B', 'T', 'D'):\n"
+                "        _eg_dyn = d.build_env_model('E2', 0.90, 0.20, 0.85, 1.00, torch.device('cpu'))\n"
+                "        _sv_dyn = d.ClosedGaussianMacroDMFT(env_gpu=_eg_dyn, K_phi=_kp, K_psi=_kp, gamma=0.90, delta_m=0.20, sigma_pi=0.85, sigma_mu=1.00, eta_w=0.15, eta_pi=0.08, batch_B=5, Q_particles=64)\n"
+                "        _q_init = _sv_dyn.env['q'].clone()\n"
+                "        if getattr(_sv_dyn, 'has_beta', False):\n"
+                "            _om = _sv_dyn.off_map['theta_mu']\n"
+                "            _sv_dyn.cbar[_om : _om + 128] = 2.0\n"
+                "        else:\n"
+                "            _sv_dyn.cbar[128:256] = 2.0\n"
+                "        _sv_dyn.refresh_dynamic_behavior_kernel()\n"
+                "        _dq_mac = float((_sv_dyn.env['q'] - _q_init).abs().sum().item())\n"
+                "        assert _dq_mac > 1e-2, f'Macro refresh_dynamic_behavior_kernel failed to update env[\"q\"] (L1 diff={_dq_mac})!'\n"
+                f"if {expect_frozen_ngq_alpha_mu!r}:\n"
+                "    _eg_a = d.build_env_model('E1', 0.90, 0.20, 0.85, 1.00, torch.device('cpu'))\n"
+                "    _kp_a = torch.eye(128, dtype=torch.float64)\n"
+                "    _sq_a = torch.zeros((8,), dtype=torch.int64)\n"
+                f"    _zq_a = torch.zeros((8, {dz_ngq}), dtype=torch.float64)\n"
+                "    _gn_a = torch.Generator(device='cpu').manual_seed(42)\n"
+                "    _, _, _amu_next, _ = d._ngq_functional_pushforward_step(\n"
+                "        env_idx=0, env_gpu=_eg_a, K_phi=_kp_a, K_psi=_kp_a, s_q=_sq_a, z_q=_zq_a,\n"
+                "        alpha_mu=1.0, alpha_pi_e0=0.0, gamma=0.90, delta_m=0.20, sigma_pi=0.85, sigma_mu=1.00,\n"
+                "        batch_B=5, eta_w=0.15, eta_pi=0.08, eta_y=0.15, eta_f=0.08, eta_mu_track=0.10, gen=_gn_a\n"
+                "    )\n"
+                "    assert abs(float(_amu_next) - 1.0) < 1e-12, (\n"
+                "        f'FATAL FROZEN BEHAVIOR BUG: BEHAVIOR_MODE={d.BEHAVIOR_MODE!r} has frozen behavior policy, '\n"
+                "        f'so alpha_mu_next MUST remain 1.0 (when not has_beta), but got {_amu_next}! '\n"
+                "        'Only update alpha_mu_next inside `if has_beta:` (`else: alpha_mu_next = float(alpha_mu)`).'\n"
+                "    )\n"
                 "print('SMOKE_MACRO_4ENV_OK', res['solver_backend'], f'D={ck[\"cbar\"].shape[0]}', round(res['curve'][-1]['w_norm'], 6))\n"
             )
         bounded_env = build_bounded_thread_env(num_threads=4)
@@ -368,7 +715,7 @@ class ComputeCodeValidator:
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=900,
             )
         out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
         if proc.returncode != 0:
@@ -444,7 +791,7 @@ class ComputeCodeValidator:
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                timeout=150,
+                timeout=900,
             )
         out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
         if proc.returncode != 0:

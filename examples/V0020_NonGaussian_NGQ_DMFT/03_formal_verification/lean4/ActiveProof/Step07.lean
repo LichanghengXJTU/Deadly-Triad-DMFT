@@ -6,115 +6,128 @@ namespace V0020Cert
 
 open DMFTFoundations
 
-private def gram11 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  k11 * k11 + k21 * k21
-
-private def gram12 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  k11 * k12 + k21 * k22
-
-private def gram21 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  k12 * k11 + k22 * k21
-
-private def gram22 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  k12 * k12 + k22 * k22
-
-private def det2 (a b c d : ℝ) : ℝ :=
-  a * d - b * c
-
-private def gramDet (k11 k12 k21 k22 : ℝ) : ℝ :=
-  det2 (gram11 k11 k12 k21 k22)
-       (gram12 k11 k12 k21 k22)
-       (gram21 k11 k12 k21 k22)
-       (gram22 k11 k12 k21 k22)
-
-private def rhs1 (k11 k12 k21 k22 v1 v2 : ℝ) : ℝ :=
-  k11 * v1 + k21 * v2
-
-private def rhs2 (k11 k12 k21 k22 v1 v2 : ℝ) : ℝ :=
-  k12 * v1 + k22 * v2
-
-private def cinv11 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  gram22 k11 k12 k21 k22 / gramDet k11 k12 k21 k22
-
-private def cinv12 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  (-(gram12 k11 k12 k21 k22)) / gramDet k11 k12 k21 k22
-
-private def cinv21 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  (-(gram21 k11 k12 k21 k22)) / gramDet k11 k12 k21 k22
-
-private def cinv22 (k11 k12 k21 k22 : ℝ) : ℝ :=
-  gram11 k11 k12 k21 k22 / gramDet k11 k12 k21 k22
-
-private def cw1 (k11 k12 k21 k22 v1 v2 : ℝ) : ℝ :=
-  cinv11 k11 k12 k21 k22 * rhs1 k11 k12 k21 k22 v1 v2 +
-  cinv12 k11 k12 k21 k22 * rhs2 k11 k12 k21 k22 v1 v2
-
-private def cw2 (k11 k12 k21 k22 v1 v2 : ℝ) : ℝ :=
-  cinv21 k11 k12 k21 k22 * rhs1 k11 k12 k21 k22 v1 v2 +
-  cinv22 k11 k12 k21 k22 * rhs2 k11 k12 k21 k22 v1 v2
-
-private def pVw1 (k11 k12 k21 k22 v1 v2 : ℝ) : ℝ :=
-  (k11 * cinv11 k11 k12 k21 k22 * k11 +
-   k12 * cinv21 k11 k12 k21 k22 * k11 +
-   k11 * cinv12 k11 k12 k21 k22 * k12 +
-   k12 * cinv22 k11 k12 k21 k22 * k12) * v1 +
-  (k11 * cinv11 k11 k12 k21 k22 * k21 +
-   k12 * cinv21 k11 k12 k21 k22 * k21 +
-   k11 * cinv12 k11 k12 k21 k22 * k22 +
-   k12 * cinv22 k11 k12 k21 k22 * k22) * v2
-
-private def pVw2 (k11 k12 k21 k22 v1 v2 : ℝ) : ℝ :=
-  (k21 * cinv11 k11 k12 k21 k22 * k11 +
-   k22 * cinv21 k11 k12 k21 k22 * k11 +
-   k21 * cinv12 k11 k12 k21 k22 * k12 +
-   k22 * cinv22 k11 k12 k21 k22 * k12) * v1 +
-  (k21 * cinv11 k11 k12 k21 k22 * k21 +
-   k22 * cinv21 k11 k12 k21 k22 * k21 +
-   k21 * cinv12 k11 k12 k21 k22 * k22 +
-   k22 * cinv22 k11 k12 k21 k22 * k22) * v2
-
 theorem v0020_ngq_step07_kernel_span_projection
-    (B Obar O k11 k12 k21 k22 v1 v2 : ℝ)
-    (hdet : gramDet k11 k12 k21 k22 ≠ 0) :
-    ((Obar - O) + (O - Obar) = (0 : ℝ)) ∧
-    (O - Obar + Obar = O) ∧
-    ((B / 2) * (0 : ℝ) ^ 2 = (0 : ℝ)) ∧
-    (gram11 k11 k12 k21 k22 * cw1 k11 k12 k21 k22 v1 v2 +
-        gram12 k11 k12 k21 k22 * cw2 k11 k12 k21 k22 v1 v2 =
-        rhs1 k11 k12 k21 k22 v1 v2) ∧
-    (gram21 k11 k12 k21 k22 * cw1 k11 k12 k21 k22 v1 v2 +
-        gram22 k11 k12 k21 k22 * cw2 k11 k12 k21 k22 v1 v2 =
-        rhs2 k11 k12 k21 k22 v1 v2) ∧
-    (pVw1 k11 k12 k21 k22 v1 v2 =
-        k11 * cw1 k11 k12 k21 k22 v1 v2 +
-        k12 * cw2 k11 k12 k21 k22 v1 v2) ∧
-    (pVw2 k11 k12 k21 k22 v1 v2 =
-        k21 * cw1 k11 k12 k21 k22 v1 v2 +
-        k22 * cw2 k11 k12 k21 k22 v1 v2) := by
-  have hdet' :
-      (k11 * k11 + k21 * k21) * (k12 * k12 + k22 * k22) -
-        (k11 * k12 + k21 * k22) * (k12 * k11 + k22 * k21) ≠ 0 := by
-    dsimp only [gramDet, det2, gram11, gram12, gram21, gram22]
-    exact hdet
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · ring
-  · ring
-  · ring
-  · dsimp only [cw1, cw2, rhs1, rhs2, cinv11, cinv12, cinv21, cinv22,
-       gram11, gram12, gram21, gram22, gramDet, det2]
-    field_simp [hdet']
+    (N S_cnt s : ℕ) (inv_sN : ℝ)
+    (Phi : Mat) (w_vec c_w : Vec)
+    (hspan : ∀ j, j < N →
+      w_vec j = inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) :
+    inv_sN * sumN N (fun j => w_vec j * Phi s j)
+      = sumN S_cnt
+          (fun u => gram_from_Phi N (inv_sN * inv_sN) Phi s u * c_w u) := by
+  have hL :
+      sumN N (fun j => w_vec j * Phi s j)
+        = sumN N
+            (fun j =>
+              (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) := by
+    apply sumN_ext N
+    intro j hj
+    rw [hspan j hj]
+
+  have hpoint : ∀ j, j < N →
+      (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j
+        = inv_sN * ((sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j) := by
+    intro j hj
     ring
-  · dsimp only [cw1, cw2, rhs1, rhs2, cinv11, cinv12, cinv21, cinv22,
-       gram11, gram12, gram21, gram22, gramDet, det2]
-    field_simp [hdet']
-    ring
-  · dsimp only [pVw1, cw1, cw2, rhs1, rhs2, cinv11, cinv12, cinv21, cinv22,
-       gram11, gram12, gram21, gram22, gramDet, det2]
-    field_simp [hdet']
-    ring
-  · dsimp only [pVw2, cw1, cw2, rhs1, rhs2, cinv11, cinv12, cinv21, cinv22,
-       gram11, gram12, gram21, gram22, gramDet, det2]
-    field_simp [hdet']
-    ring
+
+  have hinner_scale_r : ∀ j, j < N →
+      (sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j
+        = sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j) := by
+    intro j hj
+    exact (sumN_scale_r S_cnt (Phi s j) (fun u => Phi u j * c_w u)).symm
+
+  have h1 :
+      sumN N
+          (fun j =>
+            (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) * Phi s j)
+        = sumN N
+            (fun j =>
+              inv_sN * sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j)) := by
+    apply sumN_ext N
+    intro j hj
+    rw [hpoint j hj, hinner_scale_r j hj]
+
+  have h2 :
+      sumN N
+          (fun j =>
+            inv_sN * sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j))
+        = inv_sN *
+            sumN N
+              (fun j =>
+                sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j)) := by
+    rw [sumN_scale_l N inv_sN
+      (fun j => sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j))]
+
+  have hcomm :
+      sumN N
+          (fun j =>
+            sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j))
+        = sumN S_cnt
+            (fun u =>
+              sumN N (fun j => (Phi u j * c_w u) * Phi s j)) := by
+    exact sumN_comm N S_cnt (fun j u => (Phi u j * c_w u) * Phi s j)
+
+  have hinner_u : ∀ u,
+      sumN N (fun j => (Phi u j * c_w u) * Phi s j)
+        = sumN N (fun j => Phi s j * Phi u j) * c_w u := by
+    intro u
+    rw [sumN_ext N
+      (fun j => (Phi u j * c_w u) * Phi s j)
+      (fun j => (Phi s j * Phi u j) * c_w u)
+      (fun j hj => by ring)]
+    exact sumN_scale_r N (c_w u) (fun j => Phi s j * Phi u j)
+
+  have hsum :
+      sumN S_cnt
+          (fun u =>
+            sumN N (fun j => (Phi u j * c_w u) * Phi s j))
+        = sumN S_cnt
+            (fun u =>
+              sumN N (fun j => Phi s j * Phi u j) * c_w u) := by
+    apply sumN_ext S_cnt
+    intro u hu
+    exact hinner_u u
+
+  calc
+    inv_sN * sumN N (fun j => w_vec j * Phi s j)
+        = inv_sN *
+            sumN N
+              (fun j =>
+                (inv_sN * sumN S_cnt (fun u => Phi u j * c_w u)) *
+                  Phi s j) := by
+          rw [hL]
+    _ = inv_sN *
+          sumN N
+            (fun j =>
+              inv_sN * sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j)) := by
+          rw [h1]
+    _ = inv_sN *
+          (inv_sN *
+            sumN N
+              (fun j =>
+                sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j))) := by
+          rw [h2]
+    _ = (inv_sN * inv_sN) *
+          sumN N
+            (fun j =>
+              sumN S_cnt (fun u => (Phi u j * c_w u) * Phi s j)) := by
+          ring
+    _ = (inv_sN * inv_sN) *
+          sumN S_cnt
+            (fun u =>
+              sumN N (fun j => (Phi u j * c_w u) * Phi s j)) := by
+          rw [hcomm]
+    _ = (inv_sN * inv_sN) *
+          sumN S_cnt
+            (fun u =>
+              sumN N (fun j => Phi s j * Phi u j) * c_w u) := by
+          rw [hsum]
+    _ = sumN S_cnt
+          (fun u => gram_from_Phi N (inv_sN * inv_sN) Phi s u * c_w u) := by
+          rw [← sumN_scale_l S_cnt (inv_sN * inv_sN)
+            (fun u => sumN N (fun j => Phi s j * Phi u j) * c_w u)]
+          apply sumN_ext S_cnt
+          intro u hu
+          unfold gram_from_Phi
+          ring
 
 end V0020Cert

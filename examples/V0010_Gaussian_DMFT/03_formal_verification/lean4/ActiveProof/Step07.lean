@@ -3,46 +3,24 @@ import DMFTFoundations
 noncomputable section
 
 namespace V0010Cert
+
 open DMFTFoundations
 
-def S_collective_pair (B H h : ℝ) : ℝ :=
-  (B / 4) * (H - h) ^ 2
-
-def Vw0 (s phi11 phi12 phi21 phi22 cw1 cw2 : ℝ) : ℝ :=
-  (1 / s) * (phi11 * ((1 / s) * (phi11 * cw1 + phi21 * cw2)) +
-    phi12 * ((1 / s) * (phi12 * cw1 + phi22 * cw2)))
-
-def Kc0 (s phi11 phi12 phi21 phi22 cw1 cw2 : ℝ) : ℝ :=
-  (1 / s) * (1 / s) *
-    ((phi11 * phi11 + phi12 * phi12) * cw1 +
-      (phi11 * phi21 + phi12 * phi22) * cw2)
-
-def Vw1 (s phi11 phi12 phi21 phi22 cw1 cw2 : ℝ) : ℝ :=
-  (1 / s) * (phi21 * ((1 / s) * (phi11 * cw1 + phi21 * cw2)) +
-    phi22 * ((1 / s) * (phi12 * cw1 + phi22 * cw2)))
-
-def Kc1 (s phi11 phi12 phi21 phi22 cw1 cw2 : ℝ) : ℝ :=
-  (1 / s) * (1 / s) *
-    ((phi21 * phi11 + phi22 * phi12) * cw1 +
-      (phi21 * phi21 + phi22 * phi22) * cw2)
-
 theorem v0010_step07_causal_saddle_reduction
-    (B h s phi11 phi12 phi21 phi22 cw1 cw2 : ℝ)
-    (hs : s ≠ 0) :
-    S_collective_pair B h h = 0 ∧
-    Vw0 s phi11 phi12 phi21 phi22 cw1 cw2 =
-      Kc0 s phi11 phi12 phi21 phi22 cw1 cw2 ∧
-    Vw1 s phi11 phi12 phi21 phi22 cw1 cw2 =
-      Kc1 s phi11 phi12 phi21 phi22 cw1 cw2 := by
-  constructor
-  · unfold S_collective_pair
-    ring
-  · constructor
-    · unfold Vw0 Kc0
-      field_simp [hs]
-      ring
-    · unfold Vw1 Kc1
-      field_simp [hs]
-      ring
+    (N M : ℕ) (KB : KernelBlocks)
+    (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : ℝ)
+    (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : ℝ)
+    (LUwd LUwt LUpd LUpt LUmd LUmt : ℝ)
+    (w_R : Vec) (X Xhat : Param3) :
+    let OP0 := zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+    let L0 := zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt
+    S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu OP0 L0 =
+        -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt) ∧
+      S_collective_pair B_r OP0 L0 = 0 := by
+  have h := eq16_causal_saddle_traj_and_susceptibility_reduction
+    N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
+    Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+    LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat
+  exact ⟨h.1, h.2.1⟩
 
 end V0010Cert

@@ -7,32 +7,34 @@ namespace V0037Cert
 open DMFTFoundations
 
 theorem v0037_step08_dual_hst_and_langevin_grouping
-    (Hdd Hdt Htt uD utau : ℝ)
+    (Hdd Hdt Htt uD utau yD ytau : ℝ)
     (hdet : Hdd * Htt - Hdt ^ 2 ≠ 0)
-    (N M : ℕ) (Xn Xnext Xhat Drift xi_step : Param3)
-    (Xhat_eta Xnext_eta Xn_eta Drift_eta xi_eta : ℝ) :
-    (((Htt * uD - Hdt * utau) / (Hdd * Htt - Hdt ^ 2)) * uD
-      + ((-Hdt * uD + Hdd * utau) / (Hdd * Htt - Hdt ^ 2)) * utau
-      = (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)
-          / (Hdd * Htt - Hdt ^ 2))
-    ∧
-    (dot3 N M Xhat
-        { p_w := fun j => Xnext.p_w j - Xn.p_w j, p_pi := fun j => Xnext.p_pi j - Xn.p_pi j, p_mu := fun j => Xnext.p_mu j - Xn.p_mu j }
-      - dot3 N M Xhat Drift
-      - dot3 N M Xhat xi_step
-      =
-      dot3 N M Xhat
-        { p_w := fun j => Xnext.p_w j - (Xn.p_w j + Drift.p_w j + xi_step.p_w j),
-          p_pi := fun j => Xnext.p_pi j - (Xn.p_pi j + Drift.p_pi j + xi_step.p_pi j),
-          p_mu := fun j => Xnext.p_mu j - (Xn.p_mu j + Drift.p_mu j + xi_step.p_mu j) })
-    ∧
-    (Xhat_eta * (Xnext_eta - Xn_eta) - Xhat_eta * Drift_eta - Xhat_eta * xi_eta
-      = Xhat_eta * (Xnext_eta - (Xn_eta + Drift_eta + xi_eta))) := by
-  constructor
-  · field_simp [hdet]
-    ring
-  · constructor
-    · exact eq19_post_hst_linear_response_phase_grouping N M Xn Xnext Xhat Drift xi_step
-    · ring
+    (N M D4 : ℕ)
+    (Xn Xnext Xhat Drift xi_step : Param4) :
+    let detH := Hdd * Htt - Hdt ^ 2;
+    let aD := (Htt * uD - Hdt * utau) / detH;
+    let atau := (-Hdt * uD + Hdd * utau) / detH;
+    (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau =
+      yD * uD + ytau * utau) ∧
+    (-(1 / 2) * (uD * aD + utau * atau) =
+      -(1 / (2 * detH)) * (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)) ∧
+    (dot4 N M D4 Xhat
+      { p4_w := fun j => Xnext.p4_w j - Xn.p4_w j,
+        p4_pi := fun j => Xnext.p4_pi j - Xn.p4_pi j,
+        p4_mu := fun j => Xnext.p4_mu j - Xn.p4_mu j,
+        p4_aux := fun j => Xnext.p4_aux j - Xn.p4_aux j }
+      - dot4 N M D4 Xhat Drift
+      - dot4 N M D4 Xhat xi_step =
+     dot4 N M D4 Xhat
+      { p4_w := fun j => Xnext.p4_w j - (Xn.p4_w j + Drift.p4_w j + xi_step.p4_w j),
+        p4_pi := fun j => Xnext.p4_pi j - (Xn.p4_pi j + Drift.p4_pi j + xi_step.p4_pi j),
+        p4_mu := fun j => Xnext.p4_mu j - (Xn.p4_mu j + Drift.p4_mu j + xi_step.p4_mu j),
+        p4_aux := fun j => Xnext.p4_aux j - (Xn.p4_aux j + Drift.p4_aux j + xi_step.p4_aux j) }) := by
+  dsimp only
+  have h17 := eq17_traj_2d_fourier_hst_completion_of_squares
+    Hdd Hdt Htt uD utau yD ytau hdet
+  dsimp only at h17
+  refine ⟨h17.2.1, h17.2.2, ?_⟩
+  exact eq42_post_hst_4sec_phase_grouping N M D4 Xn Xnext Xhat Drift xi_step
 
 end V0037Cert

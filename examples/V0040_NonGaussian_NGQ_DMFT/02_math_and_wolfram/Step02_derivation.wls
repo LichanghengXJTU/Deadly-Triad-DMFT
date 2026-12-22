@@ -1,10 +1,10 @@
 Gw = rho*Delta;
 Gpi = rho*Delta*Ract/sigpi^2;
-FwTrace = feta*rho*Delta*phi;
-FpiTrace = Fcur*rho*Delta*Ract*psi/sigpi^2;
-FwBase = feta*Gw*phi;
-FpiBase = Fcur*Gpi*psi;
-AssertZero["ngq_step02_trace_force_factorization", Simplify[(FwTrace - FwBase)*FpiTrace + FwBase*(FpiTrace - FpiBase)]];
-Frec = inext + gamma*rho*Fcur;
-Kdiff = (Frec - inext)*(Frec + inext) - 2*gamma*rho*inext*Fcur - gamma^2*rho^2*Fcur^2;
-AssertZero["ngq_step02_kesten_recursion_step", Simplify[Kdiff]];
+FwRaw = feta*rho*Delta;
+FpiRaw = Fcur*rho*Delta*Ract/sigpi^2;
+FwFactor = feta*Gw;
+FpiFactor = Fcur*Gpi;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[(FwRaw - FwFactor) + sigpi^2*(FpiRaw - FpiFactor)]];
+KestenLeft = (inext + gamma*rho*Fcur)^2;
+KestenRight = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[KestenLeft - KestenRight]];

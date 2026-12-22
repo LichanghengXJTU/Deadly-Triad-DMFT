@@ -1,57 +1,44 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Fixpoint batchR (n : nat) : R :=
-  match n with
-  | O => 0
-  | S k => batchR k + 1
-  end.
-
-Fixpoint sumBatch (n : nat) (f : nat -> R) : R :=
-  match n with
-  | O => 0
-  | S k => sumBatch k f + f k
-  end.
-
-Definition Spair (h A L : R) : R := - (h * A) + L.
-
-Definition SAC (L Lx : R) : R := - L + Lx.
-
-Definition SGA (h S_kin A : R) : R := S_kin - h * A.
-
-Lemma sumBatch_affine_var :
-  forall (n : nat) (a S : R) (LO : nat -> R),
-    sumBatch n (fun b => a * S - a * LO b) =
-    batchR n * (a * S) - a * sumBatch n LO.
-Proof.
-  induction n as [| n IH]; intros a S LO.
-  - simpl. ring.
-  - simpl. rewrite IH. ring.
-Qed.
-
-Lemma macro_three_part_cancel_batch :
-  forall (B : nat) (a h S_kin A L : R) (LO : nat -> R),
-    batchR B * a = 1 ->
-    Spair h A L + SAC L (a * sumBatch B LO) +
-      sumBatch B (fun b => a * S_kin - a * LO b) =
-    SGA h S_kin A.
-Proof.
-  intros B a h S_kin A L LO Hba.
-  unfold Spair, SAC, SGA.
-  rewrite sumBatch_affine_var.
-  assert (Hsk : batchR B * (a * S_kin) = S_kin).
-  { rewrite <- Rmult_assoc. rewrite Hba. ring. }
-  rewrite Hsk.
-  ring.
-Qed.
-
 Theorem v0013_step06_macro_action_three_part_split :
-  forall (B : nat) (a S_kin A L : R) (LO : nat -> R),
-    batchR B * a = 1 ->
-    Spair (1 / 2) A L + SAC L (a * sumBatch B LO) +
-      sumBatch B (fun b => a * S_kin - a * LO b) =
-    SGA (1 / 2) S_kin A.
+  forall (N M B : nat) (KB : KernelBlocks)
+         (inv_sN inv_sM gamma kw kpi kmu : R)
+         (w_R : Vec) (X Xhat : Param3)
+         (yD ytau Fw Fpi Fmu : nat -> R)
+         (OP : CollectiveOP) (L : ConjugateOP),
+    (0 < B)%nat ->
+    let B_r := INR B in
+    let cw := kw / sqrt B_r in
+    let cpi := kpi / sqrt B_r in
+    let cmu := kmu / sqrt B_r in
+    H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+    B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+    B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+    B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+    B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+    B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+    S_collective_pair B_r OP L +
+    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b =>
+      S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b =>
+      S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma
+        cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros B a S_kin A L LO Hba.
-  exact (macro_three_part_cancel_batch B a (1 / 2) S_kin A L LO Hba).
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat
+         yD ytau Fw Fpi Fmu OP L HB.
+  exact (eq12_macro_action_three_part_split
+           N M B KB inv_sN inv_sM gamma kw kpi kmu
+           w_R X Xhat yD ytau Fw Fpi Fmu OP L HB).
 Qed.

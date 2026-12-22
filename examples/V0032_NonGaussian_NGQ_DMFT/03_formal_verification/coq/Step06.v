@@ -1,142 +1,38 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition step06_qform (N : nat) (Q : nat -> Vec) (x y : Vec) : R :=
-  sumN N (fun i => x i * dot N (Q i) y).
-
-Definition step06_barX (B : nat) (X : nat -> Vec) : Vec :=
-  fun i => sumN B (fun b => X b i).
-
-Lemma step06_sumN_mul_const_r : forall (n : nat) (f : nat -> R) (c : R),
-  sumN n (fun i => f i * c) = sumN n f * c.
-Proof.
-  intros n f c.
-  assert (Hext : sumN n (fun i => f i * c) = sumN n (fun i => c * f i)).
-  { apply sumN_ext. intros i Hi. ring. }
-  rewrite Hext.
-  rewrite sumN_scale_l.
-  ring.
-Qed.
-
-Lemma step06_dot_minus : forall (N : nat) (u v w : Vec),
-  dot N u (fun j => v j - w j) = dot N u v - dot N u w.
-Proof.
-  intros N u v w.
-  unfold dot.
-  assert (Hext : sumN N (fun j => u j * (v j - w j)) =
-                 sumN N (fun j => u j * v j - u j * w j)).
-  { apply sumN_ext. intros j Hj. ring. }
-  rewrite Hext.
-  rewrite sumN_minus.
-  reflexivity.
-Qed.
-
-Lemma step06_qform_sum_left : forall (N B : nat) (Q : nat -> Vec)
-  (X : nat -> Vec) (y : Vec),
-  sumN B (fun b => step06_qform N Q (X b) y)
-  = step06_qform N Q (step06_barX B X) y.
-Proof.
-  intros N B Q X y.
-  unfold step06_qform, step06_barX.
-  rewrite sumN_comm.
-  apply sumN_ext. intros i Hi.
-  rewrite step06_sumN_mul_const_r.
-  reflexivity.
-Qed.
-
-Lemma step06_qform_right_sub : forall (N : nat) (Q : nat -> Vec)
-  (x v w : Vec),
-  step06_qform N Q x (fun j => v j - w j)
-  = step06_qform N Q x v - step06_qform N Q x w.
-Proof.
-  intros N Q x v w.
-  unfold step06_qform.
-  assert (Hext : sumN N
-       (fun i => x i * dot N (Q i) (fun j => v j - w j))
-    = sumN N
-       (fun i => x i * dot N (Q i) v - x i * dot N (Q i) w)).
-  { apply sumN_ext. intros i Hi.
-    rewrite step06_dot_minus. ring. }
-  rewrite Hext.
-  rewrite sumN_minus.
-  reflexivity.
-Qed.
-
-Lemma step06_cross_identity : forall (N B : nat) (Q : nat -> Vec)
-  (X : nat -> Vec),
-  sumN B (fun b => step06_qform N Q (X b)
-            (fun i => step06_barX B X i - X b i))
-  = step06_qform N Q (step06_barX B X) (step06_barX B X)
-    - sumN B (fun b => step06_qform N Q (X b) (X b)).
-Proof.
-  intros N B Q X.
-  assert (Hext : sumN B
-       (fun b => step06_qform N Q (X b)
-          (fun i => step06_barX B X i - X b i))
-    = sumN B
-       (fun b => step06_qform N Q (X b) (step06_barX B X)
-                 - step06_qform N Q (X b) (X b))).
-  { apply sumN_ext. intros b Hb.
-    rewrite step06_qform_right_sub.
-    reflexivity. }
-  rewrite Hext.
-  rewrite sumN_minus.
-  rewrite step06_qform_sum_left.
-  reflexivity.
-Qed.
-
-Definition step06_S_pair (N B : nat) (Q : nat -> Vec) (C : R)
-    (X : nat -> Vec) : R :=
-  (1 / (2 * INR B)) *
-    step06_qform N Q (step06_barX B X) (step06_barX B X) + C.
-
-Definition step06_S_AC (N B : nat) (Q : nat -> Vec) (C : R)
-    (X : nat -> Vec) : R :=
-  - ((1 / (2 * INR B)) *
-      sumN B (fun b => step06_qform N Q (X b) (X b))) - C.
-
-Definition step06_S_traj (N B : nat) (Q : nat -> Vec) (SGA : nat -> R)
-    (X : nat -> Vec) (b : nat) : R :=
-  SGA b - (1 / (2 * INR B)) *
-    step06_qform N Q (X b) (fun i => step06_barX B X i - X b i).
-
-Lemma step06_split_algebra : forall (k b d c s : R),
-  (k * b + c) + (- (k * d) - c) + (s - k * (b - d)) = s.
-Proof.
-  intros k b d c s.
-  ring.
-Qed.
-
 Theorem v0032_ngq_step06_weighted_macro_split :
-  forall (N B : nat) (Q : nat -> Vec) (X : nat -> Vec)
-         (SGA : nat -> R) (C : R),
+  forall (N M B : nat) (KB : KernelBlocks)
+    (inv_sN inv_sM gamma kw kpi kmu : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (yD ytau Fw Fpi Fmu : nat -> R)
+    (OP : CollectiveOP) (L : ConjugateOP),
   (0 < B)%nat ->
-  step06_S_pair N B Q C X + step06_S_AC N B Q C X +
-    sumN B (fun b => step06_S_traj N B Q SGA X b)
-  = sumN B SGA.
+  let B_r := INR B in
+  let cw := kw / sqrt B_r in
+  let cpi := kpi / sqrt B_r in
+  let cmu := kmu / sqrt B_r in
+  H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+  H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+  H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+  U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+  U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+  U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+  U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+  U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+  U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+  B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+  B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+  B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+  B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+  B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+  B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+  S_collective_pair B_r OP L +
+  S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+  sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+  sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros N B Q X SGA C HB.
-  unfold step06_S_pair, step06_S_AC, step06_S_traj.
-  set (k := 1 / (2 * INR B)).
-  set (bq := step06_qform N Q (step06_barX B X) (step06_barX B X)).
-  set (dd := sumN B (fun b => step06_qform N Q (X b) (X b))).
-  set (ss := sumN B SGA).
-  assert (Hcross : sumN B (fun b => step06_qform N Q (X b)
-        (fun i => step06_barX B X i - X b i)) = bq - dd).
-  { unfold bq, dd. apply step06_cross_identity. }
-  assert (Htraj : sumN B (fun b => SGA b - k *
-        step06_qform N Q (X b)
-          (fun i => step06_barX B X i - X b i))
-      = ss - k * sumN B (fun b =>
-          step06_qform N Q (X b)
-            (fun i => step06_barX B X i - X b i))).
-  { unfold ss.
-    rewrite sumN_minus.
-    rewrite sumN_scale_l.
-    reflexivity. }
-  rewrite Htraj.
-  rewrite Hcross.
-  apply step06_split_algebra.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L.
+  exact (eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L).
 Qed.

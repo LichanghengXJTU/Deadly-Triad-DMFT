@@ -6,46 +6,52 @@ namespace V0026Cert
 
 open DMFTFoundations
 
+def step05_toParam3 (X : Param4) : Param3 :=
+  { p_w := X.p4_w, p_pi := X.p4_pi, p_mu := X.p4_mu }
+
 theorem v0026_step05_grouped_order_parameters
-    (kc ka epsf Gw Gpi Geta Fmu : ℝ)
-    (hw hp hm he xw xp xe rW rT rE : ℝ) :
-    let Fw : ℝ := kc * Gw
-    let Fpi : ℝ := ka * Gpi
-    let Feta : ℝ := epsf * Geta
-    (Fw * Fpi = (kc * ka) * (Gw * Gpi)) ∧
-    (Fw * Fw = kc ^ 2 * Gw ^ 2) ∧
-    (Fpi * Fpi = ka ^ 2 * Gpi ^ 2) ∧
-    (Feta * Feta = epsf ^ 2 * Geta ^ 2) ∧
-    (Fw * Feta = (kc * epsf) * (Gw * Geta)) ∧
-    (Fpi * Feta = (ka * epsf) * (Gpi * Geta)) ∧
-    (-(1 / 2) * (Fw * hw + Fpi * hp + Fmu * hm + Feta * he
-          - xw * rW - xp * rT - xe * rE) ^ 2
-      =
-      -(1 / 2) * ((Fw * Fw) * hw ^ 2 + (Fpi * Fpi) * hp ^ 2
-          + (Fmu * Fmu) * hm ^ 2 + (Feta * Feta) * he ^ 2
-          + 2 * (Fw * Fpi) * hw * hp + 2 * (Fw * Fmu) * hw * hm
-          + 2 * (Fw * Feta) * hw * he + 2 * (Fpi * Fmu) * hp * hm
-          + 2 * (Fpi * Feta) * hp * he + 2 * (Fmu * Feta) * hm * he)
-      + ((Fw * rW) * hw * xw + (Fw * rT) * hw * xp + (Fw * rE) * hw * xe
-          + (Fpi * rW) * hp * xw + (Fpi * rT) * hp * xp + (Fpi * rE) * hp * xe
-          + (Fmu * rW) * hm * xw + (Fmu * rT) * hm * xp + (Fmu * rE) * hm * xe
-          + (Feta * rW) * he * xw + (Feta * rT) * he * xp + (Feta * rE) * he * xe)
-      - (1 / 2) * ((rW * rW) * xw ^ 2 + (rT * rT) * xp ^ 2
-          + (rE * rE) * xe ^ 2 + 2 * (rW * rT) * xw * xp
-          + 2 * (rW * rE) * xw * xe + 2 * (rT * rE) * xp * xe)) := by
-  dsimp only
-  constructor
-  · ring
-  constructor
-  · ring
-  constructor
-  · ring
-  constructor
-  · ring
-  constructor
-  · ring
-  constructor
-  · ring
-  · ring
+    (N M B : ℕ) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ)
+    (w_R : Vec) (X Xhat : Param4)
+    (kc ka Gw Gpi : ℕ → ℝ)
+    (eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp : ℝ)
+    (hsp2 : sig_pi2 ≠ 0) :
+    (S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R
+        (step05_toParam3 X) (step05_toParam3 Xhat) =
+      (-(1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R (step05_toParam3 X).p_w
+        - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (step05_toParam3 X).p_w (step05_toParam3 X).p_pi (step05_toParam3 X).p_mu
+        - (1 / 2) * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) (step05_toParam3 X).p_pi (step05_toParam3 X).p_mu)
+      + (-(cw * Fw) * yD * r_wD N KB inv_sN gamma w_R (step05_toParam3 X).p_w (step05_toParam3 Xhat).p_w
+        - (cw * Fw) * ytau * r_wtau N M KB inv_sM (step05_toParam3 Xhat).p_w (step05_toParam3 X).p_pi (step05_toParam3 X).p_mu
+        - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R (step05_toParam3 X).p_w (step05_toParam3 Xhat).p_pi
+        - (cpi * Fpi) * ytau * r_pitau M KB inv_sM (step05_toParam3 X).p_pi (step05_toParam3 X).p_mu (step05_toParam3 Xhat).p_pi
+        - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R (step05_toParam3 X).p_w (step05_toParam3 Xhat).p_mu
+        - (cmu * Fmu) * ytau * r_mutau M KB inv_sM (step05_toParam3 X).p_pi (step05_toParam3 X).p_mu (step05_toParam3 Xhat).p_mu)
+      + (-(1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N KB.mat_pp (step05_toParam3 Xhat).p_w (step05_toParam3 Xhat).p_w
+        - (1 / 2) * cpi ^ 2 * (Fpi * Fpi) * blin M M KB.mat_ss (step05_toParam3 Xhat).p_pi (step05_toParam3 Xhat).p_pi
+        - (1 / 2) * cmu ^ 2 * (Fmu * Fmu) * blin M M KB.mat_ss (step05_toParam3 Xhat).p_mu (step05_toParam3 Xhat).p_mu
+        - cw * cpi * (Fw * Fpi) * blin N M KB.mat_ppsi (step05_toParam3 Xhat).p_w (step05_toParam3 Xhat).p_pi
+        - cw * cmu * (Fw * Fmu) * blin N M KB.mat_ppsi (step05_toParam3 Xhat).p_w (step05_toParam3 Xhat).p_mu
+        - cpi * cmu * (Fpi * Fmu) * blin M M KB.mat_ss (step05_toParam3 Xhat).p_pi (step05_toParam3 Xhat).p_mu)) ∧
+    (sumN B (fun b => (kc b * Gw b) ^ 2) = sumN B (fun b => kc b ^ 2 * Gw b ^ 2)) ∧
+    (sumN B (fun b => (ka b * Gpi b) ^ 2) = sumN B (fun b => ka b ^ 2 * Gpi b ^ 2)) ∧
+    (let eps_f := (i_sp - f_sp) + gamma * rho * f_s
+     let h_w := eta_w * kc_v * rho * delta
+     let h_pi := (eta_pi / sig_pi2) * ka_v * rho * delta * R_act
+     let h_eta := eta_f * eps_f
+     (h_eta ^ 2 = (eta_f ^ 2) * ((i_sp - f_sp) ^ 2 + 2 * gamma * rho * f_s * (i_sp - f_sp) + (gamma ^ 2) * (rho ^ 2) * (f_s ^ 2))) ∧
+     (h_w * h_eta = (eta_w * eta_f) * (kc_v * rho * delta * (i_sp - f_sp) + gamma * kc_v * (rho ^ 2) * delta * f_s)) ∧
+     (h_pi * h_eta = (eta_pi * eta_f / sig_pi2) * (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma * ka_v * (rho ^ 2) * delta * R_act * f_s))) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact eq11_S_GA_grouped_by_order_parameters N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R
+      (step05_toParam3 X) (step05_toParam3 Xhat)
+  · apply sumN_ext
+    intro b hb
+    ring
+  · apply sumN_ext
+    intro b hb
+    ring
+  · exact eq38_learned_4sector_coupled_second_moment_expansion
+      eta_w eta_pi eta_f sig_pi2 kc_v ka_v rho delta R_act i_sp f_s f_sp gamma hsp2
 
 end V0026Cert

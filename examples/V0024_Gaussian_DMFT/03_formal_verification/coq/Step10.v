@@ -1,1 +1,69 @@
-From Coq Require Import Reals Lra Psatz. Open Scope R_scope. Theorem v0024_step10_closed_macro_evolution_and_symmetry : forall (B A P Q bb p0 p1 m0 m1 W0 W1 cbar phi psi V q r a11 a12 a21 a22 p11 p12 p22 : R), B <> 0 -> p0 + p1 = 1 -> cbar = p0 * m0 + p1 * m1 -> (P + P * A + A * P + (1 / B) * (Q - bb) + ((B - 1) / B) * (A * P * A) = (1 + A) * P * (1 + A) + (1 / B) * (Q - bb - A * P * A)) /\ (p0 * (W0 + (m0 - cbar) ^ 2) + p1 * (W1 + (m1 - cbar) ^ 2) = p0 * (W0 + m0 ^ 2) + p1 * (W1 + m1 ^ 2) - cbar ^ 2) /\ ((1 / B) * (p0 + (B - 1) * r + q) = p0 / B + ((B - 1) / B) * r + q / B) /\ ((phi * V * psi) * (phi * V * psi) = (phi * phi) * (V * V) * (psi * psi)) /\ ((a11 * p11 + a12 * p12) * a21 + (a11 * p12 + a12 * p22) * a22 = (a21 * p11 + a22 * p12) * a11 + (a21 * p12 + a22 * p22) * a12). Proof. intros B A P Q bb p0 p1 m0 m1 W0 W1 cbar phi psi V q r a11 a12 a21 a22 p11 p12 p22 HB Hp Hc. repeat split. - field; lra. - rewrite Hc. replace p1 with (1 - p0) by lra. ring. - field; lra. - ring. - ring. Qed.
+From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+Open Scope R_scope.
+
+Theorem v0024_step10_closed_macro_evolution_and_symmetry :
+  (forall (D B : nat) (P A Q1 : Mat) (bbar : Vec) (i k : nat),
+     (0 < B)%nat ->
+     (i < D)%nat ->
+     (k < D)%nat ->
+     (forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r) ->
+     let B_r := INR B in
+     let R_mat := mat_mul D P (mat_trans A) in
+     let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+     let bbT := mat_outer bbar bbar in
+     let I_p_A := mat_add mat_id A in
+     let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+     (P i k + R_mat i k + mat_trans R_mat i k + (1 / B_r) * (Q1 i k - bbT i k) +
+      ((B_r - 1) / B_r) * APA i k =
+      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) /\
+     (B = 1%nat ->
+      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+      P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k))
+  /\
+  (forall (D45 : nat) (P45 A_dyn Sigma_step : Mat) (i45 k45 : nat),
+     (i45 < D45)%nat ->
+     (k45 < D45)%nat ->
+     (forall r s, (r < D45)%nat -> (s < D45)%nat -> P45 r s = P45 s r) ->
+     (forall r s, (r < D45)%nat -> (s < D45)%nat -> Sigma_step r s = Sigma_step s r) ->
+     let P_next := mat_add (mat_mul D45 (mat_mul D45 A_dyn P45) (mat_trans A_dyn)) Sigma_step in
+     mat_trans P_next i45 k45 = P_next i45 k45)
+  /\
+  (forall (S_cnt : nat) (p0 p1 : Vec) (mu0 mu1 : nat -> Vec)
+          (W0 W1 : nat -> Mat) (i34 k34 : nat),
+     sumN S_cnt (fun s => p0 s + p1 s) = 1 ->
+     let cbar := fun r => sumN S_cnt (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+     sumN S_cnt (fun s =>
+       p0 s * (W0 s i34 k34 + mu0 s i34 * mu0 s k34) +
+       p1 s * (W1 s i34 k34 + mu1 s i34 * mu1 s k34)) - cbar i34 * cbar k34 =
+     sumN S_cnt (fun s =>
+       p0 s * (W0 s i34 k34 + (mu0 s i34 - cbar i34) * (mu0 s k34 - cbar k34)) +
+       p1 s * (W1 s i34 k34 + (mu1 s i34 - cbar i34) * (mu1 s k34 - cbar k34))))
+  /\
+  (forall (B37 : nat) (c_start : Vec) (h_step : nat -> Vec) (i37 j37 : nat),
+     let C_B := acc_prefix B37 h_step in
+     (c_start i37 + C_B i37) * (c_start j37 + C_B j37) =
+     c_start i37 * c_start j37 + c_start i37 * C_B j37 + C_B i37 * c_start j37 +
+     sumN B37 (fun k37 =>
+       acc_prefix k37 h_step i37 * h_step k37 j37 +
+       h_step k37 i37 * acc_prefix k37 h_step j37 +
+       h_step k37 i37 * h_step k37 j37))
+  /\
+  (forall (S32 N32 : nat) (inv_N32 : R) (Phi M1 M2 : Mat),
+     let P1 := span_cov S32 N32 inv_N32 Phi M1 in
+     let P2 := span_cov S32 N32 inv_N32 Phi M2 in
+     let K := gram_from_Phi N32 inv_N32 Phi in
+     frob_inner N32 P1 P2 =
+     sumN S32 (fun s1 =>
+       sumN S32 (fun s2 =>
+         sumN S32 (fun t1 =>
+           sumN S32 (fun t2 =>
+             K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2))))).
+Proof.
+  repeat match goal with |- _ /\ _ => split end.
+  - exact eq30_macroscopic_noise_covariance_evolution_equivalence.
+  - exact eq45_closed_canonical_covariance_lyapunov_symmetry.
+  - exact eq34_two_phase_state_conditional_total_covariance.
+  - exact eq37_markov_intra_batch_forward_backward_bridge_identity.
+  - exact eq32_highdim_frobenius_gram_isometry.
+Qed.

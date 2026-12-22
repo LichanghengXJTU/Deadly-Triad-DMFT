@@ -1,78 +1,37 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Record V0009_Terms := V0009_mk {
-  V0009_H_DD : R;
-  V0009_H_Dtau : R;
-  V0009_H_tautau : R;
-  V0009_U_wD : R;
-  V0009_U_wtau : R;
-  V0009_U_piD : R;
-  V0009_U_pitau : R;
-  V0009_U_muD : R;
-  V0009_U_mutau : R;
-  V0009_Q_ww : R;
-  V0009_Q_pipi : R;
-  V0009_Q_mumu : R;
-  V0009_Q_wpi : R;
-  V0009_Q_wmu : R;
-  V0009_Q_pimu : R
-}.
-
-Fixpoint V0009_sumN (n : nat) (f : nat -> R) : R :=
-  match n with
-  | O => 0
-  | S k => V0009_sumN k f + f k
-  end.
-
-Definition V0009_dot (L OP : V0009_Terms) : R :=
-  V0009_H_DD L * V0009_H_DD OP +
-  V0009_H_Dtau L * V0009_H_Dtau OP +
-  V0009_H_tautau L * V0009_H_tautau OP +
-  V0009_U_wD L * V0009_U_wD OP +
-  V0009_U_wtau L * V0009_U_wtau OP +
-  V0009_U_piD L * V0009_U_piD OP +
-  V0009_U_pitau L * V0009_U_pitau OP +
-  V0009_U_muD L * V0009_U_muD OP +
-  V0009_U_mutau L * V0009_U_mutau OP +
-  V0009_Q_ww L * V0009_Q_ww OP +
-  V0009_Q_pipi L * V0009_Q_pipi OP +
-  V0009_Q_mumu L * V0009_Q_mumu OP +
-  V0009_Q_wpi L * V0009_Q_wpi OP +
-  V0009_Q_wmu L * V0009_Q_wmu OP +
-  V0009_Q_pimu L * V0009_Q_pimu OP.
-
-Definition V0009_lag (N : nat) (L OP : nat -> V0009_Terms) : R :=
-  V0009_sumN N (fun n => V0009_dot (L n) (OP n)).
-
-Definition V0009_pair (ii2 : R) (N : nat) (L OP : nat -> V0009_Terms) : R :=
-  ii2 * V0009_lag N L OP.
-
-Definition V0009_ac (ii2 SGAsum : R) (N : nat)
-           (L OPHat : nat -> V0009_Terms) : R :=
-  SGAsum - ii2 * V0009_lag N L OPHat.
-
-Definition V0009_traj (ii2 : R) (N : nat)
-           (L OP OPHat : nat -> V0009_Terms) : R :=
-  ii2 * V0009_lag N L OPHat - ii2 * V0009_lag N L OP.
-
-Lemma v0009_cancel : forall a b s : R, a + (s - b) + (b - a) = s.
+Theorem v0009_step06_macro_action_three_part_split
+  (N M B : nat) (KB : KernelBlocks)
+  (inv_sN inv_sM gamma kw kpi kmu : R)
+  (w_R : Vec) (X Xhat : Param3)
+  (yD ytau Fw Fpi Fmu : nat -> R)
+  (OP : CollectiveOP) (L : ConjugateOP) :
+  (0 < B)%nat ->
+  let B_r := INR B in
+  let cw := kw / sqrt B_r in
+  let cpi := kpi / sqrt B_r in
+  let cmu := kmu / sqrt B_r in
+  H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+  H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+  H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+  U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+  U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+  U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+  U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+  U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+  U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+  B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+  B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+  B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+  B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+  B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+  B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+  S_collective_pair B_r OP L +
+  S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+  sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+  sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros a b s.
-  ring.
-Qed.
-
-Theorem v0009_step06_macro_action_three_part_split :
-  forall (N B : nat) (SGA : nat -> R) (ii2 : R)
-         (L OP OPHat : nat -> V0009_Terms),
-    V0009_pair ii2 N L OP +
-    V0009_ac ii2 (V0009_sumN B SGA) N L OPHat +
-    V0009_traj ii2 N L OP OPHat =
-    V0009_sumN B SGA.
-Proof.
-  intros N B SGA ii2 L OP OPHat.
-  unfold V0009_pair, V0009_ac, V0009_traj.
-  apply v0009_cancel.
+  exact (eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L).
 Qed.

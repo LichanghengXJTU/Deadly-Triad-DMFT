@@ -1,93 +1,137 @@
-# Finished Configurations
+# Certified Deadly Triad DMFT Showcase Configurations (`V0001`--`V0132`)
 
-Deadly Triad - DMFT is completing 1584 off-policy reinforcement learning configurations. This release includes the derivations, proofs, and GPU results for `V0001`–`V0040`. The audit manifest in each configuration records the isolated agent calls (`shared_history_messages == 0`, `allow_locked_fallback == false`).
+Total certified configurations exported: **131** (104 conditions each, $N = 10{,}000 \times R = 10{,}000$ FP64).
 
-## Per-Configuration Artifact Layout
-
-Each example folder is organized into 6 deterministic stages:
-
-```text
-Vxxxx_<Route>_DMFT/
-├── 00_audit/
-│   ├── agent_isolation_manifest.json    # Cryptographic SHA-256 prompt/output hashes & zero-history proof for all 34/37 isolated agents
-│   ├── workflow_run_manifest.json       # Full configuration spec, DMFT route, verification flags, and GPU aggregate error metrics
-│   └── workflow_console.log             # Archival dual-lane execution transcript
-├── 01_microscopic_equations/
-│   ├── Vxxxx_microscopic_equations.json # Symbol- & structurally-validated microscopic RL equations (6 to 10 equations)
-│   └── Vxxxx_microscopic_equations.tex  # LaTeX microscopic equation sheet
-├── 02_math_and_wolfram/
-│   ├── Step01_conclusion.tex            # ... through Step10 (Gaussian) or Step11 (NGQ)
-│   ├── Step01_derivation.wls            # Wolfram symbolic verification script (Anti-Tautology + 3-point rational spot-checks)
-│   └── Step01_verified.json             # Stepwise causal chain metadata & verified Wolfram assertion logs
-├── 03_formal_verification/
-│   ├── lean4/
-│   │   ├── ActiveProof/Step01.lean      # ... through Step10/11.lean (0 sorry, 0 custom axioms)
-│   │   ├── MasterChain_Vxxxx_DMFT.lean  # End-to-end multi-sector Lean 4.15 master theorem
-│   │   └── verification_log.txt         # Full Lean 4 build & `#print axioms` kernel audit log
-│   └── coq/
-│       ├── Step01.v                     # ... through Step10/11.v (0 Admitted, 0 custom Axioms)
-│       ├── MasterChain_Vxxxx_DMFT.v     # End-to-end Coq 8.20.1 master theorem
-│       └── verification_log.txt         # Full `coqc` + standalone `coqchk -silent -o` kernel audit log
-├── 04_compute_and_curves/
-│   ├── micro_mc_impl.py                 # Synthesized 10,000-dimension x 10,000-trajectory Microscopic Monte Carlo module
-│   ├── macro_dmft_impl.py               # Synthesized closed Macroscopic DMFT solver (isolated from micro_mc_impl.py)
-│   ├── remote_grid_runner.py            # 7-suite, 104-condition GPU benchmark & 16 contrast-line evaluator
-│   ├── deadly_triad_grid.json           # Frozen 104-condition experimental grid specification
-│   └── results/
-│       ├── Vxxxx_macro_vs_micro_verification.png  # 4-panel verification summary (S1 4x4, trajectories, stratified regimes, 1/sqrt(N) scaling)
-│       ├── Vxxxx_contrast_lines_panels.png        # 16-panel single-variable contrast lines (Solid = 10k Micro MC, Dashed = Macro DMFT)
-│       ├── Vxxxx_master_compute_summary.json      # Full quantitative summary across all 7 suites & 104 conditions
-│       ├── Vxxxx_grid_all_conditions_metrics.csv  # Per-condition relative L2 & Frobenius error table
-│       ├── Vxxxx_contrast_lines_index.json        # Structured index for CL01..CL16
-│       └── Vxxxx_macro_micro_averaged_curves.json # Step-by-step macroscopic vs. 10k-microscopic curves across T=1000 transitions
-└── 05_pdf_derivation/
-    ├── Vxxxx_DMFT_Derivation_Conclusions.tex      # Locked formula-slot LaTeX source
-    └── Vxxxx_DMFT_Derivation_Conclusions.pdf      # Compiled end-to-end mathematical derivation PDF
-```
-
-## Results for `V0001`–`V0040`
-
-All 40 configurations (`31` `GAUSSIAN_10_STEP` and `9` `NGQ_11_STEP` emphatic-trace configurations) pass Wolfram symbolic verification, Lean 4.15 (`0 sorry`), Coq 8.20.1 (`0 Admitted` + `coqchk`), 104-condition GPU evaluation (baseline $N = 10{,}000$, $R = 10{,}000$), and local `pdflatex` compilation. Full tabular metrics are also available in [`../data/v0001_v0040_certified_benchmark.csv`](../data/v0001_v0040_certified_benchmark.csv).
-
-| Config | Tuple `(Obj, Solv, Beh, Samp, kc, ka)` | Route | Steps | S1 4x4 Dyn L2 | S1 4x4 Noise Frob | Global-$C^2$ Dyn L2 | Global-$C^2$ Noise Frob |
-| --- | --- | --- | :---: | :---: | :---: | :---: | :---: |
-| `V0001` | `(J, TD, A, I, unit, unit)` | Gaussian | 10 | 0.31% | 3.00% | 0.18% | 3.86% |
-| `V0002` | `(J, TD, A, I, unit, fixed)` | Gaussian | 10 | 0.29% | 2.89% | 0.18% | 3.82% |
-| `V0003` | `(J, TD, A, I, unit, exact)` | Gaussian | 10 | 0.32% | 2.97% | 0.18% | 3.88% |
-| `V0004` | `(J, TD, A, I, unit, learned)` | Gaussian | 10 | 0.33% | 3.26% | 0.19% | 4.04% |
-| `V0005` | `(J, TD, A, I, fixed, unit)` | Gaussian | 10 | 0.35% | 2.95% | 0.18% | 3.79% |
-| `V0006` | `(J, TD, A, I, fixed, fixed)` | Gaussian | 10 | 0.33% | 2.88% | 0.18% | 3.72% |
-| `V0007` | `(J, TD, A, I, fixed, exact)` | Gaussian | 10 | 0.35% | 2.89% | 0.18% | 3.80% |
-| `V0008` | `(J, TD, A, I, fixed, learned)` | Gaussian | 10 | 0.37% | 3.39% | 0.19% | 4.00% |
-| `V0009` | `(J, TD, A, I, exact, unit)` | Gaussian | 10 | 4.18% | 5.19% | 0.20% | 4.47% |
-| `V0010` | `(J, TD, A, I, exact, fixed)` | Gaussian | 10 | 0.28% | 2.75% | 0.21% | 3.88% |
-| `V0011` | `(J, TD, A, I, exact, exact)` | Gaussian | 10 | 0.29% | 3.11% | 0.20% | 3.88% |
-| `V0012` | `(J, TD, A, I, exact, learned)` | Gaussian | 10 | 4.19% | 5.38% | 0.22% | 4.50% |
-| `V0013` | `(J, TD, A, I, learned, unit)` | Gaussian | 10 | 4.16% | 5.08% | 0.20% | 3.60% |
-| `V0014` | `(J, TD, A, I, learned, fixed)` | Gaussian | 10 | 0.30% | 3.16% | 0.20% | 3.31% |
-| `V0015` | `(J, TD, A, I, learned, exact)` | Gaussian | 10 | 0.33% | 3.39% | 0.20% | 3.37% |
-| `V0016` | `(J, TD, A, I, learned, learned)` | Gaussian | 10 | 0.33% | 3.47% | 0.20% | 3.37% |
-| `V0017` | `(J, TD, A, M, unit, unit)` | Gaussian | 10 | 0.96% | 2.24% | 0.51% | 3.16% |
-| `V0018` | `(J, TD, A, M, unit, fixed)` | Gaussian | 10 | 0.96% | 2.28% | 0.51% | 3.53% |
-| `V0019` | `(J, TD, A, M, unit, exact)` | Gaussian | 10 | 0.99% | 2.31% | 0.43% | 3.61% |
-| `V0020` | `(J, TD, A, M, unit, trace)` | NGQ-DMFT | 11 | 1.12% | 2.92% | 1.12% | 2.92% |
-| `V0021` | `(J, TD, A, M, unit, learned)` | Gaussian | 10 | 1.00% | 2.27% | 0.52% | 3.39% |
-| `V0022` | `(J, TD, A, M, fixed, unit)` | Gaussian | 10 | 0.97% | 2.08% | 0.52% | 3.16% |
-| `V0023` | `(J, TD, A, M, fixed, fixed)` | Gaussian | 10 | 0.98% | 2.11% | 0.55% | 3.35% |
-| `V0024` | `(J, TD, A, M, fixed, exact)` | Gaussian | 10 | 0.99% | 2.12% | 0.48% | 3.49% |
-| `V0025` | `(J, TD, A, M, fixed, trace)` | NGQ-DMFT | 11 | 1.12% | 3.04% | 1.21% | 2.71% |
-| `V0026` | `(J, TD, A, M, fixed, learned)` | Gaussian | 10 | 1.00% | 2.10% | 0.56% | 3.47% |
-| `V0027` | `(J, TD, A, M, exact, unit)` | Gaussian | 10 | 0.96% | 2.04% | 0.48% | 4.13% |
-| `V0028` | `(J, TD, A, M, exact, fixed)` | Gaussian | 10 | 0.96% | 2.04% | 0.47% | 4.03% |
-| `V0029` | `(J, TD, A, M, exact, exact)` | Gaussian | 10 | 0.97% | 2.06% | 0.45% | 4.60% |
-| `V0030` | `(J, TD, A, M, exact, trace)` | NGQ-DMFT | 11 | 1.00% | 2.34% | 1.17% | 2.34% |
-| `V0031` | `(J, TD, A, M, exact, learned)` | Gaussian | 10 | 0.98% | 2.11% | 0.49% | 4.17% |
-| `V0032` | `(J, TD, A, M, trace, unit)` | NGQ-DMFT | 11 | 1.18% | 4.03% | 1.67% | 4.10% |
-| `V0033` | `(J, TD, A, M, trace, fixed)` | NGQ-DMFT | 11 | 1.23% | 3.85% | 1.78% | 3.67% |
-| `V0034` | `(J, TD, A, M, trace, exact)` | NGQ-DMFT | 11 | 1.25% | 3.64% | 1.46% | 3.49% |
-| `V0035` | `(J, TD, A, M, trace, trace)` | NGQ-DMFT | 11 | 1.22% | 5.66% | 1.21% | 6.92% |
-| `V0036` | `(J, TD, A, M, trace, learned)` | NGQ-DMFT | 11 | 1.37% | 4.04% | 1.68% | 4.14% |
-| `V0037` | `(J, TD, A, M, learned, unit)` | Gaussian | 10 | 1.00% | 2.33% | 0.54% | 3.57% |
-| `V0038` | `(J, TD, A, M, learned, fixed)` | Gaussian | 10 | 0.99% | 2.33% | 0.52% | 3.67% |
-| `V0039` | `(J, TD, A, M, learned, exact)` | Gaussian | 10 | 1.03% | 2.35% | 0.48% | 3.91% |
-| `V0040` | `(J, TD, A, M, learned, trace)` | NGQ-DMFT | 11 | 1.15% | 3.05% | 1.23% | 2.58% |
+| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 `theta_norm` (%) | S1 `theta_rms` (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `V0001` | `(J,TD,A,I,unit,unit)` | `GAUSSIAN_10_STEP` | 0.3135 | 3.0018 | 1.7453 | 0.2931 | 75 | 0.1816 / 0.5441 | 3.8552 / 5.3897 |
+| `V0002` | `(J,TD,A,I,unit,fixed)` | `GAUSSIAN_10_STEP` | 0.2895 | 2.8939 | 2.0571 | 0.3094 | 75 | 0.1774 / 0.5406 | 3.792 / 5.5187 |
+| `V0003` | `(J,TD,A,I,unit,exact)` | `GAUSSIAN_10_STEP` | 0.3198 | 2.9732 | 1.2206 | 0.2679 | 75 | 0.1815 / 0.6535 | 3.8664 / 5.3529 |
+| `V0004` | `(J,TD,A,I,unit,learned)` | `GAUSSIAN_10_STEP` | 0.3275 | 3.2553 | 1.9127 | 0.3141 | 74 | 0.1878 / 0.6164 | 4.03 / 5.2184 |
+| `V0005` | `(J,TD,A,I,fixed,unit)` | `GAUSSIAN_10_STEP` | 0.3467 | 2.9526 | 1.702 | 0.2902 | 75 | 0.1772 / 0.5578 | 3.7868 / 5.5245 |
+| `V0006` | `(J,TD,A,I,fixed,fixed)` | `GAUSSIAN_10_STEP` | 0.325 | 2.8847 | 2.0486 | 0.2758 | 75 | 0.179 / 0.5501 | 3.7191 / 5.5901 |
+| `V0007` | `(J,TD,A,I,fixed,exact)` | `GAUSSIAN_10_STEP` | 0.3538 | 2.8874 | 1.2639 | 0.2855 | 73 | 0.1799 / 0.6621 | 3.7743 / 5.5136 |
+| `V0008` | `(J,TD,A,I,fixed,learned)` | `GAUSSIAN_10_STEP` | 0.3693 | 3.3983 | 1.9216 | 0.3074 | 75 | 0.1878 / 0.6373 | 4.0046 / 5.5994 |
+| `V0009` | `(J,TD,A,I,exact,unit)` | `GAUSSIAN_10_STEP` | 0.2926 | 2.8799 | 1.0029 | 0.3139 | 75 | 0.2067 / 0.5107 | 3.7615 / 9.9692 |
+| `V0010` | `(J,TD,A,I,exact,fixed)` | `GAUSSIAN_10_STEP` | 0.2753 | 2.7517 | 2.0147 | 0.3558 | 75 | 0.2072 / 0.5098 | 3.8619 / 11.8756 |
+| `V0011` | `(J,TD,A,I,exact,exact)` | `GAUSSIAN_10_STEP` | 0.2911 | 3.1081 | 1.3276 | 0.2736 | 75 | 0.2021 / 0.5423 | 3.8798 / 12.9548 |
+| `V0012` | `(J,TD,A,I,exact,learned)` | `GAUSSIAN_10_STEP` | 0.3074 | 3.1056 | 2.0877 | 0.335 | 74 | 0.2143 / 0.5514 | 4.0135 / 10.5034 |
+| `V0013` | `(J,TD,A,I,learned,unit)` | `GAUSSIAN_10_STEP` | 0.3232 | 3.2999 | 1.7342 | 0.294 | 75 | 0.2022 / 0.6108 | 3.254 / 4.4484 |
+| `V0014` | `(J,TD,A,I,learned,fixed)` | `GAUSSIAN_10_STEP` | 0.3034 | 3.1543 | 2.057 | 0.3119 | 75 | 0.1969 / 0.6052 | 3.3058 / 4.5624 |
+| `V0015` | `(J,TD,A,I,learned,exact)` | `GAUSSIAN_10_STEP` | 0.3276 | 3.3946 | 0.6242 | 0.2679 | 75 | 0.1997 / 0.709 | 3.3585 / 4.5898 |
+| `V0016` | `(J,TD,A,I,learned,learned)` | `GAUSSIAN_10_STEP` | 0.3275 | 3.4739 | 1.9883 | 0.313 | 74 | 0.1994 / 0.6128 | 3.3545 / 4.4386 |
+| `V0017` | `(J,TD,A,M,unit,unit)` | `GAUSSIAN_10_STEP` | 0.9586 | 2.2468 | 9.374 | 0.5378 | 75 | 0.5095 / 1.9335 | 3.1615 / 6.66 |
+| `V0018` | `(J,TD,A,M,unit,fixed)` | `GAUSSIAN_10_STEP` | 0.9647 | 2.2878 | 9.6707 | 0.6828 | 75 | 0.5065 / 1.9258 | 3.5323 / 6.7876 |
+| `V0019` | `(J,TD,A,M,unit,exact)` | `GAUSSIAN_10_STEP` | 0.9894 | 2.3122 | 10.1132 | 1.0334 | 70 | 0.4147 / 1.9866 | 3.5732 / 6.5084 |
+| `V0020` | `(J,TD,A,M,unit,trace)` | `NGQ_11_STEP` | 1.0808 | 2.9187 | 2.0605 | 7.6944 | 15 | 1.1193 / 3.0648 | 2.2817 / 9.454 |
+| `V0021` | `(J,TD,A,M,unit,learned)` | `GAUSSIAN_10_STEP` | 0.9974 | 2.2604 | 9.3289 | 0.6323 | 72 | 0.5248 / 1.9719 | 2.9952 / 6.7599 |
+| `V0022` | `(J,TD,A,M,fixed,unit)` | `GAUSSIAN_10_STEP` | 0.9748 | 2.0751 | 9.4714 | 0.4717 | 75 | 0.5227 / 1.9323 | 3.1606 / 6.6101 |
+| `V0023` | `(J,TD,A,M,fixed,fixed)` | `GAUSSIAN_10_STEP` | 0.9788 | 2.1143 | 9.698 | 0.6294 | 75 | 0.5546 / 1.9225 | 3.3492 / 6.6052 |
+| `V0024` | `(J,TD,A,M,fixed,exact)` | `GAUSSIAN_10_STEP` | 0.9946 | 2.1235 | 10.0359 | 0.9304 | 71 | 0.4464 / 1.9912 | 3.6076 / 6.7919 |
+| `V0025` | `(J,TD,A,M,fixed,trace)` | `NGQ_11_STEP` | 1.1176 | 3.0415 | 2.2303 | 9.3158 | 16 | 1.1865 / 2.9673 | 2.7131 / 15.771 |
+| `V0026` | `(J,TD,A,M,fixed,learned)` | `GAUSSIAN_10_STEP` | 1.0015 | 2.0842 | 9.4398 | 0.6274 | 74 | 0.5642 / 1.9552 | 3.3161 / 7.1565 |
+| `V0027` | `(J,TD,A,M,exact,unit)` | `GAUSSIAN_10_STEP` | 0.9572 | 2.0492 | 10.5784 | 0.677 | 75 | 0.481 / 1.9996 | 4.1373 / 6.4278 |
+| `V0028` | `(J,TD,A,M,exact,fixed)` | `GAUSSIAN_10_STEP` | 0.9616 | 2.0367 | 10.3464 | 0.8309 | 74 | 0.4647 / 1.994 | 3.739 / 6.4508 |
+| `V0029` | `(J,TD,A,M,exact,exact)` | `GAUSSIAN_10_STEP` | 0.9737 | 2.0655 | 9.9433 | 0.5864 | 70 | 0.4162 / 1.9981 | 4.3994 / 6.2468 |
+| `V0030` | `(J,TD,A,M,exact,trace)` | `NGQ_11_STEP` | 1.0042 | 2.3403 | 2.055 | 11.6682 | 16 | 1.13 / 3.0134 | 2.1867 / 7.465 |
+| `V0031` | `(J,TD,A,M,exact,learned)` | `GAUSSIAN_10_STEP` | 0.9851 | 2.0909 | 10.217 | 0.7361 | 73 | 0.4788 / 1.9972 | 4.0651 / 6.592 |
+| `V0032` | `(J,TD,A,M,trace,unit)` | `NGQ_11_STEP` | 1.1844 | 4.0258 | 0.6457 | 0.8523 | 12 | 1.668 / 3.6002 | 4.1033 / 16.0244 |
+| `V0033` | `(J,TD,A,M,trace,fixed)` | `NGQ_11_STEP` | 1.2327 | 3.8531 | 0.6052 | 1.1034 | 10 | 1.7846 / 3.7132 | 3.6661 / 7.8163 |
+| `V0034` | `(J,TD,A,M,trace,exact)` | `NGQ_11_STEP` | 1.2521 | 3.6423 | 0.8063 | 1.0807 | 12 | 1.4555 / 3.3362 | 3.4889 / 7.366 |
+| `V0035` | `(J,TD,A,M,trace,trace)` | `NGQ_11_STEP` | 1.2231 | 5.6616 | 1.5178 | 6.1474 | 13 | 1.2697 / 3.7169 | 6.4802 / 14.6927 |
+| `V0036` | `(J,TD,A,M,trace,learned)` | `NGQ_11_STEP` | 1.3663 | 4.0377 | 0.6754 | 0.9779 | 12 | 1.6837 / 3.6094 | 4.1361 / 15.8066 |
+| `V0037` | `(J,TD,A,M,learned,unit)` | `GAUSSIAN_10_STEP` | 1.0006 | 2.2752 | 9.4446 | 0.5353 | 75 | 0.5407 / 1.9201 | 3.574 / 6.297 |
+| `V0038` | `(J,TD,A,M,learned,fixed)` | `GAUSSIAN_10_STEP` | 0.9946 | 2.2972 | 9.5746 | 0.6478 | 74 | 0.52 / 1.9259 | 3.6848 / 6.4807 |
+| `V0039` | `(J,TD,A,M,learned,exact)` | `GAUSSIAN_10_STEP` | 1.0173 | 2.3731 | 10.1703 | 0.9401 | 71 | 0.4561 / 1.981 | 3.7964 / 6.5939 |
+| `V0040` | `(J,TD,A,M,learned,trace)` | `NGQ_11_STEP` | 1.1548 | 3.0511 | 2.0644 | 7.1249 | 15 | 1.1676 / 3.1351 | 2.2383 / 8.2557 |
+| `V0041` | `(J,TD,A,M,learned,learned)` | `GAUSSIAN_10_STEP` | 1.0005 | 2.2981 | 9.3918 | 0.5158 | 73 | 0.5106 / 1.9533 | 3.5766 / 6.4225 |
+| `V0042` | `(J,TD,A,T,unit,unit)` | `GAUSSIAN_10_STEP` | 0.5011 | 2.1551 | 4.3525 | 0.2795 | 75 | 0.3373 / 1.2992 | 2.6854 / 6.5621 |
+| `V0043` | `(J,TD,A,T,unit,fixed)` | `GAUSSIAN_10_STEP` | 0.5102 | 2.1825 | 3.8906 | 0.2737 | 76 | 0.3455 / 1.2892 | 2.7515 / 6.8388 |
+| `V0044` | `(J,TD,A,T,unit,exact)` | `GAUSSIAN_10_STEP` | 0.5324 | 2.1818 | 4.5294 | 0.3627 | 75 | 0.3369 / 1.3096 | 3.1255 / 6.5161 |
+| `V0045` | `(J,TD,A,T,unit,trace)` | `NGQ_11_STEP` | 0.6681 | 2.399 | 0.3313 | 0.4555 | 31 | 0.5937 / 1.1765 | 2.3785 / 7.2768 |
+| `V0046` | `(J,TD,A,T,unit,learned)` | `GAUSSIAN_10_STEP` | 0.5375 | 2.2439 | 4.0567 | 0.3071 | 75 | 0.3623 / 1.284 | 2.7939 / 6.7548 |
+| `V0047` | `(J,TD,A,T,fixed,unit)` | `GAUSSIAN_10_STEP` | 0.5172 | 2.1816 | 4.3922 | 0.2803 | 75 | 0.3532 / 1.3211 | 2.6331 / 6.5041 |
+| `V0048` | `(J,TD,A,T,fixed,fixed)` | `GAUSSIAN_10_STEP` | 0.5323 | 2.2104 | 3.9286 | 0.2631 | 75 | 0.3501 / 1.3095 | 2.634 / 6.6254 |
+| `V0049` | `(J,TD,A,T,fixed,exact)` | `GAUSSIAN_10_STEP` | 0.5514 | 2.2037 | 4.5094 | 0.3759 | 74 | 0.3509 / 1.3303 | 3.0867 / 6.6527 |
+| `V0050` | `(J,TD,A,T,fixed,trace)` | `NGQ_11_STEP` | 0.6639 | 2.4661 | 0.3596 | 0.4414 | 31 | 0.6399 / 1.1848 | 2.324 / 6.7442 |
+| `V0051` | `(J,TD,A,T,fixed,learned)` | `GAUSSIAN_10_STEP` | 0.5507 | 2.2944 | 4.2355 | 0.3078 | 74 | 0.3644 / 1.2767 | 2.7635 / 6.6229 |
+| `V0052` | `(J,TD,A,T,exact,unit)` | `GAUSSIAN_10_STEP` | 0.5083 | 2.3506 | 4.3609 | 0.28 | 75 | 0.3683 / 1.2963 | 4.0761 / 6.2691 |
+| `V0053` | `(J,TD,A,T,exact,fixed)` | `GAUSSIAN_10_STEP` | 0.5128 | 2.2826 | 3.9541 | 0.2754 | 75 | 0.3697 / 1.289 | 4.0583 / 6.3549 |
+| `V0054` | `(J,TD,A,T,exact,exact)` | `GAUSSIAN_10_STEP` | 0.538 | 2.4165 | 4.4831 | 0.358 | 74 | 0.3585 / 1.3138 | 4.2942 / 10.6261 |
+| `V0055` | `(J,TD,A,T,exact,trace)` | `NGQ_11_STEP` | 0.6825 | 2.3378 | 0.3199 | 0.4454 | 31 | 0.5894 / 1.1897 | 2.417 / 7.0853 |
+| `V0056` | `(J,TD,A,T,exact,learned)` | `GAUSSIAN_10_STEP` | 0.5328 | 2.3799 | 4.2194 | 0.3511 | 74 | 0.3722 / 1.2897 | 4.3205 / 6.4743 |
+| `V0057` | `(J,TD,A,T,trace,unit)` | `NGQ_11_STEP` | 0.8268 | 2.984 | 0.4917 | 0.5141 | 20 | 0.9611 / 1.8717 | 3.5139 / 4.6277 |
+| `V0058` | `(J,TD,A,T,trace,fixed)` | `NGQ_11_STEP` | 0.8206 | 3.1457 | 0.4765 | 0.6142 | 20 | 0.9265 / 1.8706 | 3.4925 / 4.6527 |
+| `V0059` | `(J,TD,A,T,trace,exact)` | `NGQ_11_STEP` | 0.9146 | 3.3749 | 0.4662 | 0.4889 | 19 | 0.9816 / 2.1072 | 3.4233 / 4.813 |
+| `V0060` | `(J,TD,A,T,trace,trace)` | `NGQ_11_STEP` | 0.7018 | 2.6951 | 0.3291 | 0.4254 | 31 | 0.6255 / 1.3507 | 3.0728 / 5.4126 |
+| `V0061` | `(J,TD,A,T,trace,learned)` | `NGQ_11_STEP` | 0.858 | 3.1827 | 0.5648 | 0.5337 | 20 | 1.0112 / 1.6773 | 3.7045 / 4.7344 |
+| `V0062` | `(J,TD,A,T,learned,unit)` | `GAUSSIAN_10_STEP` | 0.5484 | 2.3117 | 4.4828 | 0.2689 | 75 | 0.3611 / 1.2906 | 2.7046 / 6.0785 |
+| `V0063` | `(J,TD,A,T,learned,fixed)` | `GAUSSIAN_10_STEP` | 0.5622 | 2.347 | 4.1623 | 0.2651 | 75 | 0.3522 / 1.2873 | 2.7189 / 6.226 |
+| `V0064` | `(J,TD,A,T,learned,exact)` | `GAUSSIAN_10_STEP` | 0.5805 | 2.3468 | 4.3723 | 0.3732 | 75 | 0.3584 / 1.2903 | 3.3775 / 6.205 |
+| `V0065` | `(J,TD,A,T,learned,trace)` | `NGQ_11_STEP` | 0.6835 | 2.4444 | 0.33 | 0.458 | 31 | 0.6181 / 1.2178 | 2.5492 / 6.7899 |
+| `V0066` | `(J,TD,A,T,learned,learned)` | `GAUSSIAN_10_STEP` | 0.5519 | 2.3552 | 4.1905 | 0.3121 | 75 | 0.3613 / 1.2922 | 2.7162 / 6.3329 |
+| `V0067` | `(J,TD,B,I,unit,unit)` | `GAUSSIAN_10_STEP` | 0.2106 | 3.3942 | 1.4461 | 0.4367 | 79 | 0.165 / 0.5043 | 4.8124 / 6.9086 |
+| `V0068` | `(J,TD,B,I,unit,fixed)` | `GAUSSIAN_10_STEP` | 0.194 | 3.3098 | 1.4655 | 0.4538 | 79 | 0.1661 / 0.513 | 4.6513 / 6.5347 |
+| `V0069` | `(J,TD,B,I,unit,exact)` | `GAUSSIAN_10_STEP` | 0.1931 | 3.5139 | 1.3416 | 0.3515 | 79 | 0.1533 / 0.4925 | 4.4031 / 5.8614 |
+| `V0070` | `(J,TD,B,I,unit,learned)` | `GAUSSIAN_10_STEP` | 0.2131 | 3.4837 | 1.3966 | 0.4489 | 79 | 0.1678 / 0.5091 | 4.7695 / 7.6328 |
+| `V0071` | `(J,TD,B,I,fixed,unit)` | `GAUSSIAN_10_STEP` | 0.2185 | 3.3729 | 1.3848 | 0.4211 | 79 | 0.167 / 0.5281 | 4.4832 / 7.0802 |
+| `V0072` | `(J,TD,B,I,fixed,fixed)` | `GAUSSIAN_10_STEP` | 0.1981 | 3.2531 | 1.4409 | 0.4509 | 79 | 0.1709 / 0.5029 | 4.2843 / 6.4098 |
+| `V0073` | `(J,TD,B,I,fixed,exact)` | `GAUSSIAN_10_STEP` | 0.2032 | 3.4569 | 1.6096 | 0.3671 | 79 | 0.1577 / 0.5265 | 4.0295 / 5.7403 |
+| `V0074` | `(J,TD,B,I,fixed,learned)` | `GAUSSIAN_10_STEP` | 0.2193 | 3.3556 | 0.7591 | 0.4239 | 79 | 0.1697 / 0.5328 | 4.4796 / 6.7954 |
+| `V0075` | `(J,TD,B,I,exact,unit)` | `GAUSSIAN_10_STEP` | 0.2178 | 3.1516 | 1.6435 | 0.4173 | 79 | 0.1802 / 0.4825 | 4.3812 / 7.6275 |
+| `V0076` | `(J,TD,B,I,exact,fixed)` | `GAUSSIAN_10_STEP` | 0.2105 | 3.0552 | 1.5949 | 0.4067 | 79 | 0.183 / 0.4777 | 4.4122 / 6.6329 |
+| `V0077` | `(J,TD,B,I,exact,exact)` | `GAUSSIAN_10_STEP` | 0.1851 | 3.1371 | 1.2672 | 0.3643 | 79 | 0.1645 / 0.48 | 4.4649 / 6.3493 |
+| `V0078` | `(J,TD,B,I,exact,learned)` | `GAUSSIAN_10_STEP` | 0.2193 | 3.2012 | 1.5548 | 0.4005 | 79 | 0.1818 / 0.4909 | 4.4241 / 7.5456 |
+| `V0079` | `(J,TD,B,I,learned,unit)` | `GAUSSIAN_10_STEP` | 0.2086 | 3.4248 | 1.4573 | 0.4374 | 79 | 0.1698 / 0.5088 | 4.3292 / 6.5516 |
+| `V0080` | `(J,TD,B,I,learned,fixed)` | `GAUSSIAN_10_STEP` | 0.1989 | 3.2696 | 1.4764 | 0.4622 | 79 | 0.1707 / 0.5208 | 4.2671 / 6.2864 |
+| `V0081` | `(J,TD,B,I,learned,exact)` | `GAUSSIAN_10_STEP` | 0.1944 | 3.3757 | 1.3385 | 0.3546 | 79 | 0.1578 / 0.4956 | 3.9037 / 5.3053 |
+| `V0082` | `(J,TD,B,I,learned,learned)` | `GAUSSIAN_10_STEP` | 0.2081 | 3.4661 | 1.3993 | 0.442 | 79 | 0.1708 / 0.5092 | 4.3225 / 7.5994 |
+| `V0083` | `(J,TD,B,M,unit,unit)` | `GAUSSIAN_10_STEP` | 0.7459 | 1.9009 | 8.905 | 0.5884 | 79 | 0.3963 / 1.8335 | 5.1102 / 9.27 |
+| `V0084` | `(J,TD,B,M,unit,fixed)` | `GAUSSIAN_10_STEP` | 0.7603 | 1.9073 | 9.3757 | 0.7013 | 79 | 0.4006 / 1.7311 | 4.7793 / 9.0102 |
+| `V0085` | `(J,TD,B,M,unit,exact)` | `GAUSSIAN_10_STEP` | 0.7353 | 2.0078 | 12.4483 | 1.2288 | 79 | 0.3956 / 1.87 | 5.6458 / 9.2639 |
+| `V0086` | `(J,TD,B,M,unit,trace)` | `NGQ_11_STEP` | 0.8521 | 2.1018 | 0.6019 | 0.9523 | 77 | 0.4791 / 1.93 | 5.2548 / 13.0239 |
+| `V0087` | `(J,TD,B,M,unit,learned)` | `GAUSSIAN_10_STEP` | 0.7548 | 1.9765 | 9.0903 | 0.6365 | 79 | 0.3976 / 1.8385 | 5.0573 / 9.2583 |
+| `V0088` | `(J,TD,B,M,fixed,unit)` | `GAUSSIAN_10_STEP` | 0.7149 | 1.9499 | 8.7536 | 0.6477 | 79 | 0.4178 / 1.8695 | 4.9609 / 8.6006 |
+| `V0089` | `(J,TD,B,M,fixed,fixed)` | `GAUSSIAN_10_STEP` | 0.7364 | 1.869 | 9.1854 | 0.8767 | 79 | 0.4206 / 1.725 | 4.9496 / 8.3183 |
+| `V0090` | `(J,TD,B,M,fixed,exact)` | `GAUSSIAN_10_STEP` | 0.7049 | 1.908 | 12.615 | 1.0688 | 79 | 0.418 / 1.9147 | 4.981 / 8.5707 |
+| `V0091` | `(J,TD,B,M,fixed,trace)` | `NGQ_11_STEP` | 0.8468 | 2.2212 | 0.627 | 0.9225 | 76 | 0.5 / 1.9002 | 4.6036 / 10.3258 |
+| `V0092` | `(J,TD,B,M,fixed,learned)` | `GAUSSIAN_10_STEP` | 0.7275 | 2.0415 | 9.04 | 0.7264 | 79 | 0.4188 / 1.8397 | 4.9629 / 8.5869 |
+| `V0093` | `(J,TD,B,M,exact,unit)` | `GAUSSIAN_10_STEP` | 0.7871 | 2.1697 | 8.6822 | 0.6462 | 79 | 0.3967 / 1.675 | 3.3224 / 9.2512 |
+| `V0094` | `(J,TD,B,M,exact,fixed)` | `GAUSSIAN_10_STEP` | 0.8183 | 1.9212 | 8.9781 | 0.7979 | 79 | 0.4005 / 1.668 | 3.3217 / 9.0392 |
+| `V0095` | `(J,TD,B,M,exact,exact)` | `GAUSSIAN_10_STEP` | 0.8097 | 2.386 | 10.8906 | 1.1474 | 79 | 0.3961 / 1.7827 | 5.6557 / 9.2761 |
+| `V0096` | `(J,TD,B,M,exact,trace)` | `NGQ_11_STEP` | 0.9427 | 2.2749 | 0.638 | 0.9688 | 77 | 0.4809 / 1.8664 | 5.426 / 11.3546 |
+| `V0098` | `(J,TD,B,M,trace,unit)` | `NGQ_11_STEP` | 0.9787 | 2.622 | 0.413 | 0.4204 | 68 | 0.6741 / 4.0448 | 3.6616 / 6.7862 |
+| `V0099` | `(J,TD,B,M,trace,fixed)` | `NGQ_11_STEP` | 0.9859 | 2.578 | 0.5552 | 0.4618 | 68 | 0.6741 / 4.0188 | 3.6261 / 6.9644 |
+| `V0100` | `(J,TD,B,M,trace,exact)` | `NGQ_11_STEP` | 0.9875 | 2.9923 | 0.4068 | 0.585 | 68 | 0.6641 / 3.925 | 3.6577 / 6.7902 |
+| `V0101` | `(J,TD,B,M,trace,trace)` | `NGQ_11_STEP` | 0.9608 | 2.2835 | 0.6236 | 0.9315 | 64 | 0.5101 / 2.0321 | 3.6735 / 7.4226 |
+| `V0102` | `(J,TD,B,M,trace,learned)` | `NGQ_11_STEP` | 1.0152 | 2.7391 | 0.4319 | 0.4273 | 68 | 0.6872 / 4.2734 | 3.6987 / 6.78 |
+| `V0103` | `(J,TD,B,M,learned,unit)` | `GAUSSIAN_10_STEP` | 0.7801 | 2.3666 | 8.9334 | 0.6665 | 79 | 0.4047 / 1.8465 | 4.9444 / 8.9143 |
+| `V0104` | `(J,TD,B,M,learned,fixed)` | `GAUSSIAN_10_STEP` | 0.777 | 2.4234 | 9.356 | 0.8376 | 79 | 0.4048 / 1.7345 | 4.5779 / 8.7423 |
+| `V0105` | `(J,TD,B,M,learned,exact)` | `GAUSSIAN_10_STEP` | 0.7936 | 2.762 | 12.5323 | 1.2984 | 79 | 0.4058 / 1.8763 | 5.6511 / 8.9499 |
+| `V0106` | `(J,TD,B,M,learned,trace)` | `NGQ_11_STEP` | 0.8367 | 2.1753 | 0.555 | 0.946 | 76 | 0.4797 / 1.9336 | 4.9303 / 9.2511 |
+| `V0107` | `(J,TD,B,M,learned,learned)` | `GAUSSIAN_10_STEP` | 0.7761 | 2.3719 | 9.0355 | 0.695 | 79 | 0.4068 / 1.8417 | 5.0236 / 8.8799 |
+| `V0108` | `(J,TD,B,T,unit,unit)` | `GAUSSIAN_10_STEP` | 0.5648 | 2.1658 | 4.8948 | 0.3756 | 79 | 0.3061 / 1.1456 | 3.7318 / 9.6724 |
+| `V0109` | `(J,TD,B,T,unit,fixed)` | `GAUSSIAN_10_STEP` | 0.5734 | 2.2039 | 4.5092 | 0.3888 | 79 | 0.3044 / 1.1352 | 3.6001 / 9.6203 |
+| `V0110` | `(J,TD,B,T,unit,exact)` | `GAUSSIAN_10_STEP` | 0.5734 | 2.186 | 5.6105 | 0.5151 | 79 | 0.3048 / 1.1463 | 3.7444 / 9.7562 |
+| `V0111` | `(J,TD,B,T,unit,trace)` | `NGQ_11_STEP` | 0.6783 | 2.6085 | 0.4362 | 0.4981 | 79 | 0.3604 / 1.0483 | 4.0684 / 8.2293 |
+| `V0112` | `(J,TD,B,T,unit,learned)` | `GAUSSIAN_10_STEP` | 0.5722 | 2.6444 | 4.8821 | 0.4102 | 79 | 0.3078 / 1.1445 | 3.7488 / 9.7759 |
+| `V0113` | `(J,TD,B,T,fixed,unit)` | `GAUSSIAN_10_STEP` | 0.6012 | 2.1725 | 5.0299 | 0.4004 | 79 | 0.3338 / 1.1859 | 3.6762 / 9.2075 |
+| `V0114` | `(J,TD,B,T,fixed,fixed)` | `GAUSSIAN_10_STEP` | 0.5952 | 2.1931 | 4.6666 | 0.4043 | 79 | 0.3331 / 1.1742 | 3.3407 / 9.0186 |
+| `V0115` | `(J,TD,B,T,fixed,exact)` | `GAUSSIAN_10_STEP` | 0.6091 | 2.2168 | 5.7121 | 0.5408 | 79 | 0.3278 / 1.1938 | 3.6727 / 9.2185 |
+| `V0116` | `(J,TD,B,T,fixed,trace)` | `NGQ_11_STEP` | 0.6729 | 2.5833 | 0.4279 | 0.5271 | 79 | 0.3889 / 1.071 | 4.0605 / 7.9013 |
+| `V0117` | `(J,TD,B,T,fixed,learned)` | `GAUSSIAN_10_STEP` | 0.6095 | 2.6742 | 4.9922 | 0.4149 | 79 | 0.3369 / 1.1878 | 3.6793 / 9.306 |
+| `V0118` | `(J,TD,B,T,exact,unit)` | `GAUSSIAN_10_STEP` | 0.6022 | 4.5964 | 4.9003 | 0.3957 | 79 | 0.3267 / 1.1896 | 6.8628 / 9.8169 |
+| `V0119` | `(J,TD,B,T,exact,fixed)` | `GAUSSIAN_10_STEP` | 0.5597 | 4.4657 | 4.532 | 0.3557 | 79 | 0.3202 / 1.1843 | 6.9673 / 10.0637 |
+| `V0120` | `(J,TD,B,T,exact,exact)` | `GAUSSIAN_10_STEP` | 0.5712 | 4.859 | 5.7068 | 0.4617 | 79 | 0.3103 / 1.2393 | 5.79 / 9.8359 |
+| `V0121` | `(J,TD,B,T,exact,trace)` | `NGQ_11_STEP` | 0.6213 | 2.6663 | 0.4046 | 0.4919 | 79 | 0.3715 / 1.0319 | 4.0496 / 8.2655 |
+| `V0122` | `(J,TD,B,T,exact,learned)` | `GAUSSIAN_10_STEP` | 0.6082 | 5.1775 | 4.8714 | 0.3951 | 79 | 0.3282 / 1.1892 | 6.9472 / 9.8139 |
+| `V0123` | `(J,TD,B,T,trace,unit)` | `NGQ_11_STEP` | 0.7758 | 2.9894 | 0.3365 | 0.3738 | 79 | 0.7235 / 7.7091 | 4.3914 / 6.7227 |
+| `V0124` | `(J,TD,B,T,trace,fixed)` | `NGQ_11_STEP` | 0.8035 | 3.0998 | 0.3582 | 0.3972 | 79 | 0.7011 / 7.4752 | 4.4263 / 6.7561 |
+| `V0125` | `(J,TD,B,T,trace,exact)` | `NGQ_11_STEP` | 0.8058 | 3.422 | 0.3939 | 0.514 | 79 | 0.6599 / 7.3647 | 4.5101 / 6.7009 |
+| `V0126` | `(J,TD,B,T,trace,trace)` | `NGQ_11_STEP` | 0.5953 | 2.6926 | 0.3913 | 0.4232 | 79 | 0.4134 / 1.0881 | 3.9658 / 6.0746 |
+| `V0127` | `(J,TD,B,T,trace,learned)` | `NGQ_11_STEP` | 0.8765 | 3.0547 | 0.3412 | 0.402 | 79 | 0.7687 / 7.9314 | 4.5209 / 6.6897 |
+| `V0128` | `(J,TD,B,T,learned,unit)` | `GAUSSIAN_10_STEP` | 0.574 | 2.6247 | 4.8908 | 0.3781 | 79 | 0.311 / 1.1454 | 3.7246 / 9.1355 |
+| `V0129` | `(J,TD,B,T,learned,fixed)` | `GAUSSIAN_10_STEP` | 0.5808 | 2.8016 | 4.6874 | 0.3865 | 79 | 0.3101 / 1.1361 | 3.6381 / 8.9928 |
+| `V0130` | `(J,TD,B,T,learned,exact)` | `GAUSSIAN_10_STEP` | 0.5864 | 3.1948 | 5.7164 | 0.5381 | 79 | 0.3103 / 1.1465 | 4.136 / 9.1697 |
+| `V0131` | `(J,TD,B,T,learned,trace)` | `NGQ_11_STEP` | 0.6883 | 2.6515 | 0.4189 | 0.4742 | 79 | 0.3744 / 1.043 | 4.1466 / 7.8758 |
+| `V0132` | `(J,TD,B,T,learned,learned)` | `GAUSSIAN_10_STEP` | 0.5687 | 2.738 | 4.8788 | 0.4155 | 79 | 0.3121 / 1.1461 | 3.715 / 9.0827 |

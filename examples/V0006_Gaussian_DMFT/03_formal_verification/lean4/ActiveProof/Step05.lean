@@ -7,37 +7,39 @@ namespace V0006Cert
 open DMFTFoundations
 
 theorem v0006_step05_grouped_order_parameters
-    (zD zt Gw Gp Gm HDD HDt Htt UwD Uwt UpD Upt UmD Umt
-      Qww Qpp Qmm Qwp Qwm Qpm kc ka km : ℝ) :
-    (zD * (HDD * zD + HDt * zt + UwD * Gw + UpD * Gp + UmD * Gm)
-      + zt * (HDt * zD + Htt * zt + Uwt * Gw + Upt * Gp + Umt * Gm)
-      + Gw * (UwD * zD + Uwt * zt + Qww * Gw + Qwp * Gp + Qwm * Gm)
-      + Gp * (UpD * zD + Upt * zt + Qwp * Gw + Qpp * Gp + Qpm * Gm)
-      + Gm * (UmD * zD + Umt * zt + Qwm * Gw + Qpm * Gp + Qmm * Gm)
-    =
-      HDD * zD ^ 2 + 2 * HDt * zD * zt + Htt * zt ^ 2
-      + 2 * UwD * Gw * zD + 2 * Uwt * Gw * zt
-      + 2 * UpD * Gp * zD + 2 * Upt * Gp * zt
-      + 2 * UmD * Gm * zD + 2 * Umt * Gm * zt
-      + Qww * Gw ^ 2 + Qpp * Gp ^ 2 + Qmm * Gm ^ 2
-      + 2 * Qwp * Gw * Gp + 2 * Qwm * Gw * Gm + 2 * Qpm * Gp * Gm)
-    ∧
-    ((kc * Gw) * (ka * Gp) = (kc * ka) * (Gw * Gp)
-    ∧
-    (Qww * (kc * Gw) ^ 2 + 2 * Qwp * (kc * Gw) * (ka * Gp)
-      + Qpp * (ka * Gp) ^ 2 + Qmm * (km * Gm) ^ 2
-      + 2 * Qwm * (kc * Gw) * (km * Gm)
-      + 2 * Qpm * (ka * Gp) * (km * Gm)
-    =
-      kc ^ 2 * Qww * Gw ^ 2 + 2 * kc * ka * Qwp * Gw * Gp
-      + ka ^ 2 * Qpp * Gp ^ 2 + km ^ 2 * Qmm * Gm ^ 2
-      + 2 * kc * km * Qwm * Gw * Gm
-      + 2 * ka * km * Qpm * Gp * Gm)) := by
-  constructor
-  · ring
-  · constructor
-    · ring
-    · ring
+    (N M B : ℕ) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ)
+    (w_R : Vec) (X Xhat : Param3)
+    (kc ka Gw Gpi : ℕ → ℝ) :
+    (S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+      (-(1 / 2) * yD ^ 2 * h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w
+        - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu
+        - (1 / 2) * ytau ^ 2 * h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu)
+      + (-(cw * Fw) * yD * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w
+        - (cw * Fw) * ytau * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu
+        - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi
+        - (cpi * Fpi) * ytau * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi
+        - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu
+        - (cmu * Fmu) * ytau * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu)
+      + (-(1 / 2) * cw ^ 2 * (Fw * Fw) * blin N N KB.mat_pp Xhat.p_w Xhat.p_w
+        - (1 / 2) * cpi ^ 2 * (Fpi * Fpi) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi
+        - (1 / 2) * cmu ^ 2 * (Fmu * Fmu) * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu
+        - cw * cpi * (Fw * Fpi) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi
+        - cw * cmu * (Fw * Fmu) * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu
+        - cpi * cmu * (Fpi * Fmu) * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu))
+    ∧ (sumN B (fun b => (kc b * Gw b) ^ 2) = sumN B (fun b => (kc b) ^ 2 * (Gw b) ^ 2))
+    ∧ (sumN B (fun b => (ka b * Gpi b) ^ 2) = sumN B (fun b => (ka b) ^ 2 * (Gpi b) ^ 2))
+    ∧ (sumN B (fun b => (kc b * Gw b) * (ka b * Gpi b)) = sumN B (fun b => (kc b * ka b) * (Gw b * Gpi b))) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact eq11_S_GA_grouped_by_order_parameters N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
+  · apply sumN_ext
+    intro i hi
+    ring
+  · apply sumN_ext
+    intro i hi
+    ring
+  · apply sumN_ext
+    intro i hi
+    ring
 
 end V0006Cert
-end

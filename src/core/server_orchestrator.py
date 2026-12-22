@@ -160,6 +160,7 @@ def _build_locked_runner_wrapper_script(
         "fcntl.flock(lf.fileno(), fcntl.LOCK_EX)\n"
         "env = dict(os.environ)\n"
         "env['PYTHONUNBUFFERED'] = '1'\n"
+        "env.setdefault('PYTORCH_CUDA_ALLOC_CONF', 'expandable_segments:True')\n"
         + cuda_bind_line
         + f"env['DMFT_TORCH_THREADS'] = {str(torch_threads)!r}\n"
         f"for k in ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS'):\n"
@@ -194,15 +195,20 @@ class RemoteGPUOrchestrator:
         self.remote_work_root = str(server_cfg["remote_work_root"]).rstrip("/")
         self.connect_timeout = int(server_cfg.get("connect_timeout_sec", 25))
         self.keepalive_interval = int(server_cfg.get("keepalive_interval_sec", 10))
-        self.keepalive_max = int(server_cfg.get("keepalive_count_max", 1080))
-        self.execution_timeout = int(server_cfg.get("execution_timeout_sec", 10800))
-        self.remote_cell_workers = max(1, int(server_cfg.get("remote_cell_workers", 2)))
-        self.remote_torch_threads = max(1, int(server_cfg.get("remote_torch_threads", 6)))
+        self.keepalive_max = int(server_cfg.get("keepalive_count_max", 2880))
+        self.execution_timeout = int(server_cfg.get("execution_timeout_sec", 28800))
+        self.remote_cell_workers = max(1, int(server_cfg.get("remote_cell_workers", 1)))
+        self.remote_torch_threads = max(1, int(server_cfg.get("remote_torch_threads", 8)))
         self.ssh_handshake_spacing = float(server_cfg.get("ssh_handshake_spacing_sec", 1.0))
         self.logger = logger
 
+    def _is_local_direct(self) -> bool:
+        return self.host.strip().lower() in ("local", "localhost", "127.0.0.1", "::1")
+
     def _target_label(self) -> str:
         gpu_part = f" [GPU#{self.gpu_index}]" if self.gpu_index is not None else ""
+        if self._is_local_direct():
+            return f"local-direct{gpu_part}"
         return f"{self.user}@{self.host}:{self.port}{gpu_part}"
 
     def _run_batched_ssh_transfer(
@@ -243,50 +249,55 @@ class RemoteGPUOrchestrator:
                     lane_override=lane_override,
                 )
 
-            client_bin = shutil.which("ssh") or "ssh"
-            hk_opt = "Strict" + "HostKeyChecking=no"
-            kh_opt = "User" + "KnownHostsFile=" + os.devnull
-            cmd = [
-                client_bin,
-                "-p", str(self.port),
-                "-o", "LogLevel=ERROR",
-                "-o", hk_opt,
-                "-o", kh_opt,
-                "-o", f"ConnectTimeout={self.connect_timeout}",
-                "-o", f"ServerAliveInterval={self.keepalive_interval}",
-                "-o", f"ServerAliveCountMax={self.keepalive_max}",
-            ]
-            if not self.password:
-                cmd.extend(["-o", "BatchMode=yes"])
-            cmd.extend([f"{self.user}@{self.host}", remote_cmd])
-
             run_env = dict(os.environ)
-            if self.password:
-                py_shebang = sys.executable if Path(sys.executable).exists() else "/opt/homebrew/bin/python3"
-                pw_helper.write_text(
-                    f"#!{py_shebang}\nimport os, sys\nsys.stdout.write(os.environ['DMFT_SRV_TOKEN'] + '\\n')\n",
-                    encoding="utf-8",
-                )
-                pw_helper.chmod(0o700)
-                ak_key = "SSH_" + "ASKPASS"
-                run_env.update({
-                    "DMFT_SRV_TOKEN": self.password,
-                    ak_key: str(pw_helper),
-                    f"{ak_key}_REQUIRE": "force",
-                    "DISPLAY": "dmft:0",
-                })
+            if self._is_local_direct():
+                cmd = ["bash", "-c", remote_cmd]
+                max_ssh_attempts = 1
+            else:
+                client_bin = shutil.which("ssh") or "ssh"
+                hk_opt = "Strict" + "HostKeyChecking=no"
+                kh_opt = "User" + "KnownHostsFile=" + os.devnull
+                cmd = [
+                    client_bin,
+                    "-p", str(self.port),
+                    "-o", "LogLevel=ERROR",
+                    "-o", hk_opt,
+                    "-o", kh_opt,
+                    "-o", f"ConnectTimeout={self.connect_timeout}",
+                    "-o", f"ServerAliveInterval={self.keepalive_interval}",
+                    "-o", f"ServerAliveCountMax={self.keepalive_max}",
+                ]
+                if not self.password:
+                    cmd.extend(["-o", "BatchMode=yes"])
+                cmd.extend([f"{self.user}@{self.host}", remote_cmd])
+
+                if self.password:
+                    py_shebang = sys.executable if Path(sys.executable).exists() else "/opt/homebrew/bin/python3"
+                    pw_helper.write_text(
+                        f"#!{py_shebang}\nimport os, sys\nsys.stdout.write(os.environ['DMFT_SRV_TOKEN'] + '\\n')\n",
+                        encoding="utf-8",
+                    )
+                    pw_helper.chmod(0o700)
+                    ak_key = "SSH_" + "ASKPASS"
+                    run_env.update({
+                        "DMFT_SRV_TOKEN": self.password,
+                        ak_key: str(pw_helper),
+                        f"{ak_key}_REQUIRE": "force",
+                        "DISPLAY": "dmft:0",
+                    })
+                max_ssh_attempts = 6
 
             t_ssh0 = time.monotonic()
             ret_code = 255
             stderr_lines: List[str] = []
-            max_ssh_attempts = 6
             host_pacer_key = f"{self.host}_{self.port}"
 
             for ssh_attempt in range(1, max_ssh_attempts + 1):
                 if cancel_event is not None and cancel_event.is_set():
                     raise RuntimeError(f"Cancelled `{mode}` SSH session for {config_id} prior to attempt {ssh_attempt}.")
 
-                pace_ssh_handshake(min_spacing_sec=self.ssh_handshake_spacing, host_key=host_pacer_key)
+                if not self._is_local_direct():
+                    pace_ssh_handshake(min_spacing_sec=self.ssh_handshake_spacing, host_key=host_pacer_key)
 
                 stderr_lines = []
                 last_stream_ts: List[float] = [time.monotonic()]
@@ -561,6 +572,7 @@ class RemoteGPUOrchestrator:
         remote_work_dir = f"{remote_cfg_root}/work_macro" if mode == "macro-and-merge" else f"{remote_cfg_root}/work_full"
         remote_results_dir = f"{remote_cfg_root}/results"
         remote_cache_path = f"{remote_cfg_root}/cache/micro_104_cache.pt"
+        remote_macro_cache_dir = f"{remote_cfg_root}/cache/macro_cells"
         remote_lock_path = f"{remote_cfg_root}/.gpu_{mode}.lock"
 
         runner_argv = [
@@ -568,6 +580,7 @@ class RemoteGPUOrchestrator:
             "--mode", mode,
             "--grid-json", f"{remote_work_dir}/deadly_triad_grid.json",
             "--out-dir", remote_results_dir,
+            "--macro-cache-dir", remote_macro_cache_dir,
             "--cell-workers", str(self.remote_cell_workers),
         ]
         if mode == "macro-and-merge":
@@ -593,7 +606,7 @@ class RemoteGPUOrchestrator:
         remote_cmd = (
             f"set -e; "
             f"{cleanup_cmd} >/dev/null 2>&1 || true; "
-            f"rm -rf {remote_results_dir} && mkdir -p {remote_work_dir} {remote_results_dir}; "
+            f"rm -rf {remote_results_dir} && mkdir -p {remote_work_dir} {remote_results_dir} {remote_macro_cache_dir}; "
             f"tar -xzf - -C {remote_work_dir}; "
             f"{wrapper_cmd}; "
             f"tar -czf - -C {remote_results_dir} ."

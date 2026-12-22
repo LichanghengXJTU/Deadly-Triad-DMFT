@@ -7,37 +7,24 @@ namespace V0011Cert
 open DMFTFoundations
 
 theorem v0011_step09_tilted_gaussian_and_wick_moments
-    (sig_pi sig_mu tau xi Cdd Cdt Ctt mD mtau h : ℝ)
-    (hspi : sig_pi ≠ 0)
-    (hsmu : sig_mu ≠ 0)
-    (hh : h = 2 * sig_mu ^ 2 - sig_pi ^ 2)
-    (hne : h ≠ 0) :
-    (-(xi ^ 2) / 2 +
-        (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
-      = -(1 / 2 : ℝ) * ((sig_mu / sig_pi) * (xi + tau / sig_mu)) ^ 2) ∧
-    (-(xi ^ 2) / 2 +
-        2 * (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
-      = -(h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h) ∧
-    (h - 2 * Ctt > 0 ↔ Ctt < h / 2) ∧
-    ((mD ^ 2 + Cdd) * (mtau ^ 2 + Ctt) + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2
-      = mD ^ 2 * mtau ^ 2 + mD ^ 2 * Ctt + Cdd * mtau ^ 2 + Cdd * Ctt
-        + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2) := by
-  have hne' : 2 * sig_mu ^ 2 - sig_pi ^ 2 ≠ 0 := by
-    simpa [hh] using hne
-  rw [hh]
-  constructor
-  · have hspi2 : sig_pi ^ 2 ≠ 0 := pow_ne_zero 2 hspi
-    have hsmu2 : sig_mu ^ 2 ≠ 0 := pow_ne_zero 2 hsmu
-    field_simp [hspi, hspi2, hsmu, hsmu2]
-    ring
-  · constructor
-    · have hspi2 : sig_pi ^ 2 ≠ 0 := pow_ne_zero 2 hspi
-      have hne2 : (2 * sig_mu ^ 2 - sig_pi ^ 2) ^ 2 ≠ 0 := pow_ne_zero 2 hne'
-      field_simp [hspi, hspi2, hne', hne2]
-      ring
-    · constructor
-      · constructor <;> intro hc <;> linarith
-      · ring
+    {Omega : Type*} (B2 : BiStdNormal Omega)
+    (sig_pi sig_mu tau xi : ℝ)
+    (hspi : sig_pi ≠ 0) (hh : 2 * sig_mu ^ 2 - sig_pi ^ 2 ≠ 0)
+    (mD mtau s_t a_d b_d : ℝ) :
+    (let h := 2 * sig_mu ^ 2 - sig_pi ^ 2
+     (-(xi ^ 2) / 2 + 2 * (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
+        = -(h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h)) ∧
+    (let D_rv := fun w => mD + a_d * B2.BSN_Z1 w + b_d * B2.BSN_Z2 w
+     let T_rv := fun w => mtau + s_t * B2.BSN_Z1 w
+     let vD := a_d ^ 2 + b_d ^ 2
+     let vT := s_t ^ 2
+     let cDT := a_d * s_t
+     B2.BSN_E.E_val (fun w => D_rv w ^ 2 * T_rv w ^ 2) =
+       (mD ^ 2 + vD) * (mtau ^ 2 + vT) + 4 * mD * mtau * cDT + 2 * cDT ^ 2) := by
+  have h22 := eq22_action_exponent_p2_completion_of_squares sig_pi sig_mu tau xi hspi hh
+  have h25 := eq25_wick_2d_gaussian_moments_1_to_4 B2 mD mtau s_t a_d b_d
+  dsimp only at h22 h25 ⊢
+  exact ⟨h22.1, h25.2.2.2.2.2⟩
 
 end V0011Cert
 

@@ -1,11 +1,7 @@
-sp = sigpi;
-sm = sigmamu;
-tau = taugap;
-xi = xivar;
-delta = sm^2 - sp^2;
-logrhoOriginal = Log[sm/sp] + (1/2)*xi^2 - (sm*xi + tau)^2/(2*sp^2);
-logrhoCompleted = Log[sm/sp] - delta/(2*sp^2)*(xi + (sm*tau)/delta)^2 + tau^2/(2*delta);
-AssertZero["ngq_step09_general_log_rho_square", Simplify[logrhoOriginal - logrhoCompleted]];
-lhsCanonical = (1/2)*xi^2 - (25/32)*(xi + tau)^2;
-rhsCanonical = -(9/32)*(xi + (25/9)*tau)^2 + (25/18)*tau^2;
-AssertZero["ngq_step09_canonical_9_32_identity", Simplify[lhsCanonical - rhsCanonical]];
+DeclarePositive["sigpi", "sigmu"];
+logLHS = -(tau + sigmu*xi)^2/(2*sigpi^2) + xi^2/2;
+logRHS = -((sigmu^2 - sigpi^2)/(2*sigpi^2))*(xi + (sigmu/(sigmu^2 - sigpi^2))*tau)^2 + tau^2/(2*(sigmu^2 - sigpi^2));
+AssertZero["ngq_step09_general_log_rho_square", Simplify[logLHS - logRHS]];
+canLHS = (1/2)*xi^2 - (25/32)*(xi + tau)^2;
+canRHS = -(9/32)*(xi + (25/9)*tau)^2 + (25/18)*tau^2;
+AssertZero["ngq_step09_canonical_9_32_identity", Expand[canLHS - canRHS]];

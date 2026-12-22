@@ -1,89 +1,38 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0002_step09_tilde_Ctt (h Ctt : R) : R :=
-  h * Ctt / (h - 2 * Ctt).
-
-Definition v0002_step09_tilde_Cdt (h Cdt Ctt : R) : R :=
-  h * Cdt / (h - 2 * Ctt).
-
-Definition v0002_step09_tilde_Cdd (h Cdd Cdt Ctt : R) : R :=
-  Cdd + 2 * Cdt ^ 2 / (h - 2 * Ctt).
-
-Definition v0002_step09_wick_two_d (mD mt Cdd Cdt Ctt : R) : R :=
-  (mD ^ 2 + Cdd) * (mt ^ 2 + Ctt) + 4 * mD * mt * Cdt + 2 * Cdt ^ 2.
-
 Theorem v0002_step09_tilted_gaussian_and_wick_moments :
-  forall (sig_pi sig_mu h tau xi Ctt Cdt Cdd mD mt : R),
+  forall (sig_pi sig_mu tau xi : R),
     sig_pi <> 0 ->
-    h = 2 * sig_mu ^ 2 - sig_pi ^ 2 ->
-    h > 0 ->
-    Ctt < h / 2 ->
-    (
-      - xi ^ 2 / 2 +
-      (- ((tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2)) + xi ^ 2 / 2)
-      = - (1 / 2) * ((sig_mu / sig_pi) * (xi + tau / sig_mu)) ^ 2
-    ) /\
-    (
-      - xi ^ 2 / 2 +
-      2 * (- ((tau + sig_mu * xi) ^ 2 / (2 * sig_pi ^ 2)) + xi ^ 2 / 2)
-      = - (h / (2 * sig_pi ^ 2)) *
-          (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h
-    ) /\
-    (
-      (h - 2 * Ctt) * v0002_step09_tilde_Ctt h Ctt = h * Ctt
-    ) /\
-    (
-      (h - 2 * Ctt) * v0002_step09_tilde_Cdt h Cdt Ctt = h * Cdt
-    ) /\
-    (
-      (h - 2 * Ctt) *
-        (v0002_step09_tilde_Cdd h Cdd Cdt Ctt - Cdd) = 2 * Cdt ^ 2
-    ) /\
-    (
-      v0002_step09_wick_two_d mD mt
-        (v0002_step09_tilde_Cdd h Cdd Cdt Ctt)
-        (v0002_step09_tilde_Cdt h Cdt Ctt)
-        (v0002_step09_tilde_Ctt h Ctt)
-      =
-      mD ^ 2 * mt ^ 2 +
-      mD ^ 2 * v0002_step09_tilde_Ctt h Ctt +
-      v0002_step09_tilde_Cdd h Cdd Cdt Ctt * mt ^ 2 +
-      v0002_step09_tilde_Cdd h Cdd Cdt Ctt *
-        v0002_step09_tilde_Ctt h Ctt +
-      4 * mD * mt * v0002_step09_tilde_Cdt h Cdt Ctt +
-      2 * (v0002_step09_tilde_Cdt h Cdt Ctt) ^ 2
-    ).
+    2 * sig_mu ^ 2 - sig_pi ^ 2 <> 0 ->
+    forall (Omega : Type) (B2 : BiStdNormal Omega)
+           (mD mtau s_t a_d b_d : R),
+      ((- (xi ^ 2) / 2 +
+          2 * (- ((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + (xi ^ 2) / 2) =
+        - ((2 * sig_mu ^ 2 - sig_pi ^ 2) / (2 * sig_pi ^ 2)) *
+            (xi + (2 * sig_mu / (2 * sig_mu ^ 2 - sig_pi ^ 2)) * tau) ^ 2 +
+          (tau ^ 2) / (2 * sig_mu ^ 2 - sig_pi ^ 2)) /\
+       E_val Omega (BSN_E Omega B2)
+         (fun w =>
+            (mD + a_d * BSN_Z1 Omega B2 w + b_d * BSN_Z2 Omega B2 w) ^ 2 *
+            (mtau + s_t * BSN_Z1 Omega B2 w) ^ 2) =
+       ((mD ^ 2 + (a_d ^ 2 + b_d ^ 2)) * (mtau ^ 2 + s_t ^ 2) +
+          4 * mD * mtau * (a_d * s_t) + 2 * (a_d * s_t) ^ 2)).
 Proof.
-  intros sig_pi sig_mu h tau xi Ctt Cdt Cdd mD mt Hspi Hh Hhpos Hc.
-  assert (Hmu_ne : sig_mu <> 0).
-  { intro Hmu.
-    rewrite Hmu in Hh.
-    nra. }
-  assert (Hspi_sq_ne : sig_pi ^ 2 <> 0).
-  { intro Hs.
-    apply Hspi.
-    nra. }
-  assert (Hmu_sq_ne : sig_mu ^ 2 <> 0).
-  { intro Hs.
-    apply Hmu_ne.
-    nra. }
-  assert (Hden_pos : 0 < h - 2 * Ctt).
-  { lra. }
-  assert (Hden_ne : h - 2 * Ctt <> 0).
-  { lra. }
-  subst h.
-  assert (Hh_expr_ne : 2 * sig_mu ^ 2 - sig_pi ^ 2 <> 0).
-  { lra. }
-  repeat split.
-  - field; try assumption; nra.
-  - field; try assumption; nra.
-  - unfold v0002_step09_tilde_Ctt.
-    field; try assumption; lra.
-  - unfold v0002_step09_tilde_Cdt.
-    field; try assumption; lra.
-  - unfold v0002_step09_tilde_Cdd.
-    field; try assumption; lra.
-  - unfold v0002_step09_wick_two_d.
-    ring.
+  intros sig_pi sig_mu tau xi Hpi Hh Omega B2 mD mtau s_t a_d b_d.
+  split.
+  - pose proof
+      (eq22_action_exponent_p2_completion_of_squares
+         sig_pi sig_mu tau xi Hpi Hh) as H22.
+    destruct H22 as [Hmain _].
+    exact Hmain.
+  - pose proof
+      (@eq25_wick_2d_gaussian_moments_1_to_4 Omega B2 mD mtau s_t a_d b_d) as H25.
+    destruct H25 as [H1 H25].
+    destruct H25 as [H2 H25].
+    destruct H25 as [H3 H25].
+    destruct H25 as [H4 H25].
+    destruct H25 as [H5 H6].
+    exact H6.
 Qed.

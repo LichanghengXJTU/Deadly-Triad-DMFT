@@ -1,86 +1,39 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Fixpoint sumB (n : nat) (f : nat -> R) : R :=
-  match n with
-  | O => 0
-  | S k => f k + sumB k f
-  end.
-
-Fixpoint natR (n : nat) : R :=
-  match n with
-  | O => 0
-  | S k => natR k + 1
-  end.
-
-Definition V0004_Spair (L : R) : R := (1 / 2) * L.
-
-Definition V0004_SAC (G Gbar L : R) : R :=
-  (1 / 2) * L - (G - Gbar).
-
-Definition V0004_Straj (B Skin J Gbar L : R) : R :=
-  Skin + ((1 / B) * J - (1 / B) * (Gbar + L)).
-
-Definition V0004_SGA (Skin G J : R) : R := Skin - G + J.
-
-Lemma natR_nonneg : forall n : nat, 0 <= natR n.
-Proof.
-  induction n as [| n IH].
-  - simpl. lra.
-  - simpl. lra.
-Qed.
-
-Lemma natR_pos_of_gt0 : forall n : nat, (0 < n)%nat -> 0 < natR n.
-Proof.
-  intros n hn.
-  destruct n as [| k].
-  - inversion hn.
-  - simpl. pose proof (natR_nonneg k). lra.
-Qed.
-
-Lemma sumB_add_const :
-  forall (n : nat) (f : nat -> R) (c : R),
-    sumB n (fun i => f i + c) = sumB n f + natR n * c.
-Proof.
-  induction n as [| n IH]; intros f c.
-  - simpl. ring.
-  - simpl. rewrite IH. ring.
-Qed.
-
-Lemma sumB_traj_expand :
-  forall (n : nat) (Kin : nat -> R) (B J Gbar L : R),
-    sumB n (fun b => V0004_Straj B (Kin b) J Gbar L) =
-    sumB n Kin + natR n * ((1 / B) * J - (1 / B) * (Gbar + L)).
-Proof.
-  intros.
-  unfold V0004_Straj.
-  apply sumB_add_const.
-Qed.
-
-Lemma sumB_traj_closed :
-  forall (n : nat) (Kin : nat -> R) (J Gbar L : R),
-    (0 < n)%nat ->
-    sumB n (fun b => V0004_Straj (natR n) (Kin b) J Gbar L) =
-    sumB n Kin + J - (Gbar + L).
-Proof.
-  intros n Kin J Gbar L hn.
-  rewrite sumB_traj_expand.
-  assert (Hn_pos : 0 < natR n) by (apply natR_pos_of_gt0; exact hn).
-  assert (Hn_neq : natR n <> 0) by lra.
-  replace (natR n * ((1 / natR n) * J - (1 / natR n) * (Gbar + L)))
-    with (J - (Gbar + L)) by (field; lra).
-  ring.
-Qed.
-
 Theorem v0004_step06_macro_action_three_part_split :
-  forall (B : nat) (Kin : nat -> R) (G Gbar J L : R),
-    (0 < B)%nat ->
-    V0004_Spair L + V0004_SAC G Gbar L +
-    sumB B (fun b => V0004_Straj (natR B) (Kin b) J Gbar L) =
-    V0004_SGA (sumB B Kin) G J.
+  forall (N M B : nat) (KB : KernelBlocks)
+    (inv_sN inv_sM gamma kw kpi kmu : R)
+    (w_R : Vec) (X Xhat : Param3) (yD ytau Fw Fpi Fmu : nat -> R)
+    (OP : CollectiveOP) (L : ConjugateOP),
+  (0 < B)%nat ->
+  let B_r := INR B in
+  let cw := kw / sqrt B_r in
+  let cpi := kpi / sqrt B_r in
+  let cmu := kmu / sqrt B_r in
+  H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+  H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+  H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+  U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+  U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+  U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+  U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+  U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+  U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+  B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+  B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+  B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+  B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+  B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+  B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+  S_collective_pair B_r OP L +
+    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+  sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros B Kin G Gbar J L hB.
-  rewrite (sumB_traj_closed B Kin J Gbar L hB).
-  unfold V0004_Spair, V0004_SAC, V0004_SGA.
-  field; lra.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L.
+  exact (@eq12_macro_action_three_part_split
+    N M B KB inv_sN inv_sM gamma kw kpi kmu
+    w_R X Xhat yD ytau Fw Fpi Fmu OP L).
 Qed.

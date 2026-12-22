@@ -1,13 +1,15 @@
 # Deadly Triad - DMFT Data & Configuration Taxonomy
 
-This directory holds the canonical operator taxonomy of **1,584 linear-value off-policy reinforcement learning configurations** (`V0001`–`V1584`) under Sutton's **Deadly Triad** (off-policy learning, linear function approximation, and bootstrapping), together with empirical benchmark results for the first 40 finished configurations.
+This directory holds the canonical operator taxonomy of **1,584 linear-value off-policy reinforcement learning configurations** (`V0001`--`V1584`) under Sutton's **Deadly Triad** (off-policy learning, linear function approximation, and bootstrapping), together with empirical benchmark results for the first 132 finished configurations (`V0001`--`V0132`).
 
 ## Files
 
 | File | Description |
 | --- | --- |
-| `linear_v_1584_configurations.tsv` | Complete 22-column specification for all 1,584 RL configurations (`V0001`–`V1584`), detailing objective, Critic/Actor state multipliers, Critic solver, sampling protocol, behavior policy mechanism, active parameter blocks, microscopic operator forces ($H_w, H_\theta, H_y, H_\eta, H_\beta$), followon trace recursion, and update clock. |
-| `v0001_v0040_certified_benchmark.csv` | Consolidated benchmark metrics across the first 40 end-to-end certified configurations (`V0001`–`V0040`: 31 Gaussian 10-step configurations and 9 Non-Gaussian NGQ 11-step emphatic-trace configurations), evaluated across 104 orthogonal conditions (baseline $N = 10{,}000$ features and $R = 10{,}000$ Monte Carlo trajectories). |
+| `linear_v_1584_configurations.tsv` | Complete 22-column specification for all 1,584 RL configurations (`V0001`--`V1584`), detailing objective, Critic/Actor state multipliers, Critic solver, sampling protocol, behavior policy mechanism, active parameter blocks, microscopic operator forces ($H_w, H_\theta, H_y, H_\eta, H_\beta$), followon trace recursion, and update clock. |
+| `v0001_v0132_certified_benchmark.csv` | Consolidated benchmark metrics across the first 132 end-to-end certified configurations (`V0001`--`V0132`: 96 Gaussian 10-step configurations and 36 Non-Gaussian NGQ 11-step emphatic-trace configurations, completing both the 66-configuration `(J, TD, A, *, *, *)` block and the 66-configuration `(J, TD, B, *, *, *)` block across `I`, `M`, and `T` sampling), evaluated across 104 orthogonal conditions (baseline $N = 10{,}000$ features and $R = 10{,}000$ Monte Carlo trajectories). |
+| `v0001_v0066_certified_benchmark.csv` | Earlier milestone snapshot covering `V0001`--`V0066` (`(J, TD, A, *, *, *)`). |
+| `v0001_v0040_certified_benchmark.csv` | Earlier milestone snapshot covering `V0001`--`V0040`. |
 
 ## Combinatorial Structure of the 1,584 Configurations
 
@@ -29,5 +31,6 @@ $$2\ (\text{Objectives}) \times 3\ (\text{Critic Solvers}) \times 4\ (\text{Beha
 4. **Sampling (`I`, `M`, `T`) & State Multipliers (`kc, ka`)**:
    - `I`: i.i.d. transitions $s_t \sim q_\mu$ (`trace` excluded $\implies 4 \times 4 = 16$ pairs).
    - `M`: Continuing Markov chain $s_{t+1} = s'_t$ ($5 \times 5 = 25$ pairs).
-   - `T`: Frozen-round ordered trajectory segments ($5 \times 5 = 25$ pairs).
+   - `T`: Frozen-round ordered trajectory segments ($5 \times 5 = 25$ pairs). At the start of every outer update $n$, each rollout trajectory segment resets its initial state distribution to the uniform law $p_{n,1} = p_0 = \frac{1}{S}\mathbf{1}$ (and resets any active emphatic trace to $F_{n,1} = i_n(s_{n,1})$), parameterizing the `train.py` / `train_kernels.cu:274-298` rollout budget $B = K_{\mathrm{paths}} \cdot H_{\mathrm{len}}$ via single-segment batch horizon $B$ ($K_{\mathrm{paths}} = 1, H_{\mathrm{len}} = B$) in `deadly_triad_grid.json` (and general $K_{\mathrm{paths}}$-averaged intra-batch covariance $P_{n+1} = (I+A_n)P_n(I+A_n)^\top + \frac{1}{K_{\mathrm{paths}}}\Sigma_{n,\mathrm{seg}}$).
    - Multipliers $\in \{\texttt{unit}, \texttt{fixed}, \texttt{exact}, \texttt{trace}, \texttt{learned}\}$ route automatically to either **10-Step Closed Gaussian DMFT** (when `trace` is absent) or **11-Step Non-Gaussian Quenched Functional DMFT (`NGQ-DMFT`)** (when `trace` is active in $k_c$ or $k_a$).
+   - Benchmark summaries report both expected Euclidean norms (`w_norm`, `theta_norm`) and root-mean-square second-moment norms (`w_rms`, `theta_rms`), together with multi-quantile (`P50`, `P95`, Suite-1 `Max`) macro-vs-micro errors and dynamic $M_n(2)$ $C^2$-crossing classifications.

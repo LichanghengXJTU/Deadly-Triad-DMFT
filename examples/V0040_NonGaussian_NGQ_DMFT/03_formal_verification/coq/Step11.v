@@ -1,31 +1,30 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step07_10_Saddle_Wick_ClosedEvolution.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0040_ngq_step11_cramer_quenched_and_gram_isometry :
-  forall (Irate Tmax R_ens u1 u2 u3
-          a1 a2 b11 b12 b21 b22 b31 b32
-          m11 m12 m21 m22 : R),
-    Irate <> 0 ->
-    Tmax = ln R_ens / Irate ->
-    u1 + u2 + u3 <> 0 ->
-    (Irate * Tmax = ln R_ens) /\
-    (u1 / (u1 + u2 + u3) + u2 / (u1 + u2 + u3) + u3 / (u1 + u2 + u3) = 1) /\
-    ((a1 ^ 2 + a2 ^ 2) *
-       ((m11 * b11 + m12 * b12) * (m21 * b11 + m22 * b12) +
-        (m11 * b21 + m12 * b22) * (m21 * b21 + m22 * b22) +
-        (m11 * b31 + m12 * b32) * (m21 * b31 + m22 * b32)) =
-     (a1 ^ 2 + a2 ^ 2) *
-       (m11 * m21 * (b11 ^ 2 + b21 ^ 2 + b31 ^ 2) +
-        (m11 * m22 + m12 * m21) * (b11 * b12 + b21 * b22 + b31 * b32) +
-        m12 * m22 * (b12 ^ 2 + b22 ^ 2 + b32 ^ 2))).
+  forall (Q S_cnt N : nat) (F_vec cw_norm_vec : Vec)
+         (F_star c_star inv_N : R)
+         (Phi Psi M1 M2 : Mat),
+    (2 <= Q)%nat ->
+    let omega_raw := fun q => quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star in
+    let Z_norm := sumN Q omega_raw in
+    let w_R_q := fun q => omega_raw q / Z_norm in
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1 in
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2 in
+    let K_L := gram_from_Phi N inv_N Phi in
+    let K_R := gram_from_Phi N inv_N Psi in
+    (forall q, 0 < omega_raw q /\ omega_raw q <= 1) /\
+    (0 < Z_norm /\ sumN Q w_R_q = 1) /\
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) /\
+    (frob_inner N P1 P2 =
+      sumN S_cnt (fun s1 =>
+        sumN S_cnt (fun s2 =>
+          sumN S_cnt (fun t1 =>
+            sumN S_cnt (fun t2 =>
+              K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))).
 Proof.
-  intros Irate Tmax R_ens u1 u2 u3
-         a1 a2 b11 b12 b21 b22 b31 b32
-         m11 m12 m21 m22 Hrate HTmax Hden.
-  repeat split.
-  - rewrite HTmax. field; exact Hrate.
-  - field; exact Hden.
-  - ring.
+  intros Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 HQ.
+  exact (eq48_quenched_quantile_damping_bessel_and_rect_gram
+           Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 HQ).
 Qed.

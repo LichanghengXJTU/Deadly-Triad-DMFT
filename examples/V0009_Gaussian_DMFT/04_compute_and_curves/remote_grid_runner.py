@@ -39,7 +39,9 @@ for _thr_var in (
 
 import argparse
 import csv
+import gzip
 import hashlib
+import inspect
 import json
 import math
 import signal
@@ -54,6 +56,9 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 import torch
 
 torch.set_num_threads(_TORCH_THREADS)
+
+# PyTorch 1.12 on older CUDA nodes predates the weights_only keyword.
+_LOAD_OPTIONS = {"weights_only": False} if "weights_only" in inspect.signature(torch.load).parameters else {}
 
 S = 128
 _MICRO_MOD: Any = None
@@ -132,12 +137,53 @@ def _exec_macro_cell(c_idx: int, cell: Dict[str, Any], master_seed: int, device_
 
 
 def _exec_full_cell(
-    c_idx: int, cell: Dict[str, Any], master_seed: int, device_str: str
+    c_idx: int,
+    cell: Dict[str, Any],
+    master_seed: int,
+    device_str: str,
+    macro_ckpt_dir: Optional[Path] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any], float]:
     t0 = time.monotonic()
     mic_res = _exec_micro_cell(c_idx, cell, master_seed, device_str)
-    mac_res = _exec_macro_cell(c_idx, cell, master_seed, device_str)
+    mac_cached = _load_macro_cell_ckpt(macro_ckpt_dir, c_idx, cell["cell_id"])
+    if mac_cached is not None:
+        mac_res = mac_cached
+    else:
+        mac_res = _exec_macro_cell(c_idx, cell, master_seed, device_str)
+        _save_macro_cell_ckpt(macro_ckpt_dir, c_idx, cell["cell_id"], mac_res)
     return mic_res, mac_res, round(time.monotonic() - t0, 3)
+
+
+def _load_macro_cell_ckpt(
+    ckpt_dir: Optional[Path], c_idx: int, cell_id: str
+) -> Optional[Dict[str, Any]]:
+    if ckpt_dir is None:
+        return None
+    fp = ckpt_dir / f"cell_{c_idx:04d}_{cell_id}.pt"
+    if not fp.exists():
+        return None
+    try:
+        obj = torch.load(fp, map_location="cpu", **_LOAD_OPTIONS)
+        if isinstance(obj, dict) and "curve" in obj and "checkpoints" in obj:
+            return obj
+    except Exception:
+        pass
+    return None
+
+
+def _save_macro_cell_ckpt(
+    ckpt_dir: Optional[Path], c_idx: int, cell_id: str, mac_res: Dict[str, Any]
+) -> None:
+    if ckpt_dir is None:
+        return
+    try:
+        ckpt_dir.mkdir(parents=True, exist_ok=True)
+        tmp_p = ckpt_dir / f".cell_{c_idx:04d}_{cell_id}.pt.tmp.{os.getpid()}"
+        fin_p = ckpt_dir / f"cell_{c_idx:04d}_{cell_id}.pt"
+        torch.save(mac_res, tmp_p)
+        os.replace(tmp_p, fin_p)
+    except Exception:
+        pass
 
 
 def _env_slug(env_name: str) -> str:
@@ -429,8 +475,67 @@ def curve_l2_rel_err_pct(
     return 100.0 * num / den
 
 
+def _compute_dynamic_m2_crossing(
+    cell: Dict[str, Any],
+    theory_c2: Dict[str, Any],
+    mac_res: Dict[str, Any],
+) -> Tuple[Optional[float], Optional[int]]:
+    """
+    Evaluates real-time dynamic Mellin second moment `M_n(2)` along the macroscopic trajectory
+    for emphatic-trace configurations (`has_trace` and non-mixture behavior) to accurately
+    detect cells that satisfy `M_0(2) < 1` at the origin yet dynamically cross the `C^2`
+    boundary `M_n(2) >= 1` as `(m_{pi,n} - m_{mu,n})^2` and `v_{s,n}` grow during training.
+    """
+    mac_mod = _get_macro_mod()
+    has_trace = "trace" in (getattr(mac_mod, "KC_MODE", ""), getattr(mac_mod, "KA_MODE", ""))
+    beh = getattr(mac_mod, "BEHAVIOR_MODE", "A")
+    if (not has_trace) or beh == "B":
+        return theory_c2.get("M2_mellin"), None
+
+    d2 = float(theory_c2.get("D_2", 0.0))
+    if d2 <= 1e-12:
+        return float("inf"), 0
+
+    gamma = max(float(cell["gamma"]), 1e-12)
+    sig_pi = float(cell["sigma_pi"])
+    sig_mu = float(cell["sigma_mu"])
+    dm0 = abs(float(cell["delta_m"]))
+
+    max_m2 = float(theory_c2.get("M2_mellin") or 0.0)
+    cross_t: Optional[int] = 0 if max_m2 >= 1.0 else None
+
+    for pt in mac_res.get("curve", []):
+        v_s = max(0.0, float(pt.get("max_vs", 0.0) or 0.0))
+        cutoff = d2 - 2.0 * v_s
+        if cutoff <= 1e-9:
+            max_m2 = float("inf")
+            if cross_t is None:
+                cross_t = int(pt["t"])
+            break
+        # Estimate typical policy-behavior mean gap from field RMS + baseline offset
+        th_rms = float(pt.get("theta_rms", 0.0) or 0.0)
+        gap_est = dm0 + 0.35 * th_rms
+        log_m2 = (
+            2.0 * math.log(gamma)
+            + 2.0 * math.log(sig_mu)
+            - math.log(sig_pi)
+            - 0.5 * math.log(cutoff)
+            + (gap_est * gap_est) / cutoff
+        )
+        m2_dyn = math.exp(min(log_m2, 80.0))
+        if m2_dyn > max_m2:
+            max_m2 = m2_dyn
+        if cross_t is None and m2_dyn >= 1.0:
+            cross_t = int(pt["t"])
+    return max_m2, cross_t
+
+
 def classify_regime_category(
-    cell: Dict[str, Any], theory_c2: Dict[str, Any], mac_res: Dict[str, Any], mic_res: Dict[str, Any]
+    cell: Dict[str, Any],
+    theory_c2: Dict[str, Any],
+    mac_res: Dict[str, Any],
+    mic_res: Dict[str, Any],
+    dyn_c2_cross_t: Optional[int] = None,
 ) -> str:
     if cell["N_dim"] < 2048 or cell["macro_kernel_mode"] == "infinite_width_limit":
         return "LOW_DIM_FINITE_N"
@@ -438,9 +543,15 @@ def classify_regime_category(
         return "INNATE_NARROW_MU_POLE"
     if not bool(theory_c2.get("c2_satisfied_at_origin", True)):
         return "TRACE_SUPERCRIT_FINITE_TMAX"
-    if cell.get("timescale_stress", False) or mic_res.get("numerical_overflow_t") is not None:
+    online_kesten_stress = (
+        int(cell.get("batch_B", 10)) == 1
+        and (float(cell.get("eta_w", 0.0)) / max(1.0 - float(cell.get("gamma", 0.9)), 1e-9)) >= 20.0
+    )
+    if cell.get("timescale_stress", False) or online_kesten_stress or mic_res.get("numerical_overflow_t") is not None:
         return "STEPSIZE_TIMESCALE_STRESS"
-    if mac_res.get("macro_pole_cross_t") is not None:
+    if dyn_c2_cross_t is not None and dyn_c2_cross_t > 0:
+        return "DYNAMIC_C2_CROSSING_SUPERCRIT"
+    if mac_res.get("macro_pole_cross_t") is not None or mic_res.get("empirical_breakdown_t") is not None:
         return "DYNAMIC_GAUSS_POLE"
     return "HIGH_N_GLOBAL_C2"
 
@@ -511,6 +622,7 @@ def _try_render_plots(
         reg_order = [
             "HIGH_N_GLOBAL_C2",
             "TRACE_SUPERCRIT_FINITE_TMAX",
+            "DYNAMIC_C2_CROSSING_SUPERCRIT",
             "DYNAMIC_GAUSS_POLE",
             "INNATE_NARROW_MU_POLE",
             "STEPSIZE_TIMESCALE_STRESS",
@@ -631,7 +743,11 @@ def _evaluate_cell_pair(
     theory_c2 = mac_res["theory_c2"]
     innate_pole = bool(theory_c2.get("innate_gauss_pole", False))
     t_max_theory = mac_res["theoretical_T_max"]
-    regime_cat = classify_regime_category(cell, theory_c2, mac_res, mic_res)
+    emp_brk_t = mic_res.get("empirical_breakdown_t")
+    max_dyn_m2, dyn_c2_cross_t = _compute_dynamic_m2_crossing(cell, theory_c2, mac_res)
+    if t_max_theory is None and dyn_c2_cross_t is not None and dyn_c2_cross_t > 0:
+        t_max_theory = float(dyn_c2_cross_t)
+    regime_cat = classify_regime_category(cell, theory_c2, mac_res, mic_res, dyn_c2_cross_t=dyn_c2_cross_t)
 
     shared_cks = sorted([n for n in mic_res["checkpoints"].keys() if n > 0 and n in mac_res["checkpoints"]])
 
@@ -639,12 +755,15 @@ def _evaluate_cell_pair(
         pre_cks: List[int] = []
         curve_cap_t: Optional[float] = None
     else:
-        valid_cap_t = float(t_max_theory) if (t_max_theory is not None and t_max_theory < T_cell) else float(T_cell)
-        curve_cap_t = (
-            max(float(cell["batch_B"]), valid_cap_t - float(cell["batch_B"]))
-            if mac_res["macro_pole_cross_t"] is not None
-            else valid_cap_t
-        )
+        cap_candidates: List[float] = [float(T_cell)]
+        if t_max_theory is not None and math.isfinite(float(t_max_theory)):
+            if mac_res["macro_pole_cross_t"] is not None:
+                cap_candidates.append(max(float(cell["batch_B"]), float(t_max_theory) - float(cell["batch_B"])))
+            else:
+                cap_candidates.append(float(t_max_theory))
+        if emp_brk_t is not None and math.isfinite(float(emp_brk_t)):
+            cap_candidates.append(max(float(cell["batch_B"]), float(emp_brk_t) - float(cell["batch_B"])))
+        curve_cap_t = min(cap_candidates)
         pre_cks = [n for n in shared_cks if n * cell["batch_B"] <= max(curve_cap_t, float(cell["batch_B"]))]
         if not pre_cks and shared_cks:
             pre_cks = [shared_cks[0]]
@@ -685,12 +804,40 @@ def _evaluate_cell_pair(
 
     eff_curve_cap = curve_cap_t if curve_cap_t is not None else float(T_cell)
     w_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "w_norm", max_t=eff_curve_cap)
+    w_rms_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "w_rms", max_t=eff_curve_cap)
     th_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "theta_norm", max_t=eff_curve_cap)
+    th_rms_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "theta_rms", max_t=eff_curve_cap)
     ret_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "return_pi", max_t=eff_curve_cap)
+    mu_ret_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "return_mu", max_t=eff_curve_cap)
     y_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "y_norm", max_t=eff_curve_cap)
     eta_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "eta_norm", max_t=eff_curve_cap)
     ex_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "exact_norm", max_t=eff_curve_cap)
     tr_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "trace_norm", max_t=eff_curve_cap)
+
+    mac_by_n = {pt["n"]: pt for pt in mac_res["curve"]}
+    norm_order_ratio = 1.0
+    for nkey in ("w_norm", "theta_norm"):
+        valid_pairs: List[Tuple[float, float]] = []
+        for mpt in mic_res["curve"]:
+            n_step = mpt["n"]
+            if n_step == 0 or n_step not in mac_by_n:
+                continue
+            if curve_cap_t is not None and mpt["t"] > curve_cap_t:
+                continue
+            vm = mpt.get(nkey)
+            vd = mac_by_n[n_step].get(nkey)
+            if isinstance(vm, (int, float)) and isinstance(vd, (int, float)):
+                if not math.isfinite(vd) or not math.isfinite(vm):
+                    norm_order_ratio = max(norm_order_ratio, 1.0e6)
+                else:
+                    valid_pairs.append((float(vm), float(vd)))
+        if valid_pairs:
+            peak_ref = max((min(a, b) for a, b in valid_pairs), default=0.0)
+            eps_scale = max(0.1, 0.05 * max(peak_ref, 0.0))
+            for vm_f, vd_f in valid_pairs:
+                lo_n = max(min(vm_f, vd_f), 0.0)
+                hi_n = max(max(vm_f, vd_f), 0.0)
+                norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))
 
     max_split_pct = max(
         (
@@ -705,8 +852,20 @@ def _evaluate_cell_pair(
         clean = [v for v in lst if math.isfinite(v)]
         return round(sum(clean) / float(len(clean)), 4) if clean else None
 
-    fin_mic_ret = mic_res["curve"][-1]["return_pi"] if mic_res["curve"] else None
-    fin_mac_ret = mac_res["curve"][-1]["return_pi"] if mac_res["curve"] else None
+    # The last valid checkpoint can differ between arms after early termination.
+    # Only compare returns evaluated at the same outer step.
+    returns = ("return_pi", "return_mu")
+    common = next((
+        (m, mac_by_n[m["n"]]) for m in reversed(mic_res["curve"])
+        if m["n"] in mac_by_n and m["t"] <= eff_curve_cap
+        and all(row.get("return_evaluated", True)
+                and all(isinstance(row.get(k), (float, int)) and math.isfinite(row[k])
+                        for k in returns) for row in (m, mac_by_n[m["n"]]))
+    ), None)
+    final_returns = {
+        f"final_{key}_{arm}": round(common[idx][key], 5) if common else None
+        for idx, arm in enumerate(("micro", "macro")) for key in returns
+    }
     active_mov = mic_res.get("active_movable_sectors", ["w", "theta_pi"])
 
     row: Dict[str, Any] = {
@@ -736,27 +895,38 @@ def _evaluate_cell_pair(
         "pareto_p_pole": round(theory_c2["pareto_p_pole"], 5) if theory_c2.get("pareto_p_pole") is not None else None,
         "innate_gauss_pole": innate_pole,
         "M2_mellin": round(theory_c2["M2_mellin"], 6) if math.isfinite(theory_c2["M2_mellin"]) else None,
+        "max_dynamic_M2": round(max_dyn_m2, 6) if (max_dyn_m2 is not None and math.isfinite(max_dyn_m2)) else None,
+        "dynamic_c2_cross_t": dyn_c2_cross_t,
         "kesten_kappa": round(theory_c2["kesten_kappa"], 5) if theory_c2.get("kesten_kappa") is not None else None,
         "c2_satisfied_at_origin": bool(theory_c2["c2_satisfied_at_origin"]),
         "theoretical_T_max": round(t_max_theory, 2) if (t_max_theory is not None and math.isfinite(t_max_theory)) else None,
         "macro_pole_cross_t": mac_res["macro_pole_cross_t"],
         "empirical_mc_breakdown_t": mic_res["empirical_breakdown_t"],
         "max_mc_half_split_cov_pct": round(max_split_pct, 3),
+        "valid_window_norm_order_ratio": round(norm_order_ratio, 4),
         "pre_Tmax_dyn_l2_err_pct": _avg(dyn_errs_pre),
         "pre_Tmax_noise_frob_err_pct": _avg(noi_errs_pre),
         "full_T1000_dyn_l2_err_pct": _avg(dyn_errs_full),
         "full_T1000_noise_frob_err_pct": _avg(noi_errs_full),
+        "full_T1000_noise_excess_over_mc_pct": (
+            round(max(0.0, float(_avg(noi_errs_full)) - 0.75 * max(0.0, float(max_split_pct))), 4)
+            if _avg(noi_errs_full) is not None
+            else None
+        ),
         "full_T1000_field_dyn_l2_err_pct": _avg(field_dyn_full),
         "full_T1000_field_noise_frob_err_pct": _avg(field_noi_full),
         "w_norm_curve_l2_err_pct": round(w_l2, 4) if w_l2 is not None else None,
+        "w_rms_curve_l2_err_pct": round(w_rms_l2, 4) if w_rms_l2 is not None else None,
         "theta_norm_curve_l2_err_pct": round(th_l2, 4) if th_l2 is not None else None,
+        "theta_rms_curve_l2_err_pct": round(th_rms_l2, 4) if th_rms_l2 is not None else None,
         "return_pi_curve_l2_err_pct": round(ret_l2, 4) if ret_l2 is not None else None,
+        "return_mu_curve_l2_err_pct": round(mu_ret_l2, 4) if mu_ret_l2 is not None else None,
         "y_norm_curve_l2_err_pct": round(y_l2, 4) if y_l2 is not None else None,
         "eta_norm_curve_l2_err_pct": round(eta_l2, 4) if eta_l2 is not None else None,
         "exact_norm_curve_l2_err_pct": round(ex_l2, 4) if ex_l2 is not None else None,
         "trace_norm_curve_l2_err_pct": round(tr_l2, 4) if tr_l2 is not None else None,
-        "final_return_pi_micro": round(fin_mic_ret, 5) if isinstance(fin_mic_ret, (int, float)) else None,
-        "final_return_pi_macro": round(fin_mac_ret, 5) if isinstance(fin_mac_ret, (int, float)) else None,
+        "final_return_n": common[0]["n"] if common else None,
+        **final_returns,
         "cell_wall_sec": round(wall_sec, 3),
     }
     curve_entry = {
@@ -794,6 +964,7 @@ def _iter_sharded_cell_results(
     eff_workers: int,
     script_dir: Path,
     active_procs: List[subprocess.Popen[str]],
+    macro_cache_dir: Optional[Path] = None,
 ) -> Iterator[Tuple[int, Dict[str, Any], Any]]:
     """
     Spawns `eff_workers` independent OS Python processes (each owning an isolated CUDA context
@@ -807,18 +978,21 @@ def _iter_sharded_cell_results(
     procs: List[subprocess.Popen[str]] = []
     try:
         for w_idx in range(eff_workers):
+            shard_cmd = [
+                sys.executable,
+                "-u",
+                runner_self,
+                "--grid-json", grid_abs,
+                "--config-id", config_id,
+                "--_shard-task", task,
+                "--_shard-idx", str(w_idx),
+                "--_shard-count", str(eff_workers),
+                "--_shard-dir", str(tmp_shard_dir),
+            ]
+            if macro_cache_dir is not None:
+                shard_cmd.extend(["--macro-cache-dir", str(macro_cache_dir.resolve())])
             p = subprocess.Popen(
-                [
-                    sys.executable,
-                    "-u",
-                    runner_self,
-                    "--grid-json", grid_abs,
-                    "--config-id", config_id,
-                    "--_shard-task", task,
-                    "--_shard-idx", str(w_idx),
-                    "--_shard-count", str(eff_workers),
-                    "--_shard-dir", str(tmp_shard_dir),
-                ],
+                shard_cmd,
                 cwd=str(script_dir),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -845,7 +1019,7 @@ def _iter_sharded_cell_results(
                         f"exited unexpectedly with code {rc}:\n{out_err[-2500:]}"
                     )
                 time.sleep(0.025)
-            obj = torch.load(cell_pt, map_location="cpu", weights_only=False)
+            obj = torch.load(cell_pt, map_location="cpu", **_LOAD_OPTIONS)
             try:
                 cell_pt.unlink()
             except OSError:
@@ -875,7 +1049,10 @@ def main() -> None:
         choices=["full", "micro-only", "macro-and-merge"],
     )
     ap.add_argument("--micro-cache", type=Path, default=None)
+    ap.add_argument("--require-micro-cache", action="store_true",
+                    help="Refresh only the macro results. Stop if a cached MC cell cannot be reused.")
     ap.add_argument("--micro-code-sha256", type=str, default=None)
+    ap.add_argument("--macro-cache-dir", type=Path, default=None)
     ap.add_argument("--cell-workers", type=int, default=1)
     ap.add_argument("--_shard-task", dest="shard_task", type=str, default=None, choices=["micro", "macro", "full"])
     ap.add_argument("--_shard-idx", dest="shard_idx", type=int, default=0)
@@ -896,6 +1073,20 @@ def main() -> None:
     cells, suite_manifests, contrast_lines = expand_grid_cells(grid_cfg)
     device_str = "cuda" if torch.cuda.is_available() else "cpu"
 
+    macro_py_path = script_dir / "macro_dmft_impl.py"
+    disk_macro_sha = _sha256_file(macro_py_path) if macro_py_path.exists() else ""
+    macro_ckpt_dir: Optional[Path] = None
+    if args.macro_cache_dir is not None and disk_macro_sha:
+        base_mc_dir = args.macro_cache_dir.resolve()
+        base_mc_dir.mkdir(parents=True, exist_ok=True)
+        ckpt_key = f"{args.config_id}_g{grid_sha256[:12]}_m{disk_macro_sha[:16]}_s{master_seed}"
+        macro_ckpt_dir = base_mc_dir / ckpt_key
+        macro_ckpt_dir.mkdir(parents=True, exist_ok=True)
+        if args.shard_task is None:
+            for old_sub in base_mc_dir.glob(f"{args.config_id}_g*"):
+                if old_sub.is_dir() and old_sub.name != ckpt_key:
+                    shutil.rmtree(old_sub, ignore_errors=True)
+
     # =========================================================================
     # INTERNAL SHARD WORKER ENTRYPOINT (`--_shard-task {micro,macro,full}`)
     # =========================================================================
@@ -908,9 +1099,14 @@ def main() -> None:
             if args.shard_task == "micro":
                 res_obj: Any = _exec_micro_cell(c_idx, cell, master_seed, device_str)
             elif args.shard_task == "macro":
-                res_obj = _exec_macro_cell(c_idx, cell, master_seed, device_str)
+                mac_cached = _load_macro_cell_ckpt(macro_ckpt_dir, c_idx, cell["cell_id"])
+                if mac_cached is not None:
+                    res_obj = mac_cached
+                else:
+                    res_obj = _exec_macro_cell(c_idx, cell, master_seed, device_str)
+                    _save_macro_cell_ckpt(macro_ckpt_dir, c_idx, cell["cell_id"], res_obj)
             else:
-                res_obj = _exec_full_cell(c_idx, cell, master_seed, device_str)
+                res_obj = _exec_full_cell(c_idx, cell, master_seed, device_str, macro_ckpt_dir=macro_ckpt_dir)
             tmp_f = args.shard_dir / f".cell_{c_idx:04d}.pt.tmp.{os.getpid()}"
             fin_f = args.shard_dir / f"cell_{c_idx:04d}.pt"
             torch.save(res_obj, tmp_f)
@@ -951,7 +1147,7 @@ def main() -> None:
 
         if cache_path.exists():
             try:
-                old_cache = torch.load(cache_path, map_location="cpu", weights_only=False)
+                old_cache = torch.load(cache_path, map_location="cpu", **_LOAD_OPTIONS)
                 if (
                     isinstance(old_cache, dict)
                     and old_cache.get("config_id") == args.config_id
@@ -1066,7 +1262,7 @@ def main() -> None:
     precomputed_micro_wall: Optional[float] = None
     if args.mode == "macro-and-merge" and args.micro_cache is not None and args.micro_cache.exists():
         try:
-            loaded = torch.load(args.micro_cache, map_location="cpu", weights_only=False)
+            loaded = torch.load(args.micro_cache, map_location="cpu", **_LOAD_OPTIONS)
             sha_ok = (not expected_micro_sha) or (loaded.get("micro_code_sha256") == expected_micro_sha)
             if (
                 isinstance(loaded, dict)
@@ -1102,6 +1298,8 @@ def main() -> None:
         (c["cell_id"] in precomputed_cells and precomputed_cells[c["cell_id"]].get("seed") == master_seed + idx * 131)
         for idx, c in enumerate(cells)
     )
+    if args.require_micro_cache and not use_full_cache:
+        raise RuntimeError("Macro refresh requires a matching MC cache for every grid condition.")
 
     if eff_workers > 1:
         if use_full_cache:
@@ -1113,6 +1311,7 @@ def main() -> None:
                 eff_workers=eff_workers,
                 script_dir=script_dir,
                 active_procs=active_procs,
+                macro_cache_dir=args.macro_cache_dir,
             )
             for c_idx, cell, mac_res in stream_mac:
                 if cell["suite_id"] != current_suite_banner:
@@ -1141,6 +1340,7 @@ def main() -> None:
                 eff_workers=eff_workers,
                 script_dir=script_dir,
                 active_procs=active_procs,
+                macro_cache_dir=args.macro_cache_dir,
             )
             for c_idx, cell, pair_obj in stream_full:
                 if cell["suite_id"] != current_suite_banner:
@@ -1173,7 +1373,14 @@ def main() -> None:
                 mic_res = precomputed_cells[cell["cell_id"]]["mic_res"]
             else:
                 mic_res = _exec_micro_cell(c_idx, cell, master_seed, device_str)
-            mac_res = _exec_macro_cell(c_idx, cell, master_seed, device_str)
+            mac_ckpt_hit = False
+            mac_cached_opt = _load_macro_cell_ckpt(macro_ckpt_dir, c_idx, cell["cell_id"])
+            if mac_cached_opt is not None:
+                mac_res = mac_cached_opt
+                mac_ckpt_hit = True
+            else:
+                mac_res = _exec_macro_cell(c_idx, cell, master_seed, device_str)
+                _save_macro_cell_ckpt(macro_ckpt_dir, c_idx, cell["cell_id"], mac_res)
             c_wall = time.monotonic() - t_c0
             row, curve_entry = _evaluate_cell_pair(cell, mic_res, mac_res, c_wall)
             summary_rows.append(row)
@@ -1181,7 +1388,12 @@ def main() -> None:
 
             disp_dyn = row["pre_Tmax_dyn_l2_err_pct"] if row["pre_Tmax_dyn_l2_err_pct"] is not None else row["full_T1000_field_dyn_l2_err_pct"]
             disp_noi = row["pre_Tmax_noise_frob_err_pct"] if row["pre_Tmax_noise_frob_err_pct"] is not None else row["full_T1000_field_noise_frob_err_pct"]
-            tag_s = f"(macro={row['cell_wall_sec']:.2f}s+cache)" if cached_hit else f"({row['cell_wall_sec']:.2f}s)"
+            if mac_ckpt_hit and cached_hit:
+                tag_s = f"(macro=ckpt+cache)"
+            elif cached_hit:
+                tag_s = f"(macro={row['cell_wall_sec']:.2f}s+cache)"
+            else:
+                tag_s = f"({row['cell_wall_sec']:.2f}s)"
             print(
                 f"[{c_idx+1:03d}/{len(cells):03d}] {cell['cell_id']:<28} | REGIME={row['regime_category']:<27} | "
                 f"N={int(cell['N_dim']):<5d} | T_max={str(row['theoretical_T_max']):<6} | "
@@ -1236,6 +1448,9 @@ def main() -> None:
                     ),
                     "final_return_pi_micro": r["final_return_pi_micro"],
                     "final_return_pi_macro": r["final_return_pi_macro"],
+                    "final_return_mu_micro": r["final_return_mu_micro"],
+                    "final_return_mu_macro": r["final_return_mu_macro"],
+                    "final_return_n": r["final_return_n"],
                 }
                 for r in cl_rows
             ],
@@ -1261,11 +1476,33 @@ def main() -> None:
         vals = [r[k] for r in rows_list if isinstance(r.get(k), (int, float)) and math.isfinite(r[k])]
         return round(float(statistics.median(vals)), 4) if vals else None
 
+    def _pctl(rows_list: List[Dict[str, Any]], k: str, q: float) -> Optional[float]:
+        vals = sorted(float(r[k]) for r in rows_list if isinstance(r.get(k), (int, float)) and math.isfinite(r[k]))
+        if not vals:
+            return None
+        if len(vals) == 1:
+            return round(vals[0], 4)
+        pos = q * (len(vals) - 1)
+        lo = int(math.floor(pos))
+        hi = min(len(vals) - 1, lo + 1)
+        frac = pos - lo
+        return round(vals[lo] * (1.0 - frac) + vals[hi] * frac, 4)
+
+    def _maxv(rows_list: List[Dict[str, Any]], k: str) -> Optional[float]:
+        vals = [float(r[k]) for r in rows_list if isinstance(r.get(k), (int, float)) and math.isfinite(r[k])]
+        return round(max(vals), 4) if vals else None
+
     ef_sub = [r for r in summary_rows if r["suite_id"] == "S1_EnvFeature_4x4"]
+    ef_c2_sub = [r for r in ef_sub if r["regime_category"] == "HIGH_N_GLOBAL_C2"]
     high_n_c2_sub = [r for r in summary_rows if r["regime_category"] == "HIGH_N_GLOBAL_C2"]
     super_or_pole_sub = [
         r for r in summary_rows
-        if r["regime_category"] in ("TRACE_SUPERCRIT_FINITE_TMAX", "DYNAMIC_GAUSS_POLE", "INNATE_NARROW_MU_POLE")
+        if r["regime_category"] in (
+            "TRACE_SUPERCRIT_FINITE_TMAX",
+            "DYNAMIC_C2_CROSSING_SUPERCRIT",
+            "DYNAMIC_GAUSS_POLE",
+            "INNATE_NARROW_MU_POLE",
+        )
     ]
     low_dim_sub = [r for r in summary_rows if r["regime_category"] == "LOW_DIM_FINITE_N"]
     low_dim_matched = [r for r in low_dim_sub if r["macro_kernel_mode"] == "matched_gram"]
@@ -1291,6 +1528,13 @@ def main() -> None:
         "cell_workers": eff_workers,
         "gpu_device": gpu_name,
         "pytorch_version": torch.__version__,
+        "cuda_runtime": torch.version.cuda,
+        "return_protocol": (
+            "Normalized infinite-horizon return, cell discount, frozen policy"
+            if all("return_evaluated" in curve[0] for entry in curves_payload.values()
+                   for curve in (entry["micro_averaged_curve"], entry["macro_dmft_curve"]) if curve)
+            else "Legacy return evaluation"
+        ),
         "total_grid_conditions": len(summary_rows),
         "total_suites": len(suite_manifests),
         "total_contrast_lines": len(contrast_lines_report),
@@ -1303,23 +1547,44 @@ def main() -> None:
         ),
         "aggregate_metrics": {
             "env_feature_4x4_median_dyn_l2_err_pct": _med(ef_sub, "pre_Tmax_dyn_l2_err_pct"),
+            "env_feature_4x4_p95_dyn_l2_err_pct": _pctl(ef_sub, "pre_Tmax_dyn_l2_err_pct", 0.95),
+            "env_feature_4x4_max_dyn_l2_err_pct": _maxv(ef_sub, "pre_Tmax_dyn_l2_err_pct"),
+            "env_feature_4x4_c2_max_dyn_l2_err_pct": _maxv(ef_c2_sub, "full_T1000_dyn_l2_err_pct"),
             "env_feature_4x4_median_noise_30kx30k_err_pct": _med(ef_sub, "pre_Tmax_noise_frob_err_pct"),
             "env_feature_4x4_median_noise_full_matrix_err_pct": _med(ef_sub, "pre_Tmax_noise_frob_err_pct"),
+            "env_feature_4x4_p95_noise_full_matrix_err_pct": _pctl(ef_sub, "pre_Tmax_noise_frob_err_pct", 0.95),
+            "env_feature_4x4_max_noise_full_matrix_err_pct": _maxv(ef_sub, "pre_Tmax_noise_frob_err_pct"),
+            "env_feature_4x4_c2_max_noise_full_matrix_err_pct": _maxv(ef_c2_sub, "full_T1000_noise_frob_err_pct"),
+            "env_feature_4x4_c2_max_noise_excess_over_mc_pct": _maxv(ef_c2_sub, "full_T1000_noise_excess_over_mc_pct"),
             "env_feature_4x4_median_w_norm_l2_err_pct": _med(ef_sub, "w_norm_curve_l2_err_pct"),
+            "env_feature_4x4_median_w_rms_l2_err_pct": _med(ef_sub, "w_rms_curve_l2_err_pct"),
             "env_feature_4x4_median_theta_norm_l2_err_pct": _med(ef_sub, "theta_norm_curve_l2_err_pct"),
+            "env_feature_4x4_median_theta_rms_l2_err_pct": _med(ef_sub, "theta_rms_curve_l2_err_pct"),
             "env_feature_4x4_median_eta_norm_l2_err_pct": _med(ef_sub, "eta_norm_curve_l2_err_pct"),
             "env_feature_4x4_median_exact_norm_l2_err_pct": _med(ef_sub, "exact_norm_curve_l2_err_pct"),
             "env_feature_4x4_median_return_l2_err_pct": _med(ef_sub, "return_pi_curve_l2_err_pct"),
             "c2_satisfied_cells_count": len(high_n_c2_sub),
             "c2_satisfied_median_dyn_l2_err_pct": _med(high_n_c2_sub, "full_T1000_dyn_l2_err_pct"),
+            "c2_satisfied_p95_dyn_l2_err_pct": _pctl(high_n_c2_sub, "full_T1000_dyn_l2_err_pct", 0.95),
+            "c2_satisfied_max_dyn_l2_err_pct": _maxv(high_n_c2_sub, "full_T1000_dyn_l2_err_pct"),
             "c2_satisfied_median_noise_30kx30k_err_pct": _med(high_n_c2_sub, "full_T1000_noise_frob_err_pct"),
             "c2_satisfied_median_noise_full_matrix_err_pct": _med(high_n_c2_sub, "full_T1000_noise_frob_err_pct"),
+            "c2_satisfied_p95_noise_full_matrix_err_pct": _pctl(high_n_c2_sub, "full_T1000_noise_frob_err_pct", 0.95),
+            "c2_satisfied_p95_noise_excess_over_mc_pct": _pctl(high_n_c2_sub, "full_T1000_noise_excess_over_mc_pct", 0.95),
+            "c2_satisfied_max_noise_full_matrix_err_pct": _maxv(high_n_c2_sub, "full_T1000_noise_frob_err_pct"),
+            "c2_satisfied_median_theta_norm_l2_err_pct": _med(high_n_c2_sub, "theta_norm_curve_l2_err_pct"),
+            "c2_satisfied_median_theta_rms_l2_err_pct": _med(high_n_c2_sub, "theta_rms_curve_l2_err_pct"),
+            "c2_satisfied_max_norm_order_ratio": _maxv(high_n_c2_sub, "valid_window_norm_order_ratio"),
+            "global_valid_window_max_norm_order_ratio": _maxv(
+                high_n_c2_sub + ef_sub, "valid_window_norm_order_ratio"
+            ),
             "c2_violated_or_finite_Tmax_cells_count": len(super_or_pole_sub),
             "c2_violated_pre_Tmax_median_dyn_l2_err_pct": _med(super_or_pole_sub, "pre_Tmax_dyn_l2_err_pct"),
             "c2_violated_pre_Tmax_median_noise_30kx30k_err_pct": _med(super_or_pole_sub, "pre_Tmax_noise_frob_err_pct"),
             "quenched_post_pole_median_field_dyn_err_pct": _med(super_or_pole_sub, "full_T1000_field_dyn_l2_err_pct"),
             "timescale_stress_cells_count": len(timescale_sub),
             "timescale_stress_median_dyn_err_pct": _med(timescale_sub, "pre_Tmax_dyn_l2_err_pct"),
+            "timescale_stress_max_norm_order_ratio": _maxv(timescale_sub, "valid_window_norm_order_ratio"),
             "low_dim_cells_count": len(low_dim_sub),
             "low_dim_matched_gram_median_dyn_err_pct": _med(low_dim_matched, "full_T1000_dyn_l2_err_pct"),
             "contrast_lines_evaluated_count": len(contrast_lines_report),
@@ -1332,9 +1597,12 @@ def main() -> None:
     (out_dir / f"{args.config_id}_master_compute_summary.json").write_text(
         json.dumps(master_report, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-    (out_dir / f"{args.config_id}_macro_micro_averaged_curves.json").write_text(
-        json.dumps(_clean_for_json(curves_payload), ensure_ascii=False), encoding="utf-8"
-    )
+    curves_json_bytes = json.dumps(_clean_for_json(curves_payload), ensure_ascii=False).encode("utf-8")
+    with gzip.open(out_dir / f"{args.config_id}_macro_micro_averaged_curves.json.gz", "wb", compresslevel=6) as gz_f:
+        gz_f.write(curves_json_bytes)
+    legacy_raw_curves = out_dir / f"{args.config_id}_macro_micro_averaged_curves.json"
+    if legacy_raw_curves.exists():
+        legacy_raw_curves.unlink()
     _try_render_plots(out_dir, args.config_id, summary_rows, curves_payload, contrast_lines_report)
     print(
         f"=== [{args.config_id}] ALL {len(summary_rows)} GPU CONDITIONS & {len(contrast_lines_report)} CONTRAST LINES COMPLETED IN {master_report['total_gpu_wall_seconds']}s ===",

@@ -6,23 +6,33 @@ namespace V0040Cert
 
 open DMFTFoundations
 
+def Step04_proj3 (X : Param4) : Param3 :=
+  { p_w := X.p4_w, p_pi := X.p4_pi, p_mu := X.p4_mu }
+
+def Step04_trace_coupling (M B : ℕ) (X Xhat : Param4) (w_R : Vec) : ℝ :=
+  (dot M X.p4_aux w_R + dot M Xhat.p4_aux w_R) / (B : ℝ)
+
 theorem v0040_ngq_step04_trace_36_term_expansion
-    (Kphi Kpsi q1 q2 q3 q4 q5 q6 : ℝ) :
-    -(1 / 2) * (Kphi * (q1 + q2 + q3) ^ 2 +
-        Kpsi * (q4 + q5 + q6) ^ 2) =
-      -(1 / 2) *
-        (Kphi * q1 * q1 + Kphi * q1 * q2 + Kphi * q1 * q3 +
-          Kphi * q2 * q1 + Kphi * q2 * q2 + Kphi * q2 * q3 +
-          Kphi * q3 * q1 + Kphi * q3 * q2 + Kphi * q3 * q3 +
-          0 * q1 * q4 + 0 * q1 * q5 + 0 * q1 * q6 +
-          0 * q2 * q4 + 0 * q2 * q5 + 0 * q2 * q6 +
-          0 * q3 * q4 + 0 * q3 * q5 + 0 * q3 * q6 +
-          0 * q4 * q1 + 0 * q4 * q2 + 0 * q4 * q3 +
-          0 * q5 * q1 + 0 * q5 * q2 + 0 * q5 * q3 +
-          0 * q6 * q1 + 0 * q6 * q2 + 0 * q6 * q3 +
-          Kpsi * q4 * q4 + Kpsi * q4 * q5 + Kpsi * q4 * q6 +
-          Kpsi * q5 * q4 + Kpsi * q5 * q5 + Kpsi * q5 * q6 +
-          Kpsi * q6 * q4 + Kpsi * q6 * q5 + Kpsi * q6 * q6) := by
-  ring
+    (N M B : ℕ) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ)
+    (w_R : Vec) (X Xhat : Param4)
+    (hsym_pp : ∀ i j, i < N → j < N → KB.mat_pp i j = KB.mat_pp j i)
+    (hsym_ss : ∀ i j, i < M → j < M → KB.mat_ss i j = KB.mat_ss j i) :
+    S_GA_compact_LHS N M KB
+      (cw + Step04_trace_coupling M B X Xhat w_R)
+      Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R
+      (Step04_proj3 X) (Step04_proj3 Xhat) =
+    S_GA_expanded_RHS N M KB
+      (cw + Step04_trace_coupling M B X Xhat w_R)
+      Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R
+      (Step04_proj3 X) (Step04_proj3 Xhat) := by
+  exact eq10_post_feature_average_36_term_expansion
+    N M KB
+    (cw + Step04_trace_coupling M B X Xhat w_R)
+    Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM
+    w_R (Step04_proj3 X) (Step04_proj3 Xhat)
+    hsym_pp hsym_ss
 
 end V0040Cert
+
+end

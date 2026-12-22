@@ -1,40 +1,37 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition V0002_Step04_GaussianMGF (K J : R) : R :=
-  exp ((1 / 2) * K * J ^ 2).
-
 Theorem v0002_step04_gaussian_bilinear_expansion :
-  forall (S_kin K_gauss K1 K2 K3 K4 K_psi J_phi J_phi_prime J_psi : R),
-    V0002_Step04_GaussianMGF K_gauss (J_phi + J_psi) =
-      V0002_Step04_GaussianMGF K_gauss J_phi *
-      V0002_Step04_GaussianMGF K_gauss J_psi *
-      exp (K_gauss * J_phi * J_psi)
+  forall (D K_dim : nat) (L_mat : Mat) (q : Vec),
+    - (1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2)
+      = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q
     /\
-    S_kin -
-      (1 / 2) *
-      (J_phi * (K1 * J_phi + K2 * J_phi_prime + 0 * J_psi) +
-       J_phi_prime * (K3 * J_phi + K4 * J_phi_prime + 0 * J_psi) +
-       J_psi * (0 * J_phi + 0 * J_phi_prime + K_psi * J_psi))
-    =
-    S_kin -
-      (1 / 2) *
-      (K1 * J_phi * J_phi + K2 * J_phi * J_phi_prime +
-       K3 * J_phi_prime * J_phi + K4 * J_phi_prime * J_phi_prime +
-       K_psi * J_psi * J_psi).
+    - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q
+      = - (1 / 2) * sumN K_dim
+          (fun k => sumN D (fun i => sumN D (fun j =>
+            (L_mat i k * q i) * (L_mat j k * q j)))).
 Proof.
-  intros.
-  split.
-  - unfold V0002_Step04_GaussianMGF.
-    replace ((1 / 2) * K_gauss * (J_phi + J_psi) ^ 2)
-      with ((1 / 2) * K_gauss * J_phi ^ 2 +
-            ((1 / 2) * K_gauss * J_psi ^ 2 +
-             K_gauss * J_phi * J_psi))
-      by (field; lra).
-    rewrite exp_plus.
-    rewrite exp_plus.
-    ring.
-  - field; lra.
+  intros D K_dim L_mat q.
+  repeat match goal with |- _ /\ _ => split end.
+  - apply eq08_gaussian_factor_quadratic_identity.
+  - rewrite <- (eq08_gaussian_factor_quadratic_identity D K_dim L_mat q).
+    assert (Hsum :
+      sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2)
+      = sumN K_dim (fun k => sumN D (fun i => sumN D (fun j =>
+          (L_mat i k * q i) * (L_mat j k * q j))))).
+    { apply sumN_ext; intros k Hk.
+      set (s := sumN D (fun i => L_mat i k * q i)).
+      change (s ^ 2 = sumN D (fun i => sumN D (fun j =>
+        (L_mat i k * q i) * (L_mat j k * q j)))).
+      replace (s ^ 2) with (s * sumN D (fun i => L_mat i k * q i))
+        by (unfold s; ring).
+      rewrite <- (sumN_scale_l D s (fun i => L_mat i k * q i)).
+      apply sumN_ext; intros i Hi.
+      unfold s.
+      rewrite (sumN_scale_l D (L_mat i k * q i)
+        (fun j => L_mat j k * q j)).
+      ring.
+    }
+    rewrite Hsum. reflexivity.
 Qed.

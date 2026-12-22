@@ -1,127 +1,37 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Lemma v0020_step06_INR_nonneg_local :
-  forall n : nat, 0 <= INR n.
-Proof.
-  induction n as [| n IH].
-  - simpl. lra.
-  - rewrite S_INR. lra.
-Qed.
-
-Lemma v0020_step06_INR_pos_local :
-  forall n : nat, (0 < n)%nat -> 0 < INR n.
-Proof.
-  intros n Hn.
-  destruct n as [| n'].
-  - inversion Hn.
-  - rewrite S_INR.
-    assert (Hnonneg : 0 <= INR n') by (apply v0020_step06_INR_nonneg_local).
-    lra.
-Qed.
-
-Lemma v0020_step06_sumN_const_local :
-  forall (n : nat) (c : R),
-    sumN n (fun _ : nat => c) = c * INR n.
-Proof.
-  induction n as [| n IH]; intros c.
-  - cbn [sumN]. simpl. ring.
-  - cbn [sumN]. rewrite IH. rewrite (S_INR n). ring.
-Qed.
-
-Lemma v0020_step06_sumN_square_diff_local :
-  forall (N : nat) (O : nat -> R) (Obar : R),
-    sumN N (fun b : nat => (1 / 2) * (O b - Obar) ^ 2)
-    = (1 / 2) * sumN N (fun b : nat => (O b) ^ 2)
-      - Obar * sumN N O
-      + (INR N / 2) * Obar ^ 2.
-Proof.
-  intros N O Obar.
-  assert (Hpt : forall b : nat,
-      (1 / 2) * (O b - Obar) ^ 2
-      = (1 / 2) * (O b) ^ 2 - Obar * (O b) + (1 / 2) * Obar ^ 2).
-  { intros b. field; lra. }
-  rewrite (sumN_ext N
-    (fun b : nat => (1 / 2) * (O b - Obar) ^ 2)
-    (fun b : nat => (1 / 2) * (O b) ^ 2 - Obar * (O b) + (1 / 2) * Obar ^ 2)
-    (fun i (_ : (i < N)%nat) => Hpt i)).
-  rewrite (sumN_plus N
-    (fun b : nat => (1 / 2) * (O b) ^ 2 - Obar * (O b))
-    (fun _ : nat => (1 / 2) * Obar ^ 2)).
-  rewrite (sumN_minus N
-    (fun b : nat => (1 / 2) * (O b) ^ 2)
-    (fun b : nat => Obar * (O b))).
-  rewrite (sumN_scale_l N (1 / 2) (fun b : nat => (O b) ^ 2)).
-  rewrite (sumN_scale_l N Obar O).
-  rewrite (v0020_step06_sumN_const_local N ((1 / 2) * Obar ^ 2)).
-  field; lra.
-Qed.
-
 Theorem v0020_ngq_step06_weighted_macro_split :
-  forall (N : nat) (O Lambda logP : nat -> R) (Obar : R),
-    (N > 0)%nat ->
-    Obar = (1 / INR N) * sumN N O ->
-    (INR N / 2) * Obar ^ 2 +
-      (sumN N (fun b : nat => Lambda b * (Obar - O b)) +
-       sumN N (fun b : nat =>
-         (1 / 2) * (O b - Obar) ^ 2 +
-         Lambda b * (O b - Obar) - logP b))
-    = sumN N (fun b : nat => (1 / 2) * (O b) ^ 2 - logP b).
+  forall (N M B : nat) (KB : KernelBlocks)
+         (inv_sN inv_sM gamma kw kpi kmu : R)
+         (w_R : Vec) (X Xhat : Param3)
+         (yD ytau Fw Fpi Fmu : nat -> R)
+         (OP : CollectiveOP) (L : ConjugateOP),
+    (0 < B)%nat ->
+    let B_r := INR B in
+    let cw := kw / sqrt B_r in
+    let cpi := kpi / sqrt B_r in
+    let cmu := kmu / sqrt B_r in
+    H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+    B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+    B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+    B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+    B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+    B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+    S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros N O Lambda logP Obar HN HObar.
-  assert (HINR : INR N <> 0).
-  { apply Rgt_not_eq.
-    apply v0020_step06_INR_pos_local.
-    exact HN. }
-  assert (Hac_traj :
-      sumN N (fun b : nat => Lambda b * (Obar - O b)) +
-      sumN N (fun b : nat =>
-        (1 / 2) * (O b - Obar) ^ 2 +
-        Lambda b * (O b - Obar) - logP b)
-      = sumN N (fun b : nat =>
-        (1 / 2) * (O b - Obar) ^ 2 - logP b)).
-  {
-    rewrite <- (sumN_plus N
-      (fun b : nat => Lambda b * (Obar - O b))
-      (fun b : nat =>
-        (1 / 2) * (O b - Obar) ^ 2 +
-        Lambda b * (O b - Obar) - logP b)).
-    apply sumN_ext.
-    intros b Hb.
-    field; lra.
-  }
-  rewrite Hac_traj.
-  assert (Hdev :
-      sumN N (fun b : nat => (1 / 2) * (O b - Obar) ^ 2 - logP b)
-      = sumN N (fun b : nat => (1 / 2) * (O b - Obar) ^ 2) - sumN N logP).
-  {
-    rewrite (sumN_minus N
-      (fun b : nat => (1 / 2) * (O b - Obar) ^ 2)
-      logP).
-    reflexivity.
-  }
-  rewrite Hdev.
-  assert (Hsq := v0020_step06_sumN_square_diff_local N O Obar).
-  rewrite Hsq.
-  assert (Hsum : sumN N O = Obar * INR N).
-  {
-    rewrite HObar.
-    field.
-    exact HINR.
-  }
-  rewrite Hsum.
-  assert (HGA :
-      sumN N (fun b : nat => (1 / 2) * (O b) ^ 2 - logP b)
-      = (1 / 2) * sumN N (fun b : nat => (O b) ^ 2) - sumN N logP).
-  {
-    rewrite (sumN_minus N
-      (fun b : nat => (1 / 2) * (O b) ^ 2)
-      logP).
-    rewrite (sumN_scale_l N (1 / 2) (fun b : nat => (O b) ^ 2)).
-    reflexivity.
-  }
-  rewrite HGA.
-  field; lra.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L HB.
+  exact (eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L HB).
 Qed.

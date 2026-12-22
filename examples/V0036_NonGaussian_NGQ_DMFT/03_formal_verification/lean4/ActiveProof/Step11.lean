@@ -3,84 +3,29 @@ import DMFTFoundations
 noncomputable section
 
 namespace V0036Cert
+
 open DMFTFoundations
 
-private def fsum2 (f : ℕ → ℝ) : ℝ := f 0 + f 1
-
-private def fsum3 (f : ℕ → ℝ) : ℝ := f 0 + f 1 + f 2
-
-private def v0036Tmax3 (I : ℕ → ℝ) : ℝ := Real.log 3 / I 1
-
-private def v0036cramer3Den (I : ℕ → ℝ) : ℝ :=
-  Real.exp (-(v0036Tmax3 I) * I 0) +
-    Real.exp (-(v0036Tmax3 I) * I 1) +
-    Real.exp (-(v0036Tmax3 I) * I 2)
-
-private def gramL (Kphi M1 Kpsi M2 : Mat) : ℝ :=
-  fsum2 (fun i =>
-    fsum3 (fun k =>
-      (fsum2 (fun l => Kphi i l * M1 l k)) *
-        (fsum3 (fun s => M2 i s * Kpsi k s))))
-
-private def gramR (Kphi M1 Kpsi M2 : Mat) : ℝ :=
-  fsum2 (fun i =>
-    fsum3 (fun k =>
-      (fsum3 (fun j =>
-        (fsum2 (fun l => Kphi i l * M1 l j)) * Kpsi j k)) * M2 i k))
-
 theorem v0036_ngq_step11_cramer_quenched_and_gram_isometry
-    (I : ℕ → ℝ) (Kphi M1 Kpsi M2 : Mat) :
-    (Real.exp (-(v0036Tmax3 I) * I 0) / v0036cramer3Den I +
-        Real.exp (-(v0036Tmax3 I) * I 1) / v0036cramer3Den I +
-        Real.exp (-(v0036Tmax3 I) * I 2) / v0036cramer3Den I = 1) ∧
-      gramL Kphi M1 Kpsi M2 = gramR Kphi M1 Kpsi M2 := by
-  constructor
-  · have h0 : 0 < Real.exp (-(v0036Tmax3 I) * I 0) := Real.exp_pos _
-    have h1 : 0 < Real.exp (-(v0036Tmax3 I) * I 1) := Real.exp_pos _
-    have h2 : 0 < Real.exp (-(v0036Tmax3 I) * I 2) := Real.exp_pos _
-    have hDpos :
-        0 < Real.exp (-(v0036Tmax3 I) * I 0) +
-          Real.exp (-(v0036Tmax3 I) * I 1) +
-          Real.exp (-(v0036Tmax3 I) * I 2) := by
-      linarith
-    have hDne :
-        Real.exp (-(v0036Tmax3 I) * I 0) +
-          Real.exp (-(v0036Tmax3 I) * I 1) +
-          Real.exp (-(v0036Tmax3 I) * I 2) ≠ 0 := ne_of_gt hDpos
-    dsimp [v0036cramer3Den]
-    calc
-      Real.exp (-(v0036Tmax3 I) * I 0) /
-            (Real.exp (-(v0036Tmax3 I) * I 0) +
-              Real.exp (-(v0036Tmax3 I) * I 1) +
-              Real.exp (-(v0036Tmax3 I) * I 2)) +
-          Real.exp (-(v0036Tmax3 I) * I 1) /
-            (Real.exp (-(v0036Tmax3 I) * I 0) +
-              Real.exp (-(v0036Tmax3 I) * I 1) +
-              Real.exp (-(v0036Tmax3 I) * I 2)) +
-          Real.exp (-(v0036Tmax3 I) * I 2) /
-            (Real.exp (-(v0036Tmax3 I) * I 0) +
-              Real.exp (-(v0036Tmax3 I) * I 1) +
-              Real.exp (-(v0036Tmax3 I) * I 2))
-          = (Real.exp (-(v0036Tmax3 I) * I 0) +
-                Real.exp (-(v0036Tmax3 I) * I 1)) /
-              (Real.exp (-(v0036Tmax3 I) * I 0) +
-                Real.exp (-(v0036Tmax3 I) * I 1) +
-                Real.exp (-(v0036Tmax3 I) * I 2)) +
-            Real.exp (-(v0036Tmax3 I) * I 2) /
-              (Real.exp (-(v0036Tmax3 I) * I 0) +
-                Real.exp (-(v0036Tmax3 I) * I 1) +
-                Real.exp (-(v0036Tmax3 I) * I 2)) := by
-        rw [← add_div]
-      _ = (Real.exp (-(v0036Tmax3 I) * I 0) +
-              Real.exp (-(v0036Tmax3 I) * I 1) +
-              Real.exp (-(v0036Tmax3 I) * I 2)) /
-            (Real.exp (-(v0036Tmax3 I) * I 0) +
-              Real.exp (-(v0036Tmax3 I) * I 1) +
-              Real.exp (-(v0036Tmax3 I) * I 2)) := by
-        rw [← add_div]
-      _ = 1 := by
-        exact div_self hDne
-  · dsimp [gramL, gramR, fsum2, fsum3]
-    ring
+    (Q S_cnt N : ℕ) (F_vec cw_norm_vec : Vec)
+    (F_star c_star inv_N : ℝ) (Phi Psi M1 M2 : Mat) (hQ2 : 2 ≤ Q) :
+    let omega_raw := fun q => quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star;
+    let Z_norm := sumN Q omega_raw;
+    let w_R_q := fun q => omega_raw q / Z_norm;
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1;
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2;
+    let K_L := gram_from_Phi N inv_N Phi;
+    let K_R := gram_from_Phi N inv_N Psi;
+    (∀ q, 0 < omega_raw q ∧ omega_raw q ≤ 1) ∧
+    (0 < Z_norm ∧ sumN Q w_R_q = 1) ∧
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) ∧
+    (frob_inner N P1 P2 =
+      sumN S_cnt (fun s1 =>
+        sumN S_cnt (fun s2 =>
+          sumN S_cnt (fun t1 =>
+            sumN S_cnt (fun t2 =>
+              K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))) := by
+  exact eq48_quenched_quantile_damping_bessel_and_rect_gram
+    Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 hQ2
 
 end V0036Cert

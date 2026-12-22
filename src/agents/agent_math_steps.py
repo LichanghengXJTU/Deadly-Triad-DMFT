@@ -43,17 +43,24 @@ You must genuinely derive the assigned DMFT step from `initial_microscopic_equat
 }
 
 HARD GATEKEEPER CONSTRAINTS (ANY VIOLATION TRIGGERS IMMEDIATE REJECTION):
-1. STRICT LATEX SYMBOL REGISTRY LOCK (`conclusion_latex`):
-   - `conclusion_latex` is injected directly inside `\\[ \\begin{aligned} ... \\end{aligned} \\]`, so use `&=` alignment and `\\\\` line breaks, with ZERO outer `\\[`, `\\]`, `$`, `\\begin{aligned}`, or narrative prose sentences outside `\mathrm{...}` / `\text{...}`.
-   - Break multi-part equations cleanly across 2-4 aligned lines (`\\\\`) so no single rendered math line exceeds landscape A4 box margins (`Overfull \\hbox <= 25pt`).
+1. STRICT LATEX SYMBOL REGISTRY & SINGLE-LINE-FIRST LAYOUT (`conclusion_latex`):
+   - `conclusion_latex` is injected directly inside `\\[ \\begin{aligned} ... \\end{aligned} \\]`, so use `&=` alignment and `\\\\` line breaks, with ZERO outer `\\[`, `\\]`, `$`, `\\begin{aligned}`, or narrative prose sentences outside `\mathrm{...}` / `\text{...}` / `\textbf{...}`.
+   - SINGLE-LINE FIRST RULE ("Single-line first, two lines only if needed"):
+     * Every independent mathematical equation that fits within one landscape A4 line (`<= 190` LaTeX chars) MUST be written on ONE clean single line!
+     * ONLY when a single equation is physically too wide to fit on one line (`> 190` LaTeX chars), wrap it at most ONCE into TWO lines at a main binary operator (`=`, `+`, `-`) using `\\\\ &\\quad + ...` (only multi-sector block matrices `\\begin{pmatrix}...\\end{pmatrix}` / `\\begin{bmatrix}...\\end{bmatrix}` or `\\begin{cases}...\\end{cases}` may naturally use matrix rows).
+     * NEVER split a short or medium equation into 3+ fragmented aligned lines, and keep every physical line within landscape A4 margins (`Overfull \\hbox <= 1.0pt`).
    - Every backslash command `\\cmd` MUST appear in `allowed_latex_commands` and every variable root MUST appear in `allowed_base_identifiers`.
    - FORBIDDEN UNREGISTERED MACROS: NEVER write `\\C`, `\\R`, `\\N`, `\\Z`, `\\Q`, `\\abs`, `\\norm`, `\\def`, `\\diag`, or `\\DeclareMathOperator` (use `\\mathbb{R}`, `\\mathbb{C}`, `\\Longrightarrow`, `\\rightarrow`, `\\to`, `\\| ... \\|_2`, `\\lVert ... \\rVert_2`, `\\operatorname{diag}`).
    - MULTI-LETTER IDENTIFIERS & SUBSCRIPT SPACING: Wrap every multi-letter descriptive word/label in `\\mathrm{...}` or `\\text{...}` (e.g., `\\mathcal{S}_{\\mathrm{macro}}`, `v_{\\mathrm{crit}}`, `D_n^{\\mathrm{HST}}`). ALWAYS put braces or a space after subscripts before the next symbol (`P_n A_n^\\top`, NEVER `P_nA_n^\\top`).
 
-2. STRICT DMFT STRUCTURAL & MULTI-SECTOR INVARIANTS (`DMFTStructuralValidator`):
+2. STRICT DMFT STRUCTURAL, BEHAVIOR-B & DUAL-CORE FINAL EQUATION INVARIANTS (`DMFTStructuralValidator`):
    - Satisfy EVERY item in `structural_obligations`!
-   - NEVER drop active parameter sectors (`active_sectors`, e.g., when `has_learned_eta=true`, carry `\\eta_n`, `f_{\\eta,n}`, `c_\\eta`, `V_{w\\eta,n}`, `V_{\\eta\\eta,n}` through the derivation; when `has_aux_y=true`, carry `y_n`, `c_y`), NEVER replace dynamic `exact` multiplier `f^*(s_{n,b})` with `1`, and NEVER use i.i.d.-only formulas when `sampling` is `"M"` or `"T"` (must include Markov transition kernel `P_\\mu` / per-state conditional moments `(p_{\\sigma,n}(s), \\mu_{\\sigma,n}(s), W_{\\sigma,n}(s))` / `P_\\mu^B` forward-backward bridge).
-   - On the final step (`Step10` for `GAUSSIAN_10_STEP`, `Step10/11` for `NGQ_11_STEP`), `conclusion_latex` MUST explicitly present BOTH the closed **Macroscopic Dynamical Evolution Equation** AND the closed **Macroscopic Noise Evolution Matrix Equation**, preserving formal matrix transpose symmetry (`^\\top`), `\\frac{1}{B}` innovation scaling, two-phase / state-conditional total covariance, and multi-sector Gram-Frobenius trace isometry `\\|P_{ab,n}\\|_F^2 = \\tr(K_a V_{ab,n} K_b V_{ab,n}^\\top)`.
+   - UNIQUE SIGN & MULTI-SECTOR FIDELITY: Keep `\\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})` unique across all steps; carry ALL active sectors (`\\eta_n` with `f_{\\eta,n}(s) = 1 + \\eta_n^\\top\\psi(s)/\\sqrt{M}` when `has_learned_eta=true`; `y_n` when `has_aux_y=true`); separate ambient parameter dimensions from S coordinates per moving sector. Use P(s'|s,a) before integrating over actions. Sampling M carries the last state into the next batch, while T resets to p_0 each batch. For B/T/D update P_mu and its stationary q with the policy. Distinguish q from the path marginal.
+   - For exact weights in the final step differentiate f_n^*=d/q componentwise, including -d \\partial q/q^2 for dynamic q. With row laws and fixed p_0, \\partial d = \\gamma d (\\partial P_{\\pi_n}) (I - \\gamma P_{\\pi_n})^{-1}. Transpose the entire identity for column laws.
+   - BEHAVIOR `B` STRICT BAN: When `behavior == "B"`, NEVER write Behavior-A `\\exp(\\tau^2/h)`, NEVER write `v_s < h/2 = 0.68` or `h - 2C_{\\tau\\tau}`, and NEVER write `1/\\varepsilon` or `4`! Always enforce `0 < \\rho_{n,b} \\le \\frac{1}{1-\\varepsilon} = \\frac{4}{3}`.
+   - EXPLICIT DUAL CORE FINAL LANDING: On the final step (`Step10` for `GAUSSIAN_10_STEP`, `Step11` for `NGQ_11_STEP`), `conclusion_latex` MUST explicitly conclude with two self-contained, clearly labeled core equations:
+     1) `&\\textbf{(I) Closed Macroscopic Dynamical Evolution Equation:}` explicitly writing BOTH `\\bar{X}_{n+1}^{\\mathrm{macro}} = ...` AND `\\bar{m}_{n+1}^{\\mathrm{macro}}(s) = ...` (or `\\bar{c}_{n+1}^{\\mathrm{macro}} = ...` / `\\bar{z}_{n+1}^{(R)} = ...`) in terms of step-`n` state;
+     2) `&\\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}` explicitly writing `P_{n+1}^{\\mathrm{macro}} = (I + A_n) P_n^{\\mathrm{macro}} (I + A_n)^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` for `P_n = \\Cov(\\sqrt{N}(X_n - \\bar{X}_n))`, listing explicit sector blocks of `A_n` and `\\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` and the Gram-Frobenius trace isometry. Gaussian uses total covariance with the applicable batch law. Only NGQ uses quantile damping. At fixed particle q advance trace in b and parameters in n, averaging the weighted transition forces over all B steps in state coordinates before lifting to parameter space.
 
 3. STRICT ANTI-TAUTOLOGY WOLFRAM `.wls` SYMBOLIC KERNEL DSL (`wls_script`):
    - Write ONLY flat sequential statements `varName = <expr>;` and `AssertZero["<exact_tag>", Simplify[<lhs> - <rhs>]];` (or `Expand[<lhs> - <rhs>]`).
@@ -78,6 +85,7 @@ def _run_single_math_step_agent(
     wolfram_validator: WolframSymbolicValidator,
     step_out_dir: Path,
     model: Optional[str] = None,
+    min_source_mtime: Optional[float] = None,
 ) -> Dict[str, Any]:
     input_payload = {
         "config_spec": {
@@ -141,6 +149,16 @@ def _run_single_math_step_agent(
         if not ok_wls:
             return False, msg_wls, None
 
+        ok_wsem, msg_wsem = wolfram_validator.verify_step_semantics(
+            spec=spec,
+            step_index=contract.step_index,
+            step_code=contract.step_code,
+            conclusion_latex=ltx,
+            wls_code=wls,
+        )
+        if not ok_wsem:
+            return False, msg_wsem, None
+
         normalized = {
             "step_index": contract.step_index,
             "step_code": contract.step_code,
@@ -160,6 +178,28 @@ def _run_single_math_step_agent(
         )
 
     agent_id = f"Agent{contract.step_index:02d}_MathWolfram_{contract.step_code}_{spec.config_id}"
+    cached_jf = step_out_dir / f"{contract.step_code}_verified.json"
+    if min_source_mtime is not None and cached_jf.exists() and cached_jf.stat().st_mtime >= min_source_mtime:
+        try:
+            raw_cached = cached_jf.read_text(encoding="utf-8")
+            parsed_cached = json.loads(raw_cached)
+            ok_c, msg_c, norm_c = _validate(parsed_cached)
+            if ok_c and norm_c is not None:
+                engine.record_verified_checkpoint_agent(
+                    agent_id=agent_id,
+                    stage="Stage2_MathAndWolframDerivation",
+                    role=f"Sequentially Chained Math & Wolfram Symbolic Agent for {contract.step_code}",
+                    output_text=raw_cached,
+                    validator_notes=f"[RESUMED-STEP] {msg_c}",
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    latency_seconds=0.0,
+                    attempt_count=1,
+                )
+                return norm_c
+        except Exception:
+            pass
+
     res = engine.invoke_validated_agent(
         agent_id=agent_id,
         stage="Stage2_MathAndWolframDerivation",
@@ -191,6 +231,7 @@ def run_all_math_step_agents(
     output_dir: Path,
     max_workers: int = 1,
     model: Optional[str] = None,
+    min_source_mtime: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
     """
     Executes Stage 2 strictly SEQUENTIALLY (`Step 01 -> Step 02 -> ... -> Step 10/11`) so each
@@ -204,8 +245,12 @@ def run_all_math_step_agents(
     prev_conclusion = ""
     prev_notes = "Stage 1 Certified Initial Microscopic RL Equation System (M1..Mk)"
     prev_wls = ""
+    allow_step_cache = min_source_mtime is not None
+    chain_mtime = min_source_mtime
 
     for contract in contracts:
+        cached_jf = output_dir / f"{contract.step_code}_verified.json"
+        use_mtime = chain_mtime if (allow_step_cache and cached_jf.exists()) else None
         step_res = _run_single_math_step_agent(
             engine=engine,
             spec=spec,
@@ -219,7 +264,12 @@ def run_all_math_step_agents(
             wolfram_validator=wolfram_validator,
             step_out_dir=output_dir,
             model=model,
+            min_source_mtime=use_mtime,
         )
+        if use_mtime is None:
+            allow_step_cache = False
+        else:
+            chain_mtime = max(float(chain_mtime or 0.0), cached_jf.stat().st_mtime)
         results.append(step_res)
         prev_conclusion = step_res["conclusion_latex"]
         prev_notes = step_res["derivation_chain_summary"]

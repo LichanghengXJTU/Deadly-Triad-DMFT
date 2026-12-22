@@ -1,8 +1,6 @@
-Kphi = {{k11, k12}, {k21, k22}};
-KphiT = Transpose[Kphi];
-Gram = Dot[KphiT, Kphi];
-VwMat = {{v1}, {v2}};
-Pspan = Dot[Kphi, Inverse[Gram], KphiT];
-VwLHS = Dot[Pspan, VwMat];
-cwVec = Dot[Inverse[Gram], KphiT, VwMat];
-AssertZero["ngq_step07_kernel_span_projection", FullSimplify[VwLHS - Dot[Kphi, cwVec]]];
+PhiMat = {{p11, p12}, {p21, p22}};
+wVec = {{w1}, {w2}};
+Kphi = Dot[Transpose[PhiMat], PhiMat];
+VwLHS = Dot[Transpose[PhiMat], wVec];
+cwVec = Dot[Inverse[Kphi], Transpose[PhiMat], wVec];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

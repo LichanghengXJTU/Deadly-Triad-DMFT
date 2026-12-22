@@ -1,302 +1,56 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v38_pnext1_11
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  p11 + (a11 * p11 + a12 * p21) + (p11 * a11 + p12 * a12)
-  + ((1 / Bc) * (q11 - b1 * b1)
-     + ((Bc - 1) / Bc)
-       * (a11 * (a11 * p11 + a12 * p21) + a12 * (a11 * p12 + a12 * p22))).
-
-Definition v38_pnext1_12
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  p12 + (a11 * p12 + a12 * p22) + (p11 * a21 + p12 * a22)
-  + ((1 / Bc) * (q12 - b1 * b2)
-     + ((Bc - 1) / Bc)
-       * ((a11 * p11 + a12 * p21) * a21
-          + (a11 * p12 + a12 * p22) * a22)).
-
-Definition v38_pnext1_21
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  p21 + (a21 * p11 + a22 * p21) + (p21 * a11 + p22 * a12)
-  + ((1 / Bc) * (q21 - b2 * b1)
-     + ((Bc - 1) / Bc)
-       * ((a21 * p11 + a22 * p21) * a11
-          + (a21 * p12 + a22 * p22) * a12)).
-
-Definition v38_pnext1_22
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  p22 + (a21 * p12 + a22 * p22) + (p21 * a21 + p22 * a22)
-  + ((1 / Bc) * (q22 - b2 * b2)
-     + ((Bc - 1) / Bc)
-       * ((a21 * p11 + a22 * p21) * a21
-          + (a21 * p12 + a22 * p22) * a22)).
-
-Definition v38_pnext2_11
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  ((1 + a11) * p11 + a12 * p21) * (1 + a11)
-  + ((1 + a11) * p12 + a12 * p22) * a12
-  + (1 / Bc) * ((q11 - b1 * b1)
-     - (a11 * (a11 * p11 + a12 * p21)
-        + a12 * (a11 * p12 + a12 * p22))).
-
-Definition v38_pnext2_12
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  ((1 + a11) * p11 + a12 * p21) * a21
-  + ((1 + a11) * p12 + a12 * p22) * (1 + a22)
-  + (1 / Bc) * ((q12 - b1 * b2)
-     - ((a11 * p11 + a12 * p21) * a21
-        + (a11 * p12 + a12 * p22) * a22)).
-
-Definition v38_pnext2_21
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  (a21 * p11 + (1 + a22) * p21) * (1 + a11)
-  + (a21 * p12 + (1 + a22) * p22) * a12
-  + (1 / Bc) * ((q21 - b2 * b1)
-     - ((a21 * p11 + a22 * p21) * a11
-        + (a21 * p12 + a22 * p22) * a12)).
-
-Definition v38_pnext2_22
-  (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2 : R) : R :=
-  (a21 * p11 + (1 + a22) * p21) * a21
-  + (a21 * p12 + (1 + a22) * p22) * (1 + a22)
-  + (1 / Bc) * ((q22 - b2 * b2)
-     - ((a21 * p11 + a22 * p21) * a21
-        + (a21 * p12 + a22 * p22) * a22)).
-
-Definition v38_m11
-  (a11 a12 a21 a22 b11 b12 b21 b22 : R) : R :=
-  a11 * b11 + a12 * b21.
-
-Definition v38_m12
-  (a11 a12 a21 a22 b11 b12 b21 b22 : R) : R :=
-  a11 * b12 + a12 * b22.
-
-Definition v38_m21
-  (a11 a12 a21 a22 b11 b12 b21 b22 : R) : R :=
-  a21 * b11 + a22 * b21.
-
-Definition v38_m22
-  (a11 a12 a21 a22 b11 b12 b21 b22 : R) : R :=
-  a21 * b12 + a22 * b22.
-
-Definition v38_t11
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_m11 f11 f21 f12 f22 v11 v12 v21 v22.
-
-Definition v38_t12
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_m12 f11 f21 f12 f22 v11 v12 v21 v22.
-
-Definition v38_t21
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_m21 f11 f21 f12 f22 v11 v12 v21 v22.
-
-Definition v38_t22
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_m22 f11 f21 f12 f22 v11 v12 v21 v22.
-
-Definition v38_c11
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_m11
-    (v38_t11 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t12 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t21 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t22 f11 f12 f21 f22 v11 v12 v21 v22)
-    s11 s12 s21 s22.
-
-Definition v38_c12
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_m12
-    (v38_t11 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t12 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t21 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t22 f11 f12 f21 f22 v11 v12 v21 v22)
-    s11 s12 s21 s22.
-
-Definition v38_c21
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_m21
-    (v38_t11 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t12 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t21 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t22 f11 f12 f21 f22 v11 v12 v21 v22)
-    s11 s12 s21 s22.
-
-Definition v38_c22
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_m22
-    (v38_t11 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t12 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t21 f11 f12 f21 f22 v11 v12 v21 v22)
-    (v38_t22 f11 f12 f21 f22 v11 v12 v21 v22)
-    s11 s12 s21 s22.
-
-Definition v38_gram_lhs
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_c11 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-    * v38_c11 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-  + v38_c12 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-    * v38_c12 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-  + v38_c21 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-    * v38_c21 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-  + v38_c22 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-    * v38_c22 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22.
-
-Definition v38_ff11 (f11 f12 f21 f22 : R) : R :=
-  f11 * f11 + f12 * f12.
-
-Definition v38_ff12 (f11 f12 f21 f22 : R) : R :=
-  f11 * f21 + f12 * f22.
-
-Definition v38_ff21 (f11 f12 f21 f22 : R) : R :=
-  f21 * f11 + f22 * f12.
-
-Definition v38_ff22 (f11 f12 f21 f22 : R) : R :=
-  f21 * f21 + f22 * f22.
-
-Definition v38_b11
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_ff11 f11 f12 f21 f22 * v11
-  + v38_ff12 f11 f12 f21 f22 * v21.
-
-Definition v38_b12
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_ff11 f11 f12 f21 f22 * v12
-  + v38_ff12 f11 f12 f21 f22 * v22.
-
-Definition v38_b21
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_ff21 f11 f12 f21 f22 * v11
-  + v38_ff22 f11 f12 f21 f22 * v21.
-
-Definition v38_b22
-  (f11 f12 f21 f22 v11 v12 v21 v22 : R) : R :=
-  v38_ff21 f11 f12 f21 f22 * v12
-  + v38_ff22 f11 f12 f21 f22 * v22.
-
-Definition v38_cc11 (s11 s12 s21 s22 : R) : R :=
-  s11 * s11 + s12 * s12.
-
-Definition v38_cc12 (s11 s12 s21 s22 : R) : R :=
-  s11 * s21 + s12 * s22.
-
-Definition v38_cc21 (s11 s12 s21 s22 : R) : R :=
-  s21 * s11 + s22 * s12.
-
-Definition v38_cc22 (s11 s12 s21 s22 : R) : R :=
-  s21 * s21 + s22 * s22.
-
-Definition v38_d11
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_b11 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc11 s11 s12 s21 s22
-  + v38_b12 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc21 s11 s12 s21 s22.
-
-Definition v38_d12
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_b11 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc12 s11 s12 s21 s22
-  + v38_b12 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc22 s11 s12 s21 s22.
-
-Definition v38_d21
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_b21 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc11 s11 s12 s21 s22
-  + v38_b22 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc21 s11 s12 s21 s22.
-
-Definition v38_d22
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_b21 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc12 s11 s12 s21 s22
-  + v38_b22 f11 f12 f21 f22 v11 v12 v21 v22
-    * v38_cc22 s11 s12 s21 s22.
-
-Definition v38_gram_rhs
-  (f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R) : R :=
-  v38_d11 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 * v11
-  + v38_d12 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 * v12
-  + v38_d21 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 * v21
-  + v38_d22 f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 * v22.
-
 Theorem v0038_step10_closed_macro_evolution_and_symmetry :
-  forall
-    (Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2
-     p0 p1 m0 m1 W0 W1
-     f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22 : R),
-    Bc <> 0 ->
-    p0 + p1 = 1 ->
-    p12 = p21 ->
-    q12 = q21 ->
-    and
-      (and
-        (v38_pnext1_11 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2
-         = v38_pnext2_11 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2)
-        (and
-          (v38_pnext1_12 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2
-           = v38_pnext2_12 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2)
-          (and
-            (v38_pnext1_21 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2
-             = v38_pnext2_21 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2)
-            (v38_pnext1_22 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2
-             = v38_pnext2_22 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2)
-          )
-        )
-      )
-      (and
-        (v38_pnext2_12 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2
-         = v38_pnext2_21 Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2)
-        (and
-          (p0 * (W0 + (m0 - (p0 * m0 + p1 * m1)) ^ 2)
-           + p1 * (W1 + (m1 - (p0 * m0 + p1 * m1)) ^ 2)
-           = p0 * (W0 + m0 ^ 2)
-             + p1 * (W1 + m1 ^ 2)
-             - (p0 * m0 + p1 * m1) ^ 2)
-          (v38_gram_lhs f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-           = v38_gram_rhs f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22)
-        )
-      ).
+  forall (D B S_cnt N : nat)
+         (P A A_dyn Q1 Sigma_step Phi M1 M2 : Mat)
+         (bbar p0 p1 : Vec)
+         (mu0 mu1 : nat -> Vec)
+         (W0 W1 : nat -> Mat)
+         (c_start : Vec)
+         (h_step : nat -> Vec)
+         (i k j : nat)
+         (inv_N : R)
+         (HB : (0 < B)%nat)
+         (Hi : (i < D)%nat)
+         (Hk : (k < D)%nat)
+         (HP_sym : forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r)
+         (HSigma_sym : forall r s, (r < D)%nat -> (s < D)%nat -> Sigma_step r s = Sigma_step s r)
+         (Hprob : sumN S_cnt (fun s => p0 s + p1 s) = 1),
+    (let B_r := INR B in
+     let R_mat := mat_mul D P (mat_trans A) in
+     let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+     let bbT := mat_outer bbar bbar in
+     let I_p_A := mat_add mat_id A in
+     let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+     ((P i k + R_mat i k + mat_trans R_mat i k + (1 / B_r) * (Q1 i k - bbT i k) + ((B_r - 1) / B_r) * APA i k =
+        mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) /\
+      (B = 1%nat -> mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+                     P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k))) /\
+    (let P_next := mat_add (mat_mul D (mat_mul D A_dyn P) (mat_trans A_dyn)) Sigma_step in
+     mat_trans P_next i k = P_next i k) /\
+    (let P1 := span_cov S_cnt N inv_N Phi M1 in
+     let P2 := span_cov S_cnt N inv_N Phi M2 in
+     let K := gram_from_Phi N inv_N Phi in
+     frob_inner N P1 P2 =
+       sumN S_cnt (fun s1 =>
+         sumN S_cnt (fun s2 =>
+           sumN S_cnt (fun t1 =>
+             sumN S_cnt (fun t2 => K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2))))) /\
+    (let cbar := fun r => sumN S_cnt (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+     sumN S_cnt (fun s => p0 s * (W0 s i k + mu0 s i * mu0 s k) + p1 s * (W1 s i k + mu1 s i * mu1 s k)) - cbar i * cbar k =
+     sumN S_cnt (fun s => p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) + p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k)))) /\
+    (let C_B := acc_prefix B h_step in
+     (c_start i + C_B i) * (c_start j + C_B j) =
+     c_start i * c_start j + c_start i * C_B j + C_B i * c_start j +
+     sumN B (fun k => acc_prefix k h_step i * h_step k j + h_step k i * acc_prefix k h_step j + h_step k i * h_step k j)).
 Proof.
-  intros Bc p11 p12 p21 p22 q11 q12 q21 q22 a11 a12 a21 a22 b1 b2
-         p0 p1 m0 m1 W0 W1
-         f11 f12 f21 f22 v11 v12 v21 v22 s11 s12 s21 s22
-         HB Hp HP HQ.
-  split.
-  - split.
-    + unfold v38_pnext1_11, v38_pnext2_11.
-      replace ((Bc - 1) / Bc) with (1 - 1 / Bc) by (field; exact HB).
-      ring.
-    + split.
-      * unfold v38_pnext1_12, v38_pnext2_12.
-        replace ((Bc - 1) / Bc) with (1 - 1 / Bc) by (field; exact HB).
-        ring.
-      * split.
-        -- unfold v38_pnext1_21, v38_pnext2_21.
-           replace ((Bc - 1) / Bc) with (1 - 1 / Bc) by (field; exact HB).
-           ring.
-        -- unfold v38_pnext1_22, v38_pnext2_22.
-           replace ((Bc - 1) / Bc) with (1 - 1 / Bc) by (field; exact HB).
-           ring.
-  - split.
-    + unfold v38_pnext2_12, v38_pnext2_21.
-      rewrite HP.
-      rewrite HQ.
-      ring.
-    + split.
-      * replace p1 with (1 - p0) by lra.
-        ring.
-      * unfold v38_gram_lhs, v38_gram_rhs,
-               v38_d11, v38_d12, v38_d21, v38_d22,
-               v38_b11, v38_b12, v38_b21, v38_b22,
-               v38_ff11, v38_ff12, v38_ff21, v38_ff22,
-               v38_cc11, v38_cc12, v38_cc21, v38_cc22,
-               v38_c11, v38_c12, v38_c21, v38_c22,
-               v38_t11, v38_t12, v38_t21, v38_t22,
-               v38_m11, v38_m12, v38_m21, v38_m22.
-        ring.
+  intros D B S_cnt N P A A_dyn Q1 Sigma_step Phi M1 M2 bbar p0 p1 mu0 mu1 W0 W1 c_start h_step i k j inv_N HB Hi Hk HP_sym HSigma_sym Hprob.
+  repeat match goal with |- _ /\ _ => split end.
+  - exact (eq30_macroscopic_noise_covariance_evolution_equivalence D B P A Q1 bbar i k HB Hi Hk HP_sym).
+  - exact (eq45_closed_canonical_covariance_lyapunov_symmetry D P A_dyn Sigma_step i k Hi Hk HP_sym HSigma_sym).
+  - exact (eq32_highdim_frobenius_gram_isometry S_cnt N inv_N Phi M1 M2).
+  - exact (eq34_two_phase_state_conditional_total_covariance S_cnt p0 p1 mu0 mu1 W0 W1 i k Hprob).
+  - exact (eq37_markov_intra_batch_forward_backward_bridge_identity B c_start h_step i j).
 Qed.

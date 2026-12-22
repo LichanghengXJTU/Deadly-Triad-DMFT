@@ -1,19 +1,16 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0026_step04_gaussian_bilinear_expansion :
-  forall (S_kin J1 J2 J3 J4 K11 K12 K21 K22 : R),
-    S_kin - (1 / 2) *
-      (J1 * (K11 * J1 + K12 * J2 + 0 * J3 + 0 * J4) +
-       J2 * (K21 * J1 + K22 * J2 + 0 * J3 + 0 * J4) +
-       J3 * (0 * J1 + 0 * J2 + K11 * J3 + K12 * J4) +
-       J4 * (0 * J1 + 0 * J2 + K21 * J3 + K22 * J4)) =
-    S_kin - (1 / 2) *
-      (J1 * J1 * K11 + J1 * J2 * K12 +
-       J2 * J1 * K21 + J2 * J2 * K22 +
-       J3 * J3 * K11 + J3 * J4 * K12 +
-       J4 * J3 * K21 + J4 * J4 * K22).
+  forall N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat,
+    (forall i j, (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
+    (forall i j, (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
+    S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+    S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat.
 Proof.
-  intros.
-  field; lra.
+  intros N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat Hpp Hss.
+  apply eq10_post_feature_average_36_term_expansion.
+  - exact Hpp.
+  - exact Hss.
 Qed.

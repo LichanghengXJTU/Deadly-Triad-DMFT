@@ -1,32 +1,34 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0030_ngq_step03_fourier_trace_split :
-  forall (Fhat Fnext inext gamma rho Ftr Deltahat Dcur rr ww wwhat
-          phiCur phiNext tauhat taucur bpi bmu thetaPiCur thetaMuCur psiCur
-          thetaPiHat thetaMuHat wNext wCur thetaPiNext thetaMuNext
-          cw cp fstar Mdim sigpi Ract sM_inv sig_inv : R),
-  Fhat * (Fnext - inext - gamma * rho * Ftr)
-  + Deltahat * (Dcur - rr - gamma * ww * phiNext + ww * phiCur)
-  + tauhat * (taucur - (bpi + thetaPiCur * psiCur * sM_inv)
-                    + (bmu + thetaMuCur * psiCur * sM_inv))
-  + wwhat * (wNext - wCur)
-  - wwhat * cw * fstar * rho * Dcur * phiCur
-  + thetaPiHat * (thetaPiNext - thetaPiCur)
-  - thetaPiHat * cp * Ftr * rho * Dcur * Ract * sig_inv * psiCur
-  + thetaMuHat * (thetaMuNext - thetaMuCur)
-  =
-  (Fhat * (Fnext - inext - gamma * rho * Ftr)
-   + Deltahat * (Dcur - rr)
-   + tauhat * (taucur - bpi + bmu)
-   + wwhat * (wNext - wCur)
-   + thetaPiHat * (thetaPiNext - thetaPiCur)
-   + thetaMuHat * (thetaMuNext - thetaMuCur))
-  + ((Deltahat * ww - wwhat * cw * fstar * rho * Dcur) * phiCur
-     + (- gamma * Deltahat * ww) * phiNext
-     + (- tauhat * (thetaPiCur - thetaMuCur) * sM_inv
-        - thetaPiHat * cp * Ftr * rho * Dcur * Ract * sig_inv) * psiCur).
+  forall (L N M B : nat) (gamma b_mu cw cpi cmu : R)
+         (phi psi : nat -> nat -> Vec) (w_R : Vec)
+         (X_path Xhat_path J_path : nat -> Param3)
+         (aux_path : nat -> AuxFieldsB)
+         (s_of s_next_of : nat -> nat -> nat),
+    sumN L
+      (fun n =>
+         S_fourier_step_LHS N M B gamma b_mu cw cpi cmu
+           (phi n) (psi n) w_R
+           (X_path n) (X_path (S n)) (Xhat_path n) (J_path n)
+           (aux_path n) (s_of n) (s_next_of n)) =
+    sumN L
+      (fun n =>
+         S_kin_src_aux_step N M B b_mu
+           (X_path n) (X_path (S n)) (Xhat_path n) (J_path n)
+           (aux_path n)) +
+    sumN L
+      (fun n =>
+         S_feature_linear_step N M B gamma cw cpi cmu
+           (phi n) (psi n) w_R
+           (X_path n) (Xhat_path n) (aux_path n)
+           (s_of n) (s_next_of n)).
 Proof.
-  intros.
-  ring.
+  intros L N M B gamma b_mu cw cpi cmu phi psi w_R
+         X_path Xhat_path J_path aux_path s_of s_next_of.
+  exact (eq07b_multi_iteration_fourier_split
+           L N M B gamma b_mu cw cpi cmu phi psi w_R
+           X_path Xhat_path J_path aux_path s_of s_next_of).
 Qed.

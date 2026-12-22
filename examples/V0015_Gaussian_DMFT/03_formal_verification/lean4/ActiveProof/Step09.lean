@@ -7,38 +7,22 @@ namespace V0015Cert
 open DMFTFoundations
 
 theorem v0015_step09_tilted_gaussian_and_wick_moments
-    (sig_pi sig_mu tau xi h mD mtau Cdd Cdt Ctt : ℝ)
-    (hspi : sig_pi ≠ 0)
-    (hmu : sig_mu ≠ 0)
-    (hh : h = 2 * sig_mu ^ 2 - sig_pi ^ 2)
-    (hhne : h ≠ 0) :
-    (-(xi ^ 2) / 2 + (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
-      = -(1 / 2 : ℝ) * ((sig_mu / sig_pi) * (xi + tau / sig_mu)) ^ 2) ∧
-    ((-(xi ^ 2) / 2 + 2 * (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
-      = -(h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h) ∧
-      ((mD ^ 2 + Cdd) * (mtau ^ 2 + Ctt) + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2
-        = mD ^ 2 * mtau ^ 2 + mD ^ 2 * Ctt + Cdd * mtau ^ 2 + Cdd * Ctt
-          + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2)) := by
-  have h1 :
-      (-(xi ^ 2) / 2 + (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
-        = -(1 / 2 : ℝ) * ((sig_mu / sig_pi) * (xi + tau / sig_mu)) ^ 2) := by
-    have hspi2 : sig_pi ^ 2 ≠ 0 := pow_ne_zero 2 hspi
-    have hmu2 : sig_mu ^ 2 ≠ 0 := pow_ne_zero 2 hmu
-    field_simp [hspi, hmu, hspi2, hmu2]
-    ring
-  have h2 :
-      (-(xi ^ 2) / 2 + 2 * (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
-        = -(h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h) := by
-    have hz : 2 * sig_mu ^ 2 - sig_pi ^ 2 ≠ 0 := by
-      simpa [hh] using hhne
-    have hp2 :=
-      (eq22_action_exponent_p2_completion_of_squares sig_pi sig_mu tau xi hspi hz).1
-    simpa [hh] using hp2
-  have h3 :
-      ((mD ^ 2 + Cdd) * (mtau ^ 2 + Ctt) + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2
-        = mD ^ 2 * mtau ^ 2 + mD ^ 2 * Ctt + Cdd * mtau ^ 2 + Cdd * Ctt
-          + 4 * mD * mtau * Cdt + 2 * Cdt ^ 2) := by
-    ring
-  exact And.intro h1 (And.intro h2 h3)
+    {Omega : Type*} (B2 : BiStdNormal Omega)
+    (sig_pi sig_mu tau xi mD mtau s_t a_d b_d : ℝ)
+    (hspi : sig_pi ≠ 0) (hh : 2 * sig_mu ^ 2 - sig_pi ^ 2 ≠ 0) :
+    let h := 2 * sig_mu ^ 2 - sig_pi ^ 2;
+    (-(xi ^ 2) / 2 + 2 * (-((tau + sig_mu * xi) ^ 2) / (2 * sig_pi ^ 2) + xi ^ 2 / 2)
+        = -(h / (2 * sig_pi ^ 2)) * (xi + (2 * sig_mu / h) * tau) ^ 2 + tau ^ 2 / h) ∧
+    (let D_rv : Omega → ℝ := fun w => mD + a_d * B2.BSN_Z1 w + b_d * B2.BSN_Z2 w;
+     let T_rv : Omega → ℝ := fun w => mtau + s_t * B2.BSN_Z1 w;
+     let vD : ℝ := a_d ^ 2 + b_d ^ 2;
+     let vT : ℝ := s_t ^ 2;
+     let cDT : ℝ := a_d * s_t;
+     B2.BSN_E.E_val (fun w => D_rv w ^ 2 * T_rv w ^ 2)
+       = (mD ^ 2 + vD) * (mtau ^ 2 + vT) + 4 * mD * mtau * cDT + 2 * cDT ^ 2) := by
+  dsimp only
+  constructor
+  · simpa using (eq22_action_exponent_p2_completion_of_squares sig_pi sig_mu tau xi hspi hh).1
+  · simpa using (eq25_wick_2d_gaussian_moments_1_to_4 B2 mD mtau s_t a_d b_d).2.2.2.2.2
 
 end V0015Cert

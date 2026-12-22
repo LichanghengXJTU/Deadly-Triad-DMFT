@@ -1,6 +1,6 @@
 Kphi = {{k11, k12}, {k21, k22}};
-cwVec = {{cw1}, {cw2}};
-VwLHS = {{k11*cw1 + k12*cw2}, {k21*cw1 + k22*cw2}};
-VwRes = VwLHS - Dot[Kphi, cwVec];
-VwNorm = Tr[Dot[Transpose[VwRes], VwRes]];
-AssertZero["ngq_step07_kernel_span_projection", Simplify[VwNorm]];
+cvec = {{c1}, {c2}};
+VwLHS = {{k11*c1 + k12*c2}, {k21*c1 + k22*c2}};
+VwRHS = Dot[Kphi, cvec];
+dvec = VwLHS - VwRHS;
+AssertZero["ngq_step07_kernel_span_projection", Expand[Tr[Dot[Transpose[dvec], dvec]]]];

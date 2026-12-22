@@ -6,81 +6,35 @@ namespace V0017Cert
 
 open DMFTFoundations
 
-def pairTerm (B : ℕ) (dLH dLU dLQ H Hhat U Uhat Q Qhat : ℝ) : ℝ :=
-  (B : ℝ) * ((1 / 2 : ℝ) * dLH * (H - Hhat)
-    + dLU * (U - Uhat)
-    + (1 / 2 : ℝ) * dLQ * (Q - Qhat))
-
-def S_collective_pair (N : ℕ) (B : ℕ)
-    (dLH dLU dLQ : ℕ → ℝ)
-    (H Hhat U Uhat Q Qhat : ℕ → ℝ) : ℝ :=
-  sumN N (fun n =>
-    pairTerm B (dLH n) (dLU n) (dLQ n)
-      (H n) (Hhat n) (U n) (Uhat n) (Q n) (Qhat n))
-
 theorem v0017_step07_causal_saddle_reduction
-    (N M B : ℕ) (sig_pi sig_mu tau xi : ℝ)
-    (dLH dLU dLQ : ℕ → ℝ)
-    (H Hhat U Uhat Q Qhat : ℕ → ℝ)
-    (Kphi Kpsi cw cpi cwAux cpiAux : ℕ → ℝ)
-    (Vw mpi cmu : ℕ → ℝ)
-    (Wquad : ℝ)
-    (hH : ∀ n, H n - Hhat n = 0)
-    (hQ : ∀ n, Q n - Qhat n = 0)
-    (hU : ∀ n, U n - 0 = 0)
-    (hLH : ∀ n, dLH n = 0)
-    (hLU : ∀ n, dLU n = 0)
-    (hLQ : ∀ n, dLQ n = 0)
-    (hVspan : ∀ n, Vw n = Kphi n * cwAux n)
-    (hCw : ∀ n, cwAux n = cw n)
-    (hMspan : ∀ n, mpi n = Kpsi n * cpiAux n)
-    (hCpi : ∀ n, cpiAux n = cpi n)
-    (hCmu : ∀ n, cmu n - 0 = 0)
-    (hQuad : Wquad = 0) :
-    (∀ n, H n = Hhat n) ∧
-    (∀ n, Q n = Qhat n) ∧
-    (∀ n, U n = 0) ∧
-    V0017Cert.S_collective_pair N B dLH dLU dLQ H Hhat U Uhat Q Qhat = 0 ∧
-    (∀ n, Vw n = Kphi n * cw n) ∧
-    (∀ n, mpi n = Kpsi n * cpi n) ∧
-    (∀ n, cmu n = 0) ∧
-    (1 / 2 : ℝ) * Wquad = 0 := by
-  have hterm : ∀ n, pairTerm B (dLH n) (dLU n) (dLQ n)
-      (H n) (Hhat n) (U n) (Uhat n) (Q n) (Qhat n) = 0 := by
-    intro n
-    unfold pairTerm
-    rw [hLH n, hLU n, hLQ n]
-    ring
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro n
-    linarith [hH n]
-  · intro n
-    linarith [hQ n]
-  · intro n
-    linarith [hU n]
-  · change sumN N (fun n =>
-        pairTerm B (dLH n) (dLU n) (dLQ n)
-          (H n) (Hhat n) (U n) (Uhat n) (Q n) (Qhat n)) = 0
-    calc
-      sumN N (fun n =>
-          pairTerm B (dLH n) (dLU n) (dLQ n)
-            (H n) (Hhat n) (U n) (Uhat n) (Q n) (Qhat n))
-          = sumN N (fun _ => (0 : ℝ)) := by
-              apply sumN_ext
-              intro n hn
-              exact hterm n
-      _ = 0 := sumN_zero N
-  · intro n
-    calc
-      Vw n = Kphi n * cwAux n := hVspan n
-      _ = Kphi n * cw n := by rw [hCw n]
-  · intro n
-    calc
-      mpi n = Kpsi n * cpiAux n := hMspan n
-      _ = Kpsi n * cpi n := by rw [hCpi n]
-  · intro n
-    linarith [hCmu n]
-  · rw [hQuad]
-    ring
+    (N M : ℕ) (KB : KernelBlocks)
+    (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : ℝ)
+    (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : ℝ)
+    (LUwd LUwt LUpd LUpt LUmd LUmt : ℝ)
+    (w_R : Vec) (X Xhat : Param3) :
+    let OP0 : CollectiveOP := zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+    let L0 : ConjugateOP := zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt
+    S_collective_pair B_r OP0 L0 = 0 ∧
+    S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu OP0 L0 =
+      -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt) ∧
+    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP0 L0 =
+      -B_r * (LUwd * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w +
+              LUwt * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu +
+              LUpd * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi +
+              LUpt * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi +
+              LUmd * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu +
+              LUmt * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu) -
+      (1 / 2) * (kw ^ 2 * Qww * blin N N KB.mat_pp Xhat.p_w Xhat.p_w +
+                 kpi ^ 2 * Qpp * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi +
+                 kmu ^ 2 * Qmm * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu +
+                 2 * kw * kpi * Qwp * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi +
+                 2 * kw * kmu * Qwm * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu +
+                 2 * kpi * kmu * Qpm * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu) := by
+  dsimp only
+  have h := eq16_causal_saddle_traj_and_susceptibility_reduction
+    N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
+    Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat
+  dsimp only at h
+  exact ⟨h.2.1, h.1, h.2.2⟩
 
 end V0017Cert

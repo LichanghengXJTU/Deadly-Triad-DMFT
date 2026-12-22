@@ -1,1 +1,10 @@
-DeclarePositive["Bbatch", "Ndim"]; Bbatch = 2; Ndim = 4; Fval = fval; w1 = wa; w2 = wb; phi1 = pa; phi2 = pb; phi3 = pc; phi4 = pd; Kphi = {{phi1/(Bbatch*Sqrt[Ndim]), phi2/(Bbatch*Sqrt[Ndim])}, {phi3/(Bbatch*Sqrt[Ndim]), phi4/(Bbatch*Sqrt[Ndim])}}; cwVec = {{Fval*w1}, {Fval*w2}}; VwLHS = {{Fval*(phi1*w1 + phi2*w2)/(Bbatch*Sqrt[Ndim])}, {Fval*(phi3*w1 + phi4*w2)/(Bbatch*Sqrt[Ndim])}}; VwRHS = Dot[Kphi, cwVec]; AssertZero["ngq_step07_kernel_span_projection", Simplify[Expand[VwLHS - VwRHS]]];
+DeclarePositive["Ndim"];
+phi1 = {{p11}, {p12}};
+phi2 = {{p21}, {p22}};
+Phi = {{p11, p21}, {p12, p22}};
+cwVec = {{cw1}, {cw2}};
+wVec = (cw1*phi1 + cw2*phi2)/Sqrt[Ndim];
+VwLHS = Dot[Transpose[Phi], wVec]/Sqrt[Ndim];
+Kphi = Dot[Transpose[Phi], Phi]/Ndim;
+VwRHS = Dot[Kphi, cwVec];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - VwRHS]];

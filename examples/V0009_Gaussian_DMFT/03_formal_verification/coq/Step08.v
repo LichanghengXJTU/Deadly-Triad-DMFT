@@ -1,38 +1,41 @@
-From Coq Require Import Reals Lra.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step07_08_Saddle_Causality_HST.
+From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Theorem v0009_step08_dual_hst_and_langevin_grouping :
-  forall (Hdd Hdt Htt uD utau : R)
-         (Xhatw Xhatpi Xhatmu : R)
-         (Xw Xpi Xmu Xnextw Xnextpi Xnextmu : R)
-         (Driftw Driftpi Driftmu zetaw zetapi zetamu : R),
-    Hdd * Htt - Hdt ^ 2 <> 0 ->
-    ((Htt * uD * uD + (- Hdt) * uD * utau + (- Hdt) * utau * uD
-        + Hdd * utau * utau) / (Hdd * Htt - Hdt ^ 2)
-     =
-     (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)
-       / (Hdd * Htt - Hdt ^ 2))
-    /\
-    (Xhatw * (Xnextw - Xw - Driftw - zetaw)
-       + Xhatpi * (Xnextpi - Xpi - Driftpi - zetapi)
-       + Xhatmu * (Xnextmu - Xmu - Driftmu - zetamu)
-     =
-     Xhatw * (Xnextw - (Xw + Driftw + zetaw))
-       + Xhatpi * (Xnextpi - (Xpi + Driftpi + zetapi))
-       + Xhatmu * (Xnextmu - (Xmu + Driftmu + zetamu))).
+Theorem v0009_step08_dual_hst_and_langevin_grouping
+  (Hdd Hdt Htt uD utau yD ytau : R)
+  (Hdet : Hdd * Htt - Hdt ^ 2 <> 0)
+  (N M : nat) (Xn Xnext Xhat Drift xi_step : Param3) :
+  (let detH := Hdd * Htt - Hdt ^ 2 in
+   let aD := (Htt * uD - Hdt * utau) / detH in
+   let atau := (- Hdt * uD + Hdd * utau) / detH in
+   (- (1 / 2) *
+        ((Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2) -
+         (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2)) -
+      (1 / 2) * (uD * aD + utau * atau) =
+    - (1 / 2) *
+        (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)) /\
+   (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau =
+    yD * uD + ytau * utau) /\
+   (- (1 / 2) * (uD * aD + utau * atau) =
+    - (1 / (2 * detH)) *
+        (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2)))
+  /\
+  (dot3 N M Xhat
+     {| p_w := fun j => p_w Xnext j - p_w Xn j;
+        p_pi := fun j => p_pi Xnext j - p_pi Xn j;
+        p_mu := fun j => p_mu Xnext j - p_mu Xn j |} -
+   dot3 N M Xhat Drift -
+   dot3 N M Xhat xi_step =
+   dot3 N M Xhat
+     {| p_w := fun j => p_w Xnext j - (p_w Xn j + p_w Drift j + p_w xi_step j);
+        p_pi := fun j => p_pi Xnext j - (p_pi Xn j + p_pi Drift j + p_pi xi_step j);
+        p_mu := fun j => p_mu Xnext j - (p_mu Xn j + p_mu Drift j + p_mu xi_step j) |}).
 Proof.
-  intros Hdd Hdt Htt uD utau Xhatw Xhatpi Xhatmu
-         Xw Xpi Xmu Xnextw Xnextpi Xnextmu
-         Driftw Driftpi Driftmu zetaw zetapi zetamu Hdet.
-  repeat split.
-  - assert (Hnum :
-        Htt * uD * uD + (- Hdt) * uD * utau + (- Hdt) * utau * uD
-          + Hdd * utau * utau
-        = Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2).
-    { ring. }
-    rewrite Hnum.
-    reflexivity.
-  - ring.
+  cbv zeta.
+  split.
+  - exact (eq17_traj_2d_fourier_hst_completion_of_squares
+             Hdd Hdt Htt uD utau yD ytau Hdet).
+  - exact (eq19_post_hst_linear_response_phase_grouping
+             N M Xn Xnext Xhat Drift xi_step).
 Qed.

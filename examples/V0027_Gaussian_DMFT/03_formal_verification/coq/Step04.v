@@ -1,28 +1,41 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0027_step04_gaussian_bilinear_expansion :
-  forall (Kv J g : R)
-         (K11 K12 K13 K22 K23 K33 J1 J2 J3 : R),
-    0 < Kv ->
-    and
-      ( - (g ^ 2 / (2 * Kv)) - J * g =
-        - ((g + Kv * J) ^ 2 / (2 * Kv)) + (1 / 2) * Kv * J ^ 2 )
-      ( (- (1 / 2)) *
-          (J1 * K11 * J1 + J1 * K12 * J2 + J1 * K13 * J3 +
-           J2 * K12 * J1 + J2 * K22 * J2 + J2 * K23 * J3 +
-           J3 * K13 * J1 + J3 * K23 * J2 + J3 * K33 * J3)
-        =
-        ((- (1 / 2)) * J1 * K11 * J1)
-          - J1 * K12 * J2 - J1 * K13 * J3
-          - ((1 / 2) * J2 * K22 * J2)
-          - J2 * K23 * J3
-          - ((1 / 2) * J3 * K33 * J3) ).
+  forall (D K_dim : nat) (L_mat : Mat) (q : Vec) (K_mat : Mat) (J_vec : Vec),
+    - (1 / 2) *
+        sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2)
+      = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q
+    /\
+    - (1 / 2) * sumN 3%nat (fun a : nat => J_vec a * dot 3%nat (K_mat a) J_vec)
+      = - (1 / 2) *
+          (J_vec 0%nat * K_mat 0%nat 0%nat * J_vec 0%nat
+           + J_vec 1%nat * K_mat 1%nat 1%nat * J_vec 1%nat
+           + J_vec 2%nat * K_mat 2%nat 2%nat * J_vec 2%nat
+           + J_vec 0%nat * K_mat 0%nat 1%nat * J_vec 1%nat
+           + J_vec 0%nat * K_mat 0%nat 2%nat * J_vec 2%nat
+           + J_vec 1%nat * K_mat 1%nat 0%nat * J_vec 0%nat
+           + J_vec 1%nat * K_mat 1%nat 2%nat * J_vec 2%nat
+           + J_vec 2%nat * K_mat 2%nat 0%nat * J_vec 0%nat
+           + J_vec 2%nat * K_mat 2%nat 1%nat * J_vec 1%nat).
 Proof.
-  intros.
-  split.
-  - field; lra.
-  - field; lra.
+  intros D K_dim L_mat q K_mat J_vec.
+  repeat match goal with |- _ /\ _ => split end.
+  - apply (eq08_gaussian_factor_quadratic_identity D K_dim L_mat q).
+  - assert (Hsum :
+        sumN 3%nat (fun a : nat => J_vec a * dot 3%nat (K_mat a) J_vec)
+        =
+        (J_vec 0%nat * K_mat 0%nat 0%nat * J_vec 0%nat
+         + J_vec 1%nat * K_mat 1%nat 1%nat * J_vec 1%nat
+         + J_vec 2%nat * K_mat 2%nat 2%nat * J_vec 2%nat
+         + J_vec 0%nat * K_mat 0%nat 1%nat * J_vec 1%nat
+         + J_vec 0%nat * K_mat 0%nat 2%nat * J_vec 2%nat
+         + J_vec 1%nat * K_mat 1%nat 0%nat * J_vec 0%nat
+         + J_vec 1%nat * K_mat 1%nat 2%nat * J_vec 2%nat
+         + J_vec 2%nat * K_mat 2%nat 0%nat * J_vec 0%nat
+         + J_vec 2%nat * K_mat 2%nat 1%nat * J_vec 1%nat)).
+    { unfold dot; simpl; ring. }
+    rewrite Hsum.
+    reflexivity.
 Qed.

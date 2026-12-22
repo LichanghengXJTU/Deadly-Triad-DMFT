@@ -8,9 +8,33 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 COQC_BIN="${COQC_BIN:-$(command -v coqc || true)}"
+if [[ -z "${COQC_BIN}" ]]; then
+  for cand in \
+    "${HOME}/Applications"/Coq-Platform*/Contents/Resources/bin/coqc \
+    "/Applications"/Coq-Platform*/Contents/Resources/bin/coqc \
+    "${HOME}/.gemini/users"/*/coq_env/bin/coqc; do
+    if [[ -x "${cand}" ]]; then
+      COQC_BIN="${cand}"
+      break
+    fi
+  done
+fi
+COQCHK_BIN="${COQCHK_BIN:-$(command -v coqchk || true)}"
+if [[ -z "${COQCHK_BIN}" && -n "${COQC_BIN}" && -x "$(dirname "${COQC_BIN}")/coqchk" ]]; then
+  COQCHK_BIN="$(dirname "${COQC_BIN}")/coqchk"
+fi
+
 LAKE_BIN="${LAKE_BIN:-$(command -v lake || true)}"
 if [[ -z "${LAKE_BIN}" && -x "${HOME}/.elan/bin/lake" ]]; then
   LAKE_BIN="${HOME}/.elan/bin/lake"
+fi
+if [[ -z "${LAKE_BIN}" ]]; then
+  for cand in "${HOME}/.elan/toolchains"/leanprover--lean4---v*/bin/lake; do
+    if [[ -x "${cand}" ]]; then
+      LAKE_BIN="${cand}"
+      break
+    fi
+  done
 fi
 
 echo "=== [1/2] Building Coq 8.20 Foundations ==="

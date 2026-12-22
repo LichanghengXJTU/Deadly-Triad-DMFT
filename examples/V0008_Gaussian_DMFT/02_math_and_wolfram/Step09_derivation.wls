@@ -1,1 +1,10 @@
-DeclarePositive["sigmuVal", "sigpiVal", "hVal"]; xiVal = xi; tauVal = tau; lhs1 = -xiVal^2/2 + (-(tauVal + sigmuVal*xiVal)^2/(2*sigpiVal^2) + xiVal^2/2); rhs1 = -(1/2)*(sigmuVal/sigpiVal)^2*(xiVal + tauVal/sigmuVal)^2; AssertZero["step09_p1_importance_mean", Simplify[lhs1 - rhs1]]; lhs2 = -xiVal^2/2 + 2*(-(tauVal + sigmuVal*xiVal)^2/(2*sigpiSqVal) + xiVal^2/2); rhs2 = -(hVal/(2*sigpiSqVal))*(xiVal + (2*sigmuVal/hVal)*tauVal)^2 + tauVal^2/hVal; AssertZero["step09_p2_importance_second_moment", Simplify[(lhs2 - rhs2) /. {sigpiSqVal -> 2*sigmuVal^2 - hVal}]]; wickLhs = WickExpectation2D[Delta^2*tau^2, Delta, tau, mD, mt, Cdd, Cdt, Ctt]; wickRhs = (mD^2 + Cdd)*(mt^2 + Ctt) + 4*mD*mt*Cdt + 2*Cdt^2; AssertZero["step09_wick_2d_deg4", Simplify[wickLhs - wickRhs]];
+lhs1 = -xi^2/2 + (-((tau + sigmu*xi)^2/(2*sigpi^2)) + xi^2/2);
+rhs1 = -(1/2)*(sigmu/sigpi)^2*(xi + tau/sigmu)^2;
+AssertZero["step09_p1_importance_mean", Simplify[lhs1 - rhs1]];
+lhs2 = -xi^2/2 + 2*(-((tau + sigmu*xi)^2/(2*sigpi^2)) + xi^2/2);
+rhs2 = -(h/(2*sigpi^2))*(xi + (2*sigmu/h)*tau)^2 + tau^2/h;
+diff2 = (lhs2 - rhs2) /. {sigpi^2 -> 2*sigmu^2 - h};
+AssertZero["step09_p2_importance_second_moment", Simplify[diff2]];
+wickLHS = WickExpectation2D[Delta^2*tau^2, Delta, tau, mD, mt, Cdd, Cdt, Ctt];
+wickRHS = (mD^2 + Cdd)*(mt^2 + Ctt) + 4*mD*mt*Cdt + 2*Cdt^2;
+AssertZero["step09_wick_2d_deg4", Simplify[wickLHS - wickRHS]];

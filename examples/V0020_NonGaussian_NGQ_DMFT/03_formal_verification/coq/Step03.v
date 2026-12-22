@@ -1,45 +1,34 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0020_ngq_step03_fourier_trace_split :
-  forall (Fhat Fnext inext gamma rho Ftr Dhat Delta r That tau mmu mpi
-          B What wnext w ThetahatPi thetapiNext thetapi
-          ThetahatMu thetamuNext thetamu Jw Jpi Jmu logPsig logPmu
-          etaW etaPi Ract sigpi phi phiprime psi sqrtN sqrtM : R),
-    B <> 0 ->
-    sigpi <> 0 ->
-    sqrtN <> 0 ->
-    sqrtM <> 0 ->
-    Fhat * (Fnext - inext - gamma * rho * Ftr)
-    + Dhat * (Delta - r - gamma * w * phiprime / sqrtN + w * phi / sqrtN)
-    + That * (tau - mmu + mpi)
-    + ((1 / B) * What * (wnext - w)
-       - What * etaW * rho * Delta * phi / (B * sqrtN))
-    + ((1 / B) * ThetahatPi * (thetapiNext - thetapi)
-       - ThetahatPi * etaPi * Ftr * rho * Delta * Ract * psi / (B * sqrtM * sigpi ^ 2))
-    + (1 / B) * ThetahatMu * (thetamuNext - thetamu)
-    + (Jw * w + Jpi * thetapi + Jmu * thetamu)
-    + (- logPsig - logPmu)
-    =
-    (Fhat * (Fnext - inext - gamma * rho * Ftr)
-     + Dhat * (Delta - r)
-     + That * (tau - mmu + mpi)
-     + (1 / B) * What * (wnext - w)
-     + (1 / B) * ThetahatPi * (thetapiNext - thetapi)
-     + (1 / B) * ThetahatMu * (thetamuNext - thetamu)
-     + (Jw * w + Jpi * thetapi + Jmu * thetamu)
-     + (- logPsig - logPmu))
-    +
-    ((Dhat * w - etaW * rho * Delta * What / B) * phi / sqrtN
-     + (- gamma * Dhat * w) * phiprime / sqrtN
-     + (- etaPi * Ftr * rho * Delta * Ract * ThetahatPi / (B * sigpi ^ 2)) * psi / sqrtM).
+  forall (L N M B : nat)
+         (gamma b_mu cw cpi cmu : R)
+         (phi psi : nat -> nat -> Vec)
+         (w_R : Vec)
+         (X_path Xhat_path J_path : nat -> Param3)
+         (aux_path : nat -> AuxFieldsB)
+         (s_of s_next_of : nat -> nat -> nat),
+    sumN L
+      (fun n =>
+         S_fourier_step_LHS N M B gamma b_mu cw cpi cmu
+           (phi n) (psi n) w_R
+           (X_path n) (X_path (S n))
+           (Xhat_path n) (J_path n) (aux_path n)
+           (s_of n) (s_next_of n)) =
+    sumN L
+      (fun n =>
+         S_kin_src_aux_step N M B b_mu
+           (X_path n) (X_path (S n))
+           (Xhat_path n) (J_path n) (aux_path n)) +
+    sumN L
+      (fun n =>
+         S_feature_linear_step N M B gamma cw cpi cmu
+           (phi n) (psi n) w_R
+           (X_path n) (Xhat_path n) (aux_path n)
+           (s_of n) (s_next_of n)).
 Proof.
-  intros Fhat Fnext inext gamma rho Ftr Dhat Delta r That tau mmu mpi
-         B What wnext w ThetahatPi thetapiNext thetapi
-         ThetahatMu thetamuNext thetamu Jw Jpi Jmu logPsig logPmu
-         etaW etaPi Ract sigpi phi phiprime psi sqrtN sqrtM
-         HB Hsig HN HM.
-  field; repeat split; try assumption; nra.
+  intros.
+  apply eq07b_multi_iteration_fourier_split.
 Qed.

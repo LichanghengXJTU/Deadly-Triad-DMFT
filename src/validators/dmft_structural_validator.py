@@ -1,23 +1,23 @@
 r"""
 Formal Mathematical & Structural DMFT Equation Gatekeeper (`validators/dmft_structural_validator.py`).
 
-Audits the mathematical form, physical conservation/symmetry properties, multi-sector
-completeness, and step-to-step causal continuity of:
-  1. Stage 1 Initial Microscopic RL Equation System (`M1..Mk`) for exact `(objective, solver,
-     behavior, sampling, kc, ka)` operator fidelity.
-  2. Stage 2 Step-by-Step DMFT Derivation Conclusions (`Step01..Step10/11`), preventing
-     agents from skipping active parameter sectors (`eta` for `learned`, `y` for `G2/TC`),
-     dropping dynamic multipliers (`f^*` for `exact`, `k_0` for `fixed`, `F_{n,b}` for `trace`),
-     or evading Markov state-chain coupling (`P_\mu`, intra-batch Markov bridge) on `M`/`T` configs.
-  3. Dedicated Formal Mathematical Invariant Audit of the Final Closed **Macroscopic Dynamical
-     Evolution Equation** and **Macroscopic Noise Evolution Matrix Equation**:
-       - Explicit time-stepping mean recursion (`n -> n+1`) AND matrix covariance recursion (`n -> n+1`).
-       - Explicit matrix transpose/symmetry structure (`^\top` in symmetric outer-product / bilinear forms).
-       - Batch-`B` `1/B` single-step innovation vs propagation / cross-lag scaling.
-       - Active-sector dimensionality & block completeness (e.g. 4-sector `(w, \theta^\pi, \theta^\mu, \eta)`
-         / `3S` movable charge space for `V0031`).
-       - Two-phase / state-conditional total-covariance decomposition.
-       - Multi-sector Gram-Frobenius trace isometry (`\tr(K_a V_{ab,n} K_b V_{ab,n}^\top)`).
+Enforces rigorous ground-truth alignment with the reference CUDA/Python RL classification kernel (`catalog.py`, `model.cuh`, `train_kernels.cu`):
+  1. Stage 1 Initial Microscopic RL Equation System (`M1..Mk`):
+     - `M2` MUST carry `1/\sigma_\pi^2`;
+     - `M1` & TD residual `\Delta_{n,b}` MUST carry `1/\sqrt{N}`; `M2` & policy means `m_\pi, m_\mu` MUST carry `1/\sqrt{M}`;
+     - Behavior policy mean `m_{\mu,n}(s)` MUST explicitly carry baseline offset `b_\mu` (`= 0.3` canonical);
+     - Policy gap `\tau_{n,b} = m_{\mu,n}(s_{n,b}) - m_{\pi,n}(s_{n,b})` sign MUST be unique and consistent across Stage 1 & Stage 2;
+     - `learned` weight `f_{\eta,n}(s)` MUST carry `1 +` baseline offset; `unit` weight MUST simplify to `1`;
+     - Behavior `B` MUST define `\varepsilon`-mixture `\mu_n = (1-\varepsilon)\pi_n + \varepsilon\mu_0` retaining `\sigma_\mu/\sigma_\pi`
+       with tight upper bound `\rho \le 1/(1-\varepsilon) = 4/3` (banning `1/\varepsilon` and `4`).
+  2. Stage 2 Step-by-Step DMFT Derivation Conclusions (`Step01..Step10/11`):
+     - Bans Behavior `A` unbounded `\exp(\tau^2/h)` and false pole `v_s < h/2 = 0.68` / `h - 2C_{\tau\tau}` on Behavior `B`;
+     - Enforces quadratic multiplier scaling `(k_c^2, k_c k_a, k_a^2)` in Step 5 `Q`-blocks;
+     - Enforces dynamic `(P_{\mu_n}, q_{\mu_n})` on Behavior `B/T/D`, `p_0 = \frac{1}{S}\mathbf{1}` reset on `Sampling = T`,
+       `f_n^*(s)` & Stein resolvent Jacobian `\partial f_n^*/\partial m_{\pi,n}` on `exact`, and unified empirical quantile
+       quenched operator on NGQ `Step 11`;
+     - Enforces explicit Dual Core Final Landing (`(I)` Closed Macroscopic Dynamical Evolution for `\bar{X}_{n+1}^{\mathrm{macro}}`
+       and `(II)` Microscopic Noise Covariance Matrix Evolution for `P_{n+1}^{\mathrm{macro}}` with `A_n` and `\Sigma_{n,\mathrm{step}}^{\mathrm{macro}}`).
 """
 from __future__ import annotations
 
@@ -31,13 +31,106 @@ def _has_any(text: str, patterns: List[str]) -> bool:
     return any(re.search(p, text) is not None for p in patterns)
 
 
+def _quad_mult_patterns(mode: str, role_sym: str) -> List[str]:
+    lpar = r"(?:\\left|\\bigl|\\Bigl)?"
+    rpar = r"(?:\\right|\\bigr|\\Bigr)?"
+    arg = r"(?:\s*\([^)]*\))?"
+    prod_in_parens = r"(?:(?:\([^)]*\)|[^()=^])*)"
+    base = [
+        rf"{role_sym}{arg}\s*\^\{{\s*2\s*\}}",
+        rf"{role_sym}{arg}\^2",
+        rf"{lpar}\(\s*{role_sym}{prod_in_parens}{rpar}\)\s*\^\{{\s*2\s*\}}",
+        rf"{lpar}\(\s*{role_sym}{prod_in_parens}{rpar}\)\^2",
+    ]
+    if mode == "fixed":
+        base += [
+            rf"k_\{{?0\}}?{arg}\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\(\s*k_\{{?0\}}?{prod_in_parens}{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\(\s*1\s*\+\s*(?:0\.5|\\frac\{{1\}}\{{2\}})\s*x_[^)]*{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+        ]
+    elif mode == "exact":
+        base += [
+            rf"f_?\{{?n?\}}?\^\{{?\*\}}?{arg}\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\(\s*f_?\{{?n?\}}?\^\{{?\*\}}?{prod_in_parens}{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\(\s*\\frac\{{\s*d_\{{[^}}]*\}}{arg}\s*\}}\{{\s*q_\{{[^}}]*\}}{arg}\s*\}}\s*{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+        ]
+    elif mode == "trace":
+        base += [
+            r"F_\{?n,\s*[b1]\}?\s*\^\{?\s*2\s*\}?",
+            rf"{lpar}\(\s*F_\{{?n,\s*[b1]\}}?{prod_in_parens}{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+            r"F\^\{?\s*2\s*\}?",
+        ]
+    elif mode == "learned":
+        base += [
+            rf"f_\{{\\eta[^}}]*\}}{arg}\s*\^\{{?\s*2\s*\}}?",
+            rf"f_\\eta{arg}\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\(\s*f_\{{\\eta[^}}]*\}}{prod_in_parens}{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\(\s*f_\\eta{prod_in_parens}{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\(\s*1\s*\+[^=^]*\\eta[^=^]*{rpar}\)\s*\^\{{?\s*2\s*\}}?",
+            rf"{lpar}\[\s*1\s*\+[^=^]*\\eta[^=^]*{rpar}\]\s*\^\{{?\s*2\s*\}}?",
+        ]
+    return base
+
+
 class DMFTStructuralValidator:
     """
-    Deterministic structural & mathematical-form validator for DMFT derivations.
-    Complements `SymbolRegistryValidator`, `WolframSymbolicValidator`, `LeanFormalValidator`,
-    and `CoqFormalValidator` by ensuring the derived equations themselves have the right
-    physical structure, active sectors, boundary limits, and causal step-to-step linkage.
+    Deterministic structural, dimensional, and mathematical-form validator for DMFT derivations.
     """
+
+    @staticmethod
+    def _check_unique_tau_sign(ltx: str, context: str) -> Tuple[bool, str]:
+        # Reject reversed tau = m_pi - m_mu or (theta^pi - theta^mu)^T psi
+        reversed_pats = [
+            r"\\tau(?:_\{[^}]*\}|_[A-Za-z0-9]+)?\s*(?:&\s*)?=\s*m_\{?\\pi",
+            r"\\tau(?:_\{[^}]*\}|_[A-Za-z0-9]+)?\s*(?:&\s*)?=\s*\\frac\{[^}]*\\theta_\{?n\}?\^\{?\\pi\}?\s*-\s*\\theta_\{?n\}?\^\{?\\mu\}?",
+            r"\\tau(?:_\{[^}]*\}|_[A-Za-z0-9]+)?\s*(?:&\s*)?=\s*\(\\theta_\{?n\}?\^\{?\\pi\}?\s*-\s*\\theta_\{?n\}?\^\{?\\mu\}?\)",
+            r"R_\{?n,\s*b\}?\s*(?:&\s*)?=\s*m_\{?\\pi[^=]*-\s*a_\{?n,\s*b\}?",
+        ]
+        if _has_any(ltx, reversed_pats):
+            return (
+                False,
+                f"[{context}] Sign convention violation: policy gap MUST be uniquely defined as "
+                "`\\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})` with `R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b})` "
+                "(reversed `m_\\pi - m_\\mu` is forbidden)!",
+            )
+        return True, "OK"
+
+    @staticmethod
+    def _check_behavior_B_bans(ltx: str, context: str) -> Tuple[bool, str]:
+        # 1. Ban Behavior-A unbounded second-moment factor exp(tau^2 / h) and false variance pole
+        beh_a_leak_pats = [
+            r"\\exp\s*(?:\\left|\\bigl|\\Bigl)?\(\s*\\frac\{\s*\\tau",
+            r"\\exp\s*(?:\\left|\\bigl|\\Bigl)?\(\s*\\tau(?:\_\{[^}]*\})?\^\{?2\}?\s*/\s*h",
+            r"e\^\{\s*\\tau(?:\_\{[^}]*\})?\^\{?2\}?\s*/\s*h",
+            r"h\s*-\s*2\s*C_\{\\tau\\tau",
+            r"h\s*-\s*2\s*v_s",
+            r"v_\{\\mathrm\{crit\}\}\s*=\s*(?:\\frac\{h\}\{2\}|h/2|0\.68|\\frac\{17\}\{25\})",
+            r"v_\{\\text\{crit\}\}\s*=\s*(?:\\frac\{h\}\{2\}|h/2|0\.68|\\frac\{17\}\{25\})",
+            r"v_s\s*<\s*(?:\\frac\{h\}\{2\}|h/2|0\.68|\\frac\{17\}\{25\})",
+        ]
+        if _has_any(ltx, beh_a_leak_pats):
+            return (
+                False,
+                f"[{context}] Behavior B mathematical error: unbounded Behavior-A second-moment `\\exp(\\tau^2/h)` "
+                "or false Gaussian variance pole (`v_s < h/2 = 0.68`, `h - 2C_{\\tau\\tau}`) is STRICTLY FORBIDDEN "
+                "under Behavior B (`\\mu_n = (1-\\varepsilon)\\pi_n + \\varepsilon\\mu_0` has `0 < \\rho \\le 1/(1-\\varepsilon) = 4/3` and `v_{\\mathrm{crit}} = +\\infty`)!",
+            )
+        # 2. Ban wrong upper bound 1/\varepsilon = 4
+        wrong_bound_pats = [
+            r"\\frac\{\s*1\s*\}\{\s*\\varepsilon\s*\}",
+            r"(?<![-\+])1\s*/\s*\\varepsilon",
+            r"\\varepsilon\^\{\s*-1\s*\}",
+            r"\\rho(?:_\{[^}]*\})?\s*(?:\\le|\\leq|<)\s*4(?![\s/0-9.])",
+            r"=\s*4(?:\.0+)?(?![\s/0-9.])\s*(?:\\text|\\mathrm|,|\.|\\\\|$)",
+        ]
+        if _has_any(ltx, wrong_bound_pats):
+            return (
+                False,
+                f"[{context}] Behavior B upper-bound error: `1/\\varepsilon = 4` is mathematically FALSE for "
+                "`\\mu_n = (1-\\varepsilon)\\pi_n + \\varepsilon\\mu_0`! The exact tight upper bound is "
+                "`\\rho_{n,b} \\le \\frac{1}{1-\\varepsilon} = \\frac{4}{3}` (at `\\varepsilon = 0.25`).",
+            )
+        return True, "OK"
 
     def validate_micro_system(
         self, spec: RLConfigSpec, equations: List[Dict[str, str]]
@@ -59,11 +152,25 @@ class DMFTStructuralValidator:
         m3 = by_id["M3"]
         all_tex = "\n".join(by_id.values())
 
-        # 1. Core parameter updates M1, M2, M3
+        # 1. Core parameter updates M1, M2, M3 & dimensional locks
         if not _has_any(m1, [r"w_\{?n\+1\}?"]):
             return False, "M1 must define the Critic batch update `w_{n+1} = w_n + ...`."
+        if not _has_any(m1, [r"\\sqrt\{\s*N\s*\}", r"N\^\{-1/2\}"]):
+            return False, "Dimensional scaling violation in M1: Critic update MUST include `1/\\sqrt{N}` feature scaling!"
+
         if not _has_any(m2, [r"\\theta_\{?n\+1\}?\^\{\\pi\}|\\theta_\{?n\+1\}?\^\\pi"]):
             return False, "M2 must define the Target Actor batch update `\\theta_{n+1}^\\pi = \\theta_n^\\pi + ...`."
+        if not _has_any(m2, [r"\\sqrt\{\s*M\s*\}", r"M\^\{-1/2\}"]):
+            return False, "Dimensional scaling violation in M2: Target Actor update MUST include `1/\\sqrt{M}` feature scaling!"
+        if not _has_any(
+            m2,
+            [
+                r"\\sigma_\{?\\pi\}?\^\{?\s*2\s*\}?",
+                r"\\sigma_\{?\\pi\}?\^\{\s*-2\s*\}",
+            ],
+        ):
+            return False, "Coefficient violation in M2: Target Actor Gaussian score update MUST explicitly include `1/\\sigma_\\pi^2`!"
+
         if not _has_any(m3, [r"\\theta_\{?n\+1\}?\^\{\\mu\}|\\theta_\{?n\+1\}?\^\\mu|\\beta_\{?n\+1\}?"]):
             return False, "M3 must define the Behavior parameter update `\\theta_{n+1}^\\mu`."
 
@@ -80,7 +187,7 @@ class DMFTStructuralValidator:
             if not _has_any(all_tex, [r"\by_\{?n\+1\}?"]) or "y_" not in m1 or "\\Delta" not in m1 or "\\gamma" not in m1:
                 return False, "TC (TDC) solver must include both `\\Delta_{n,b}\\phi` and `-\\gamma\\phi'(y_n^\\top\\phi/\\sqrt{N})` in M1 plus `y_{n+1}`!"
 
-        # 3. Behavior mechanism fidelity (A, B, T, D) — accept both braced and unbraced superscripts/subscripts
+        # 3. Behavior mechanism fidelity (A, B, T, D)
         if spec.behavior in ("A", "B"):
             if not _has_any(
                 m3,
@@ -99,30 +206,55 @@ class DMFTStructuralValidator:
         if spec.behavior == "D" and "\\lambda" not in m2 and "0.05" not in m2:
             return False, "Behavior D must include coupled actor pull-back term (`\\lambda` or `0.05`) in M2!"
 
-        # 4. Multiplier fidelity (kc, ka)
+        # 4. Multiplier fidelity (kc, ka), unit=1 simplification, and learned `1 +` offset
         for role_lbl, mode, target_eq in (("kc", spec.kc, m1), ("ka", spec.ka, m2)):
             eq_lbl = "M1" if role_lbl == "kc" else "M2"
+            raw_sym_pat = r"k_\{?c\}?" if role_lbl == "kc" else r"k_\{?a\}?"
+            if mode == "unit" and _has_any(target_eq, [raw_sym_pat]):
+                return (
+                    False,
+                    f"{role_lbl}='unit' in {eq_lbl} MUST simplify to constant `1` (do NOT leave abstract `{role_lbl}` unexpanded)!",
+                )
             if mode == "fixed" and not _has_any(target_eq, [r"k_\{?0\}?"]):
                 return False, f"{role_lbl}='fixed' requires `k_0(s_{{n,b}})` in {eq_lbl}!"
             if mode == "exact" and not _has_any(target_eq, [r"f\^\{\*\}", r"f\^\*", r"f_\{?n\}?\^\{\*\}", r"f_\{?n\}?\^\*"]):
-                return False, f"{role_lbl}='exact' requires analytical occupancy ratio `f^*(s_{{n,b}})` (or `f_n^*(s_{{n,b}})`) in {eq_lbl}!"
+                return False, f"{role_lbl}='exact' requires analytical occupancy ratio `f_n^*(s_{{n,b}})` (or `f^*(s_{{n,b}})`) in {eq_lbl}!"
             if mode == "trace" and not _has_any(target_eq, [r"F_\{?n,\s*b\}?"]):
                 return False, f"{role_lbl}='trace' requires followon trace `F_{{n,b}}` in {eq_lbl}!"
             if mode == "learned" and not _has_any(target_eq, [r"f_\{\\eta", r"f_\\eta"]):
                 return False, f"{role_lbl}='learned' requires learned state multiplier `f_{{\\eta,n}}(s_{{n,b}})` in {eq_lbl}!"
-            if mode in ("unit", "fixed", "exact") and _has_any(target_eq, [r"(?<![A-Za-z\\])i\s*\(", r"(?<![A-Za-z\\])i\\left\(", r"(?<![A-Za-z\\])i_\{n,\s*b\}"]):
+            if mode in ("unit", "fixed", "exact") and _has_any(
+                target_eq,
+                [r"(?<![A-Za-z\\])i_?\{?n?\}?\s*\(", r"(?<![A-Za-z\\])i_?\{?n?\}?\\left\(", r"(?<![A-Za-z\\])i_\{n,\s*b\}"],
+            ):
                 return (
                     False,
                     f"{role_lbl}='{mode}' in {eq_lbl} must NOT multiply by state interest `i(s_{{n,b}})`! "
-                    "In the Deadly-Triad benchmark (`train_kernels.cu`), `unit`=1, `fixed`=k_0(s), and `exact`=f_n^*(s)=d_{\\pi_n,\\gamma}(s)/q_\\mu(s) "
-                    "are used directly without an extra `i(s)` factor (`i(s)` enters ONLY emphatic `trace` F_{n,b+1} and `learned` \\eta_{n+1}).",
+                    "In `train_kernels.cu`, `unit`=1, `fixed`=k_0(s), and `exact`=f_n^*(s)=d_{\\pi_n,\\gamma}(s)/q_{\\mu_n}(s) "
+                    "are used directly without an extra `i(s)` factor.",
                 )
 
         if spec.has_learned_eta:
-            if not _has_any(all_tex, [r"\\eta_\{?n\+1\}?\s*="]):
+            if not _has_any(all_tex, [r"\\eta_\{?n\+1\}?\s*(?:&\s*)?="]):
                 return False, "Configuration with `learned` multiplier must include `\\eta_{n+1} = \\eta_n + ...` equation!"
-            if not _has_any(all_tex, [r"\bi\s*\(", r"\bi\\left\(", r"\bi_\{n,\s*b\}"]):
+            if not _has_any(all_tex, [r"\bi_?\{?n?\}?\s*\(", r"\bi_?\{?n?\}?\\left\(", r"\bi_\{n,\s*b\}"]):
                 return False, "Learned multiplier update `\\eta_{n+1}` must include state interest `i(s'_{n,b})`!"
+            # Enforce `1 +` baseline offset in f_{\eta,n}(s) = 1 + \eta_n^\top \psi(s) / \sqrt{M}
+            if not _has_any(
+                all_tex,
+                [
+                    r"f_\{\\eta[^=]*=\s*1\s*\+",
+                    r"f_\\eta[^=]*=\s*1\s*\+",
+                    r"1\s*\+\s*\\frac\{\s*\\eta_\{?n\}?\^\{?\\top\}?",
+                    r"1\s*\+\s*\\frac\{\s*1\s*\}\{\s*\\sqrt\{\s*M\s*\}\s*\}\s*\\eta",
+                    r"1\s*\+\s*\\eta_\{?n\}?\^\{?\\top\}?",
+                ],
+            ):
+                return (
+                    False,
+                    "Baseline offset violation: `learned` state weight `f_{\\eta,n}(s)` MUST explicitly include the `1 +` offset "
+                    "(`f_{\\eta,n}(s) = 1 + \\eta_n^\\top\\psi(s)/\\sqrt{M}`)!",
+                )
 
         if spec.has_emphatic_trace:
             if not _has_any(all_tex, [r"F_\{n,\s*b\+1\}"]):
@@ -131,18 +263,89 @@ class DMFTStructuralValidator:
             if _has_any(all_tex, [r"F_\{n,\s*b\+1\}"]):
                 return False, "Non-trace configuration must NOT include followon trace recursion `F_{n,b+1}`!"
 
-        # 5. Local fields & importance ratio
-        if not (
-            _has_any(all_tex, [r"\\Delta_\{n,\s*b\}"])
-            and _has_any(all_tex, [r"\\tau_\{n,\s*b\}"])
-            and _has_any(all_tex, [r"R_\{n,\s*b\}|R\s*\("])
-            and _has_any(all_tex, [r"\\rho_\{n,\s*b\}"])
-        ):
-            return False, "Microscopic system must explicitly define `\\Delta_{n,b}`, `\\tau_{n,b}`, `R_{n,b}`, and `\\rho_{n,b}`!"
-        if spec.behavior == "B" and "\\varepsilon" not in all_tex:
-            return False, "Behavior B importance ratio `\\rho_{n,b}` must include mixture exploration weight `\\varepsilon`!"
+        # 5. Local fields (\Delta_{n,b} with 1/\sqrt{N}, \tau_{n,b} with 1/\sqrt{M} & b_\mu, unique sign)
+        delta_eqs = [v for v in by_id.values() if re.search(r"\\Delta_\{?n,\s*b\}?", v) and "=" in v]
+        tau_eqs = [v for v in by_id.values() if re.search(r"\\tau_\{?n,\s*b\}?", v) and "=" in v]
+        rho_eqs = [v for v in by_id.values() if re.search(r"\\rho_\{?n,\s*b\}?\s*(?:&\s*)?=", v)]
 
-        return True, f"Stage-1 Microscopic Structural Audit passed ({len(equations)} equations, active_sectors={list(spec.active_sectors)})."
+        has_ratio_aux = (
+            _has_any(all_tex, [r"R_\{n,\s*b\}|R\s*\("])
+            if spec.behavior != "B"
+            else _has_any(all_tex, [r"R_\{n,\s*b\}|R\s*\(|L_\{n,\s*b\}|P_\{\\mu_n\}|\\varepsilon"])
+        )
+        if not (delta_eqs and tau_eqs and has_ratio_aux and rho_eqs):
+            return False, "Microscopic system must explicitly define equations for `\\Delta_{n,b}`, `\\tau_{n,b}`, `R_{n,b}` (or mixture law), and `\\rho_{n,b}`!"
+
+        # Check 1/\sqrt{N} consistency in TD residual equation (not just in M1)
+        delta_joined = "\n".join(delta_eqs)
+        if not _has_any(delta_joined, [r"\\sqrt\{\s*N\s*\}", r"N\^\{-1/2\}"]) and not _has_any(
+            all_tex, [r"V_\{?w[^=]*=\s*[^=]*\\sqrt\{\s*N\s*\}"]
+        ):
+            return (
+                False,
+                "Dimensional scaling violation in TD residual `\\Delta_{n,b}`: value projection `w_n^\\top\\phi(s)/\\sqrt{N}` MUST explicitly carry `1/\\sqrt{N}`!",
+            )
+
+        # Check 1/\sqrt{M} consistency & baseline offset b_\mu in policy mean / gap equation
+        tau_joined = "\n".join(tau_eqs)
+        if not _has_any(tau_joined, [r"\\sqrt\{\s*M\s*\}", r"M\^\{-1/2\}"]) and not _has_any(
+            all_tex, [r"m_\{?\\pi[^=]*=\s*[^=]*\\sqrt\{\s*M\s*\}"]
+        ):
+            return (
+                False,
+                "Dimensional scaling violation in policy gap `\\tau_{n,b}`: policy mean projections `m_{\\pi,n}, m_{\\mu,n}` MUST explicitly carry `1/\\sqrt{M}`!",
+            )
+
+        if not _has_any(all_tex, [r"b_\{?\\mu\}?", r"\\Delta\s*m", r"0\.3(?![0-9])", r"\\frac\{3\}\{10\}"]):
+            return (
+                False,
+                "Baseline offset violation: behavior policy mean field `m_{\\mu,n}(s) = b_\\mu + (\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M}` "
+                "MUST explicitly include baseline offset `b_\\mu` (`= 0.3` canonical)!",
+            )
+
+        ok_sign, msg_sign = self._check_unique_tau_sign(all_tex, f"{spec.config_id}_Stage1")
+        if not ok_sign:
+            return False, msg_sign
+
+        # Require positive orientation \tau_{n,b} = m_\mu - m_\pi or b_\mu + (\theta^\mu - \theta^\pi)
+        if not _has_any(
+            tau_joined,
+            [
+                r"m_\{?\\mu[^=]*-\s*m_\{?\\pi",
+                r"b_\{?\\mu\}?\s*\+[^=]*\\theta_\{?n\}?\^\{?\\mu\}?[^=]*-\s*[^=]*\\theta_\{?n\}?\^\{?\\pi\}?",
+                r"\\theta_\{?n\}?\^\{?\\mu\}?\s*-\s*\\theta_\{?n\}?\^\{?\\pi\}?",
+            ],
+        ):
+            return (
+                False,
+                "Policy gap `\\tau_{n,b}` must explicitly state `\\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})`!",
+            )
+
+        # 6. Behavior B mixture ratio & tight 4/3 bound fidelity
+        if spec.behavior == "B":
+            ok_b, msg_b = self._check_behavior_B_bans(all_tex, f"{spec.config_id}_Stage1")
+            if not ok_b:
+                return False, msg_b
+            rho_joined = "\n".join(rho_eqs)
+            if "\\varepsilon" not in rho_joined or not _has_any(rho_joined, [r"1\s*-\s*\\varepsilon"]):
+                return (
+                    False,
+                    "Behavior B importance ratio `\\rho_{n,b}` MUST explicitly write the `\\varepsilon`-mixture denominator with `(1 - \\varepsilon)` and `\\varepsilon`!",
+                )
+            if not _has_any(
+                all_tex,
+                [
+                    r"\\frac\{\\sigma_\{?\\mu\}?\}\{\\sigma_\{?\\pi\}?\}",
+                    r"\\sigma_\{?\\mu\}?\s*/\s*\\sigma_\{?\\pi\}?",
+                    r"\\mathcal\{N\}\s*\([^)]*\\sigma_\{?\\pi\}?\^\{?2\}?",
+                ],
+            ):
+                return (
+                    False,
+                    "Behavior B importance ratio `\\rho_{n,b}` MUST retain the variance prefactor `\\sigma_\\mu / \\sigma_\\pi` (or normalized Gaussian densities `\\mathcal{N}(\\cdot; m, \\sigma^2)`)!",
+                )
+
+        return True, f"Stage-1 Microscopic Structural & Dimensional Audit passed ({len(equations)} equations, active_sectors={list(spec.active_sectors)})."
 
     def validate_math_step(
         self,
@@ -167,30 +370,65 @@ class DMFTStructuralValidator:
                 f"[{step_code}] `derivation_chain_summary` is missing or too brief (< 60 chars); explain how this step transforms the previous step's equations into the current conclusion.",
             )
 
+        # Global sign convention & Behavior-B bans across ALL steps
+        ok_sign, msg_sign = self._check_unique_tau_sign(ltx, f"{spec.config_id}_{step_code}")
+        if not ok_sign:
+            return False, msg_sign
+        if spec.behavior == "B":
+            ok_b, msg_b = self._check_behavior_B_bans(ltx, f"{spec.config_id}_{step_code}")
+            if not ok_b:
+                return False, msg_b
+
         is_gaussian = spec.dmft_route == "GAUSSIAN_10_STEP"
 
-        # Step 1: Generating functional Z[J], zero-source normalization Z[0]=1, active sector sources
+        # Step 1: Generating functional Z[J] / Z_4[J] / Z_5[J], zero-source normalization Z[0]=1, active sector sources
         if step_index == 1:
-            if not _has_any(ltx, [r"Z\s*(?:\\(?:left|big|Big|bigg|Bigg)l?)?\s*[\[\(]", r"\\mathcal\{Z\}"]):
-                return False, f"[{step_code}] Step 1 must define the MSRJD Path Field Generating Functional `Z[J...]`!"
-            if not _has_any(ltx, [r"=\s*1(?![0-9.])"]):
+            if not _has_any(
+                ltx,
+                [
+                    r"(?:Z|\\mathcal\{Z\})(?:_\{[^}]*\}|_[A-Za-z0-9]|\^\{[^}]*\}|\^[A-Za-z0-9])*\s*(?:\\(?:left|big|Big|bigg|Bigg)l?)?\s*[\[\(]",
+                    r"\\mathcal\{Z\}",
+                ],
+            ):
+                return False, f"[{step_code}] Step 1 must define the MSRJD Path Field Generating Functional `Z[J...]` (or `Z_4[J...]` / `Z_5[J...]`)!"
+            if not _has_any(ltx, [r"=\s*1(?![0-9./])"]):
                 return False, f"[{step_code}] Step 1 must state exact zero-source unit normalization `Z[0,...] = 1`!"
             if spec.has_learned_eta and "\\eta" not in ltx:
-                return False, f"[{step_code}] Active 4-sector learned config ({spec.config_id}) MUST include the `\\eta` sector (`J^\\eta`, `\\eta_n`) in `Z[J]` — do not drop `\\eta`!"
+                return False, f"[{step_code}] Active 4-sector learned config ({spec.config_id}) MUST include the `\\eta` sector (`J^\\eta`, `\\eta_n`) in `Z[J]`!"
             if spec.has_aux_y and not _has_any(ltx, [r"\by_\{?n\}?", r"J_\{?n\}?\^\{\?y\}?", r"J\^\{\?y\}?"]):
                 return False, f"[{step_code}] Active G2/TC config ({spec.config_id}) MUST include the auxiliary `y` sector (`J^y`, `y_n`) in `Z[J]`!"
             if spec.sampling in ("M", "T") and not _has_any(
                 ltx,
-                [r"P_\{?\\mu\}?", r"P\(", r"P\\left\(", r"s_\{n,\s*b\+1\}", r"s'_\{n,\s*b\}", r"p_t", r"p_n"],
+                [r"P_\{?\\mu", r"P\(", r"P\\left\(", r"s_\{n,\s*b\+1\}", r"s'_\{n,\s*b\}", r"p_t", r"p_n", r"p_\{n"],
             ):
-                return False, f"[{step_code}] Continuing/rollout Markov config (sampling={spec.sampling}) must state the Markov state transition law (`s_{{n,b+1}} = s'_{{n,b}}` or `P_\\mu`) in Step 1!"
+                return False, f"[{step_code}] Continuing/rollout Markov config (sampling={spec.sampling}) must state the Markov state transition law (`s_{{n,b+1}} = s'_{{n,b}}` or `P_{{\\mu_n}}`) in Step 1!"
+            if spec.behavior == "B":
+                if not _has_any(
+                    ltx,
+                    [
+                        r"\\frac\{\s*1\s*\}\{\s*1\s*-\s*\\varepsilon\s*\}",
+                        r"1\s*/\s*\(\s*1\s*-\s*\\varepsilon\s*\)",
+                        r"\(\s*1\s*-\s*\\varepsilon\s*\)\^\{\s*-1\s*\}",
+                        r"\\frac\{\s*4\s*\}\{\s*3\s*\}",
+                        r"4/3",
+                    ],
+                ):
+                    return (
+                        False,
+                        f"[{step_code}] Behavior B Step 1 MUST explicitly state the tight mixture importance-ratio bound `\\rho_{{n,b}} \\le \\frac{{1}}{{1-\\varepsilon}} = \\frac{{4}}{{3}}`!",
+                    )
+                if not _has_any(ltx, [r"P_\{\\mu_n\}", r"q_\{\\mu_n\}", r"\(1\s*-\s*\\varepsilon\)\s*P_\{\\pi"]):
+                    return (
+                        False,
+                        f"[{step_code}] Behavior B Step 1 MUST explicitly state the dynamic per-step mixture Markov kernel `P_{{\\mu_n}} = (1-\\varepsilon)P_{{\\pi_n}} + \\varepsilon P_{{\\mu_0}}` / `q_{{\\mu_n}}`!",
+                    )
 
         # Step 2: Dirac delta path-integral embedding & exact config forces
         elif step_index == 2:
             if "\\delta" not in ltx:
                 return False, f"[{step_code}] Step 2 must embed microscopic updates and local fields via Dirac delta distributions `\\delta(...)`!"
             if ("exact" in (spec.kc, spec.ka)) and not _has_any(ltx, [r"f\^\{\*\}", r"f\^\*", r"f_\{?n\}?\^\{\*\}", r"f_\{?n\}?\^\*"]):
-                return False, f"[{step_code}] Config {spec.config_id} has `exact` multiplier; Step 2 force definitions MUST explicitly include `f^*`!"
+                return False, f"[{step_code}] Config {spec.config_id} has `exact` multiplier; Step 2 force definitions MUST explicitly include `f_n^*`!"
             if ("fixed" in (spec.kc, spec.ka)) and not _has_any(ltx, [r"k_\{?0\}?"]):
                 return False, f"[{step_code}] Config {spec.config_id} has `fixed` multiplier; Step 2 force definitions MUST explicitly include `k_0`!"
             if spec.has_learned_eta and "\\eta" not in ltx:
@@ -214,13 +452,23 @@ class DMFTStructuralValidator:
             if "K" not in ltx:
                 return False, f"[{step_code}] Step 4 must include the limiting feature Gram kernel `K^*(s,s')` / `K_{{\\phi\\phi}}, K_{{\\psi\\psi}}`!"
 
-        # Step 5: Collective DMFT Order Parameters (H, U, Q)
+        # Step 5: Collective DMFT Order Parameters (H, U, Q) & Quadratic Multiplier Scaling
         elif step_index == 5:
             for req_pat, req_lbl in ((r"\bH_|\bH\^", "H"), (r"\bU_|\bU\^", "U"), (r"\bQ_|\bQ\^", "Q")):
                 if not _has_any(ltx, [req_pat]):
                     return False, f"[{step_code}] Step 5 must define all three collective order-parameter families (`H`, `U`, `Q`), missing `{req_lbl}`!"
             if spec.has_learned_eta and "\\eta" not in ltx:
-                return False, f"[{step_code}] Config {spec.config_id} has active `\\eta` sector; Step 5 order parameters `Q_{{ac,n}}` / `U_{{a,u,n}}` must span the `\\eta` sector!"
+                return False, f"[{step_code}] Config {spec.config_id} has active `\\eta` sector; Step 5 order parameters `Q_{{ac,n}}` / `U_{{a,u,n}}` must span `\\eta`!"
+            if spec.kc != "unit" and not _has_any(ltx, _quad_mult_patterns(spec.kc, r"k_\{?c(?:,\s*n(?:,\s*b)?)?\}?")):
+                return (
+                    False,
+                    f"[{step_code}] Quadratic multiplier scaling violation: `kc='{spec.kc}'` MUST appear SQUARED (`k_c^2` / `({spec.kc})^2`) in Critic second-moment `Q_{{ww,n}}`!",
+                )
+            if spec.ka != "unit" and not _has_any(ltx, _quad_mult_patterns(spec.ka, r"k_\{?a(?:,\s*n(?:,\s*b)?)?\}?")):
+                return (
+                    False,
+                    f"[{step_code}] Quadratic multiplier scaling violation: `ka='{spec.ka}'` MUST appear SQUARED (`k_a^2` / `({spec.ka})^2`) in Actor second-moment `Q_{{\\pi\\pi,n}}`!",
+                )
 
         # Step 6: Conjugate Lagrange multipliers & 3-part macroscopic action split
         elif step_index == 6:
@@ -239,15 +487,30 @@ class DMFTStructuralValidator:
         elif step_index == 8:
             if is_gaussian:
                 if "\\mathcal{N}" not in ltx or not _has_any(ltx, [r"\\zeta", r"D_\{?n\}?", r"\\mathrm\{HST\}", r"\\text\{HST\}"]):
-                    return False, f"[{step_code}] Gaussian Step 8 must derive both the Gaussian local-field law `\\mathcal{{N}}(\\mu_n, C_n)` and HST parameter noise `\\zeta_n^{{\\mathrm{{HST}}}} \\sim \\mathcal{{N}}(0, D_n^{{\\mathrm{{HST}}}})`!"
+                    return False, f"[{step_code}] Gaussian Step 8 must derive both `\\mathcal{{N}}(\\mu_n, C_n)` and HST parameter noise `\\zeta_n^{{\\mathrm{{HST}}}} \\sim \\mathcal{{N}}(0, D_n^{{\\mathrm{{HST}}}})`!"
             else:
                 if "\\nu" not in ltx or "\\mathcal{T}" not in ltx:
                     return False, f"[{step_code}] NGQ Step 8 must derive the single-site functional measure pushforward `\\nu_{{n+1}} = \\mathcal{{T}}_B^* \\nu_n`!"
 
-        # Step 9: Action-noise completion of squares, Wick moments & second-moment pole condition
+        # Step 9: Action-noise / mixture integration, Wick moments & pole analysis
         elif step_index == 9:
-            if is_gaussian:
-                if spec.behavior != "B":
+            if spec.behavior == "B":
+                if not _has_any(
+                    ltx,
+                    [
+                        r"\\frac\{\s*1\s*\}\{\s*1\s*-\s*\\varepsilon\s*\}",
+                        r"1\s*/\s*\(\s*1\s*-\s*\\varepsilon\s*\)",
+                        r"\(\s*1\s*-\s*\\varepsilon\s*\)\^\{[^}]*\}",
+                        r"\\frac\{\s*4\s*\}\{\s*3\s*\}",
+                        r"4/3",
+                    ],
+                ):
+                    return (
+                        False,
+                        f"[{step_code}] Behavior B Step 9 MUST explicitly derive the tight bounded mixture second-moment ceiling `\\le \\frac{{1}}{{1-\\varepsilon}} = \\frac{{4}}{{3}}`!",
+                    )
+            else:
+                if is_gaussian:
                     if not _has_any(
                         ltx,
                         [
@@ -257,11 +520,11 @@ class DMFTStructuralValidator:
                         ],
                     ):
                         return False, f"[{step_code}] Step 9 must explicitly derive the Gaussian importance second-moment threshold `h = 2\\sigma_\\mu^2 - \\sigma_\\pi^2` and `v_{{\\mathrm{{crit}}}} = h/2`!"
-                if not _has_any(ltx, [r"\\exp", r"\\varepsilon", r"\be\^"]):
-                    return False, f"[{step_code}] Step 9 must derive conditional action-noise importance moments (`\\exp(\\tau^2/h)`)!"
-            else:
-                if "\\ln" not in ltx and "\\rho(" not in ltx and "\\rho\\left(" not in ltx:
-                    return False, f"[{step_code}] NGQ Step 9 must complete the square in `\\ln\\rho(\\tau,\\xi)` on compact support `|\\tau| \\le B_\\tau`!"
+                    if not _has_any(ltx, [r"\\exp", r"\be\^"]):
+                        return False, f"[{step_code}] Step 9 must derive conditional action-noise importance moments (`\\exp(\\tau^2/h)`)!"
+                else:
+                    if "\\ln" not in ltx and "\\rho(" not in ltx and "\\rho\\left(" not in ltx:
+                        return False, f"[{step_code}] NGQ Step 9 must complete the square in `\\ln\\rho(\\tau,\\xi)` on compact support `|\\tau| \\le B_\\tau`!"
 
         # Final Step(s): Closed Macroscopic Dynamical & Noise Matrix Evolution Equations
         if (is_gaussian and step_index == 10) or ((not is_gaussian) and step_index in (10, 11)):
@@ -312,12 +575,16 @@ class DMFTStructuralValidator:
                 "Step 8 must apply HST / measure pushforward to Step 7's causal saddle action",
             ),
             9: (
-                [r"\\rho", r"\\sigma_\{?\\pi\}?"],
-                "Step 9 must integrate action exploration noise under Step 8's local-field law",
+                [r"\\rho", r"\\sigma_\{?\\pi\}?|\\varepsilon"],
+                "Step 9 must integrate action exploration noise / mixture law under Step 8's local-field law",
             ),
             10: (
                 [r"n\+1", r"\\top|\^T|\^\{\\mathsf\{T\}\}"],
-                "Step 10 must close both n -> n+1 Macroscopic Dynamical and Noise Covariance Matrix equations",
+                "Step 10 must close n -> n+1 Macroscopic Dynamical and Noise Covariance Matrix equations",
+            ),
+            11: (
+                [r"n\+1", r"\\top|\^T|\^\{\\mathsf\{T\}\}"],
+                "Step 11 must close the quenched quantile operator and explicit n -> n+1 Dual Core Evolution Equations",
             ),
         }
         if step_index in required_handoffs:
@@ -335,132 +602,234 @@ class DMFTStructuralValidator:
         step_code: str,
         conclusion_latex: str,
     ) -> Tuple[bool, str]:
-        """
+        r"""
         Enforces strict formal mathematical & physical structure on the final derived
-        Macroscopic Dynamical Evolution Equation and Macroscopic Noise Evolution Matrix Equation.
+        Dual Core Equations:
+          (I)  Closed Macroscopic Dynamical Evolution Equation (`\bar{X}_{n+1}^{\mathrm{macro}}`)
+          (II) Microscopic Noise Covariance Matrix Evolution Equation (`P_{n+1}^{\mathrm{macro}}`)
+        plus Sampling=T `p_0` reset, `exact` resolvent Jacobian `\partial f_n^*/\partial m_{\pi,n}`,
+        dynamic Behavior B/T/D `(P_{\mu_n}, q_{\mu_n})`, and NGQ quantile operator unification.
         """
         ltx = conclusion_latex
         is_gaussian = spec.dmft_route == "GAUSSIAN_10_STEP"
+        is_final_landing = (is_gaussian and step_index == 10) or ((not is_gaussian) and step_index == 11)
 
-        if is_gaussian and step_index == 10:
-            # 1. Explicit Macroscopic Dynamical Evolution Equation (n -> n+1 mean update)
+        if not is_gaussian and step_index == 10:
+            if not _has_any(ltx, [r"\\bar\{z\}_\{?n\+1\}?", r"\\overline\{z\}_\{?n\+1\}?"]):
+                return False, f"[{step_code}] NGQ Step 10 must derive Fréchet mean evolution `\\bar{{z}}_{{n+1}} = \\bar{{z}}_n + \\overline{{\\Delta z}}_n`!"
+            if "M_{n+1}" not in ltx or "\\top" not in ltx:
+                return False, f"[{step_code}] NGQ Step 10 must derive symmetric Fréchet covariance evolution `M_{{n+1}} = \\Sigma_{{zz,n}} + C_{{n,\\mathrm{{ng}}}} + C_{{n,\\mathrm{{ng}}}}^\\top + \\Sigma_{{\\Delta\\Delta,n}}`!"
+            return True, f"[{step_code}] NGQ Step 10 Fréchet Mean & Covariance Invariants certified."
+
+        if is_final_landing:
+            # 1. Explicit Dual Core Equation #1: Closed Macroscopic Dynamical Evolution Equation
             if not _has_any(
                 ltx,
                 [
-                    r"\\bar\{c\}_\{?n\+1\}?",
-                    r"\\overline\{c\}_\{?n\+1\}?",
+                    r"\\bar\{\s*(?:\\mathbf\{)?X\}?\}(?:\^\{[^}]*\})?_\{?n\+1\}?",
+                    r"\\overline\{\s*(?:\\mathbf\{)?X\}?\}(?:\^\{[^}]*\})?_\{?n\+1\}?",
                     r"\\bar\{X\}_\{?n\+1\}?",
-                    r"\\mu_\{[^}]*n\+1\}",
-                    r"\\mu_\{?n\+1\}?",
-                    r"m_\{[^}]*n\+1\}",
+                    r"\\overline\{X\}_\{?n\+1\}?",
+                ],
+            ) or not _has_any(
+                ltx,
+                [
+                    r"\\(?:bar|overline)\{\s*[mcz]\s*\}(?:\^\{[^}]*\})?_\{[^}]*n\+1[^}]*\}",
+                    r"\\(?:bar|overline)\{\s*[mcz]\s*\}(?:\^\{[^}]*\})?_n\+1",
+                    r"\\(?:bar|overline)\{\\mu\}(?:\^\{[^}]*\})?_\{[^}]*n\+1[^}]*\}",
+                    r"\\mu(?:\^\{[^}]*\})?_\{[^}]*n\+1[^}]*\}",
+                    r"m_\{\\pi,\s*n\+1\}\^\{\\mathrm\{macro\}\}",
+                    r"c_\{[^}]*n\+1\}\^\{\\mathrm\{macro\}\}",
                 ],
             ):
                 return (
                     False,
-                    f"[{step_code}] Final Gaussian DMFT conclusion MUST contain the explicit closed Macroscopic Dynamical Evolution Equation (`\\bar{{c}}_{{n+1}} = \\bar{{c}}_n + \\bar{{b}}_n` or `\\mu_{{n+1}}(s)`).",
+                    f"[{step_code}] Final Dual Core Equation #1 missing: MUST explicitly state `(I) Closed Macroscopic Dynamical Evolution Equation` "
+                    "for `\\bar{X}_{n+1}^{\\mathrm{macro}}` alongside `\\bar{m}_{n+1}^{\\mathrm{macro}}` / `\\bar{c}_{n+1}^{\\mathrm{macro}}` / `\\bar{z}_{n+1}^{(R)}`!",
                 )
 
-            # 2. Explicit Macroscopic Noise Evolution Matrix Equation (n -> n+1 matrix recursion)
+            # 2. Explicit Dual Core Equation #2: Microscopic Noise Covariance Matrix Evolution Equation
             if not _has_any(
                 ltx,
                 [
-                    r"V_\{[^}]*n\+1\}",
-                    r"V_\{?n\+1\}?",
-                    r"P_\{[^}]*n\+1\}",
+                    r"P_\{?n\+1\}?\^\{\\mathrm\{macro\}\}",
                     r"P_\{?n\+1\}?",
-                    r"W_\{[^}]*n\+1\}",
-                    r"W_\{?n\+1\}?",
-                    r"\\Sigma_\{[^}]*n\+1\}",
                 ],
-            ):
-                return (
-                    False,
-                    f"[{step_code}] Final Gaussian DMFT conclusion MUST contain the explicit closed Macroscopic Noise Evolution Matrix Equation (`V_{{c,n+1}} = ...` and/or `P_{{n+1}} = ...`).",
-                )
-
-            # 3. Formal Matrix Symmetry / Transpose Invariant
-            transpose_cnt = ltx.count("\\top") + ltx.count("\\mathsf{T}")
-            if transpose_cnt < 1:
-                return (
-                    False,
-                    f"[{step_code}] Formal Noise Matrix Symmetry Check failed: `V_{{c,n+1}}` / `P_{{n+1}}` must explicitly write symmetric matrix transpose terms (`^\\top`, e.g., `(I+A_n)V_{{c,n}}(I+A_n)^\\top`, `P_n A_n^\\top + A_n P_n^\\top`).",
-                )
-
-            # 4. Batch-B Scaling Invariant (`1/B` innovation scaling)
-            if not _has_any(ltx, [r"\\frac\{1\}\{B\}", r"B\^\{-1\}", r"1/B"]):
-                return (
-                    False,
-                    f"[{step_code}] Formal Batch-B Scaling Check failed: Macroscopic Noise Matrix equation must include explicit `\\frac{{1}}{{B}}` single-step covariance innovation scaling!",
-                )
-
-            # 5. Two-Phase / State-Conditional Law of Total Covariance
-            if not _has_any(
+            ) or not _has_any(
                 ltx,
                 [
-                    r"p_\{1,\s*n\}",
-                    r"p_\{0,\s*n\}",
-                    r"W_\{1,\s*n\}",
-                    r"W_\{?n\}?\(s\)",
-                    r"W_\{[^}]*\}\(s\)",
-                    r"W_\{\\sigma",
-                    r"p_\{?n\}?\(s\)",
-                    r"\\Sigma_\{[^}]*within",
+                    r"A_\{?n\}?",
+                    r"A_\{\\mathrm\{dyn\},\s*n\}",
+                ],
+            ) or not _has_any(
+                ltx,
+                [
+                    r"\\Sigma_\{n,\s*\\mathrm\{step\}\}",
+                    r"\\Sigma_\{\\mathrm\{step\},\s*n\}",
+                    r"Q_\{?n\}?\^\{\(1\)\}",
                 ],
             ):
                 return (
                     False,
-                    f"[{step_code}] Formal Total-Covariance Check failed: Step 10 must explicitly include the two-phase / state-conditional covariance decomposition (`V_{{c,n}}` in terms of `p_{{0,n}}, p_{{1,n}}, W_{{1,n}}` or per-state `(p_n(s), \\mu_n(s), W_n(s))`)!",
+                    f"[{step_code}] Final Dual Core Equation #2 missing: MUST explicitly state `(II) Microscopic Noise Covariance Matrix Evolution Equation` "
+                    "`P_{n+1}^{\\mathrm{macro}} = (I + A_n) P_n^{\\mathrm{macro}} (I + A_n)^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` "
+                    "with explicit `A_n` and `\\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}`!",
                 )
 
-            # 6. Continuing / Rollout Markov State-Bridge Obligation when sampling in ("M", "T")
-            if spec.sampling in ("M", "T"):
+            # 3. Explicit visual labels for the Two Core Equations
+            if not (
+                _has_any(ltx, [r"\(I\)", r"Macroscopic\s+Dynamical"])
+                and _has_any(ltx, [r"\(II\)", r"Noise\s+Covariance"])
+            ):
+                return (
+                    False,
+                    f"[{step_code}] Final step MUST clearly label the two self-contained core equations with `\\textbf{{(I) ...}}` "
+                    "(Closed Macroscopic Dynamical Evolution) and `\\textbf{{(II) ...}}` (Microscopic Noise Covariance Matrix Evolution)!",
+                )
+
+            # 4. Formal Matrix Symmetry / Transpose Invariant
+            if (ltx.count("\\top") + ltx.count("\\mathsf{T}")) < 1:
+                return (
+                    False,
+                    f"[{step_code}] Formal Noise Matrix Symmetry Check failed: `P_{{n+1}}^{{\\mathrm{{macro}}}}` must explicitly write matrix transpose `^\\top`!",
+                )
+
+            # 5. Sampling = T outer-step initial state reset p_0 = \frac{1}{S}\mathbf{1}
+            if spec.sampling == "T":
+                if not _has_any(ltx, [r"p_\{?0\}?", r"\\frac\{1\}\{S\}", r"1/S"]):
+                    return (
+                        False,
+                        f"[{step_code}] Config {spec.config_id} has `Sampling = T` (episodic rollout batch); final step MUST explicitly write "
+                        "the outer-step initial distribution reset `p_{n,1} = p_0 = \\frac{1}{S}\\mathbf{1}`!",
+                    )
+
+            # 6. `exact` occupancy f_n^*(s) AND its Stein resolvent Jacobian \partial f_n^* / \partial m_{\pi,n}
+            if "exact" in (spec.kc, spec.ka):
+                if not _has_any(ltx, [r"f_?\{?n?\}?\^\{\*\}", r"f_?\{?n?\}?\^\*"]):
+                    return (
+                        False,
+                        f"[{step_code}] Config {spec.config_id} uses `exact` occupancy weight; final step MUST explicitly include `f_n^*(s)`!",
+                    )
                 if not _has_any(
                     ltx,
                     [
-                        r"P_\{?\\mu\}?",
+                        r"\\partial\s*f_?\{?n?\}?\^\{?\*\}?",
+                        r"\\frac\{\\partial\s*f_?\{?n?\}?\^\{?\*\}?\}",
+                        r"\\nabla_\{?m_\{?\\pi",
+                        r"\(I\s*-\s*\\gamma\s*P_\{\\pi",
+                    ],
+                ):
+                    return (
+                        False,
+                        f"[{step_code}] Config {spec.config_id} uses `exact` occupancy weight; final step MUST explicitly include "
+                        "the Stein resolvent Jacobian derivative `\\partial f_n^* / \\partial m_{\\pi,n}` (via `(I - \\gamma P_{\\pi_n})^{-1}`) in `A_n`!",
+                    )
+
+            # 7. Dynamic Behavior B/T/D kernel update & Stein Jacobian in final step
+            if spec.behavior in ("B", "T", "D"):
+                if not _has_any(ltx, [r"P_\{\\mu_n\}", r"q_\{\\mu_n\}"]):
+                    return (
+                        False,
+                        f"[{step_code}] Config {spec.config_id} has dynamic Behavior `{spec.behavior}`; final step MUST explicitly include "
+                        "dynamic per-step `P_{\\mu_n}` / `q_{\\mu_n}`!",
+                    )
+                if is_gaussian:
+                    if not _has_any(
+                        ltx,
+                        [
+                            r"\\partial\s*P_\{\\mu_n\}",
+                            r"\\partial\s*q_\{\\mu_n\}",
+                            r"\\nabla_\{?m_\{?\\(?:pi|mu)",
+                            r"\(\s*1\s*-\s*\\varepsilon\s*\)\s*\\frac\{\\partial\s*P_\{\\pi_n\}",
+                            r"\\frac\{3\}\{4\}\s*\\frac\{\\partial\s*P_\{\\pi_n\}",
+                        ],
+                    ):
+                        return (
+                            False,
+                            f"[{step_code}] Config {spec.config_id} has dynamic Behavior `{spec.behavior}` on Gaussian Route; Step 10 MUST explicitly include "
+                            "the Stein linear-response Jacobian derivatives of the dynamic behavior law (`\\partial P_{\\mu_n} / \\partial m_{\\pi,n}` and `\\partial q_{\\mu_n} / \\partial m_{\\pi,n}`) inside `A_n`!",
+                        )
+
+            # 8. Active Multi-Sector Completeness & High-Dimensional Gram-Frobenius Isometry
+            if spec.has_learned_eta and not _has_any(ltx, [r"\\eta", r"3S", r"4S"]):
+                return (
+                    False,
+                    f"[{step_code}] Config {spec.config_id} has active learned-multiplier sector `\\eta`; final step MUST include `\\eta` in the closed sector blocks!",
+                )
+            if spec.has_aux_y and not _has_any(ltx, [r"\by\b", r"V_\{yy", r"c_\{y", r"P_\{yy", r"A_\{yy"]):
+                return (
+                    False,
+                    f"[{step_code}] Config {spec.config_id} has active G2/TC auxiliary sector `y`; final step MUST include `y` in the closed sector blocks!",
+                )
+            if not _has_any(ltx, [r"\\tr\b", r"\\mathrm\{[tT]r\}", r"\\operatorname\{[tT]r\}"]):
+                return (
+                    False,
+                    f"[{step_code}] Final step MUST include the high-dimensional Gram-Frobenius trace isometry (`\\tr(K_a ... K_b ...^\\top)`)!",
+                )
+
+            # 9. Route-specific checks (Gaussian Step 10 vs NGQ Step 11)
+            if is_gaussian:
+                if not _has_any(ltx, [r"\\frac\{1\}\{B\}", r"B\^\{-1\}", r"1/B"]):
+                    return (
+                        False,
+                        f"[{step_code}] Formal Batch-B Scaling Check failed: Gaussian Step 10 must include `\\frac{{1}}{{B}}` innovation scaling!",
+                    )
+                if not _has_any(
+                    ltx,
+                    [
+                        r"p_\{1,\s*n\}",
+                        r"p_\{0,\s*n\}",
+                        r"p_\{?n\}?\^\{\(",
+                        r"W_\{1,\s*n\}",
+                        r"W_\{?n\}?\^\{\(",
+                        r"W_\{?n\}?\(s\)",
+                        r"W_\{[^}]*\}\(s\)",
+                        r"W_\{\\sigma",
+                        r"p_\{?n\}?\(s\)",
+                        r"p_\{n,\s*b\}",
+                    ],
+                ):
+                    return (
+                        False,
+                        f"[{step_code}] Formal Total-Covariance Check failed: Gaussian Step 10 must include two-phase / state-conditional covariance decomposition!",
+                    )
+                if spec.sampling in ("M", "T") and not _has_any(
+                    ltx,
+                    [
+                        r"P_\{?\\mu",
                         r"p_\{?n\+1\}?",
+                        r"p_\{n,\s*b",
                         r"W_\{[^}]*\}\(s\)",
                         r"W_\{?n\}?\(s\)",
                         r"W_\{\\sigma",
                         r"\\mu_\{[^}]*\}\(s\)",
                         r"\\mu_\{?n\}?\(s\)",
-                        r"\\bar\{c\}_\{?n\}?\(s\)",
                     ],
                 ):
                     return (
                         False,
-                        f"[{step_code}] Config {spec.config_id} uses Markov/Rollout sampling (`{spec.sampling}`); Step 10 MUST include the Markov state-marginal / forward-backward bridge propagation (`P_\\mu^B` / per-state conditional moments) rather than pure i.i.d.-only formulas!",
+                        f"[{step_code}] Config {spec.config_id} uses Markov/Rollout sampling (`{spec.sampling}`); Step 10 MUST include Markov state-bridge propagation!",
+                    )
+            else:
+                # NGQ Step 11: Unified empirical quantile quenched operator + Bessel M_n^{(R)}
+                if "M_" not in ltx or "(R)" not in ltx:
+                    return (
+                        False,
+                        f"[{step_code}] NGQ Step 11 must explicitly include Bessel-corrected quenched covariance `M_n^{{(R)}}` / `M_{{n+1}}^{{(R)}}`!",
+                    )
+                if not _has_any(ltx, [r"0\.95", r"q_\{\*\}", r"q_\*", r"Quantile"]) or not _has_any(
+                    ltx, [r"F_\{\*", r"c_\{\*", r"\\tilde\{\\omega\}", r"w_\{n,\s*q\}\^\{\(R\)\}"]
+                ):
+                    return (
+                        False,
+                        f"[{step_code}] NGQ Step 11 paper-code unification check failed: MUST explicitly write the empirical quantile "
+                        "quenched damping operator (`q_* = \\max(0.95, 1 - \\ln 2 / R)`, thresholds `F_{*,n}^{(R)}, c_{*,n}^{(R)}`, "
+                        "and rational hinge damping weights `\\tilde{\\omega}_{n,q}^{(R)}` / `w_{n,q}^{(R)}`) matching the solver!",
+                    )
+                if spec.behavior != "B" and "T_{\\max}" not in ltx:
+                    return (
+                        False,
+                        f"[{step_code}] Behavior-{spec.behavior} NGQ Step 11 must also include the finite-ensemble Cramér horizon `T_{{\\max}}(R) = \\ln R / I(v_2)`!",
                     )
 
-            # 7. Active Multi-Sector Completeness in Final Macroscopic Equations
-            if spec.has_learned_eta and not _has_any(ltx, [r"\\eta", r"3S"]):
-                return (
-                    False,
-                    f"[{step_code}] Config {spec.config_id} has active learned-multiplier sector `\\eta`; Step 10 MUST specify the active sector set including `\\eta` (e.g. `a,b \\in \\{{w,\\pi,\\eta\\}}` or `\\{{w,\\pi,\\mu,\\eta\\}}`) in the macroscopic charge/covariance & Gram-Frobenius equations!",
-                )
-            if spec.has_aux_y and not _has_any(ltx, [r"\by\b", r"V_\{yy", r"c_\{y"]):
-                return (
-                    False,
-                    f"[{step_code}] Config {spec.config_id} has active G2/TC auxiliary sector `y`; Step 10 MUST include `y` in the macroscopic charge/covariance equations!",
-                )
-
-            # 8. High-Dimensional Gram-Frobenius Isometry (`\tr(K_a V_{ab,n} K_b V_{ab,n}^\top)`)
-            if not _has_any(ltx, [r"\\tr\b", r"\\mathrm\{[tT]r\}", r"\\operatorname\{[tT]r\}"]) or (
-                "_F" not in ltx and "V_{" not in ltx
-            ):
-                return (
-                    False,
-                    f"[{step_code}] Step 10 must include the exact high-dimensional Gram-Frobenius trace isometry (`\\|P_{{ab,n}}\\|_F^2 = \\tr(K_a V_{{ab,n}} K_b V_{{ab,n}}^\\top)`)!",
-                )
-
-        elif (not is_gaussian) and step_index == 10:
-            if not _has_any(ltx, [r"\\bar\{z\}_\{?n\+1\}?", r"\\overline\{z\}_\{?n\+1\}?"]):
-                return False, f"[{step_code}] NGQ Step 10 must derive Fréchet mean evolution `\\bar{{z}}_{{n+1}} = \\bar{{z}}_n + \\overline{{\\Delta z}}_n`!"
-            if "M_{n+1}" not in ltx or "\\top" not in ltx:
-                return False, f"[{step_code}] NGQ Step 10 must derive symmetric Fréchet covariance evolution `M_{{n+1}} = \\Sigma_{{zz,n}} + C_{{n,\\mathrm{{ng}}}} + C_{{n,\\mathrm{{ng}}}}^\\top + \\Sigma_{{\\Delta\\Delta,n}}`!"
-
-        elif (not is_gaussian) and step_index == 11:
-            if "T_{\\max}" not in ltx or "M_n^{(R)}" not in ltx or not _has_any(ltx, [r"\\tr\b", r"\\mathrm\{[tT]r\}"]):
-                return False, f"[{step_code}] NGQ Step 11 must include `T_{{\\max}}(R)`, Bessel-corrected quenched noise matrix `M_n^{{(R)}}`, and Gram-Frobenius trace isometry `\\tr(...)`!"
-
-        return True, f"[{step_code}] Final Macroscopic Dynamical & Noise Matrix Formal Invariants certified."
+        return True, f"[{step_code}] Final Dual Core Macroscopic Dynamical & Noise Covariance Matrix Formal Invariants certified."

@@ -1,133 +1,47 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0034_a (kc ka sw sa : nat -> R) (i : nat) : R :=
-  kc i * sw i + ka i * sa i.
-
-Definition v0034_Hw (kc w : nat -> R) (i : nat) : R :=
-  kc i * w i.
-
-Definition v0034_Upi (ka thpi thmu : nat -> R) (i : nat) : R :=
-  ka i * (thpi i - thmu i).
-
-Definition v0034_Qww (kc sw : nat -> R) (i : nat) : R :=
-  (kc i * sw i) ^ 2.
-
-Definition v0034_Qwpi (kc ka sw sa : nat -> R) (i : nat) : R :=
-  (kc i * sw i) * (ka i * sa i).
-
-Definition v0034_Qpipi (ka sa : nat -> R) (i : nat) : R :=
-  (ka i * sa i) ^ 2.
-
-Definition v0034_Mid (B : nat) (a H U : nat -> R) : R :=
-  sumN B (fun i => (1/2) * (a i) ^ 2 + H i + U i).
-
-Definition v0034_Spair (B : nat) (a H U lam : nat -> R) : R :=
-  sumN B (fun i => (1/2) * (a i + lam i) ^ 2 + H i + U i).
-
-Definition v0034_SAC (B : nat) (a lam : nat -> R) : R :=
-  sumN B (fun i => - (lam i * a i) - (1/2) * (lam i) ^ 2).
-
-Definition v0034_Straj (B : nat) (pm : nat -> R) : R :=
-  sumN B (fun i => - (ln (pm i))).
-
-Definition v0034_SGA (B : nat) (a H U pm : nat -> R) : R :=
-  sumN B (fun i => (1/2) * (a i) ^ 2 + H i + U i - (ln (pm i))).
-
-Lemma v0034_norm_decomp :
-  forall (kc ka sw sa : nat -> R) (i : nat),
-    (v0034_a kc ka sw sa i) ^ 2 =
-    v0034_Qww kc sw i +
-    2 * v0034_Qwpi kc ka sw sa i +
-    v0034_Qpipi ka sa i.
-Proof.
-  intros kc ka sw sa i.
-  unfold v0034_a, v0034_Qww, v0034_Qwpi, v0034_Qpipi.
-  ring.
-Qed.
-
-Lemma v0034_weighted_norm_split :
-  forall (kc ka sw sa : nat -> R) (i : nat),
-    (1/2) * (v0034_a kc ka sw sa i) ^ 2 =
-    (1/2) *
-      (v0034_Qww kc sw i +
-       2 * v0034_Qwpi kc ka sw sa i +
-       v0034_Qpipi ka sa i).
-Proof.
-  intros kc ka sw sa i.
-  rewrite v0034_norm_decomp.
-  reflexivity.
-Qed.
-
-Lemma v0034_add_neg :
-  forall X T : R, X + (- T) = X - T.
-Proof.
-  intros X T.
-  ring.
-Qed.
-
-Lemma v0034_pair_ac_split :
-  forall (B : nat) (a H U lam : nat -> R),
-    v0034_Spair B a H U lam + v0034_SAC B a lam =
-    v0034_Mid B a H U.
-Proof.
-  intros B a H U lam.
-  unfold v0034_Spair, v0034_SAC, v0034_Mid.
-  rewrite <- sumN_plus.
-  apply sumN_ext.
-  intros i Hi.
-  field; lra.
-Qed.
-
-Lemma v0034_mid_traj_SGA :
-  forall (B : nat) (a H U pm : nat -> R),
-    v0034_Mid B a H U + v0034_Straj B pm =
-    v0034_SGA B a H U pm.
-Proof.
-  intros B a H U pm.
-  unfold v0034_Mid, v0034_Straj, v0034_SGA.
-  rewrite <- sumN_plus.
-  apply sumN_ext.
-  intros i Hi.
-  apply v0034_add_neg.
-Qed.
-
 Theorem v0034_ngq_step06_weighted_macro_split :
-  forall (B : nat)
-         (kc ka sw sa w thpi thmu lam pm : nat -> R),
-    (forall i : nat,
-      (1/2) * (v0034_a kc ka sw sa i) ^ 2 =
-      (1/2) *
-        (v0034_Qww kc sw i +
-         2 * v0034_Qwpi kc ka sw sa i +
-         v0034_Qpipi ka sa i)) /\
-    v0034_Spair B
-      (v0034_a kc ka sw sa)
-      (v0034_Hw kc w)
-      (v0034_Upi ka thpi thmu) lam +
-    v0034_SAC B (v0034_a kc ka sw sa) lam =
-    v0034_Mid B
-      (v0034_a kc ka sw sa)
-      (v0034_Hw kc w)
-      (v0034_Upi ka thpi thmu) /\
-    v0034_Spair B
-      (v0034_a kc ka sw sa)
-      (v0034_Hw kc w)
-      (v0034_Upi ka thpi thmu) lam +
-    v0034_SAC B (v0034_a kc ka sw sa) lam +
-    v0034_Straj B pm =
-    v0034_SGA B
-      (v0034_a kc ka sw sa)
-      (v0034_Hw kc w)
-      (v0034_Upi ka thpi thmu) pm.
+  forall (N M B : nat) (KB : KernelBlocks)
+         (inv_sN inv_sM gamma kw kpi kmu : R)
+         (w_R : Vec) (X Xhat : Param3)
+         (yD ytau Fw Fpi Fmu : nat -> R)
+         (OP : CollectiveOP) (L : ConjugateOP),
+  (0 < B)%nat ->
+  H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+  H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+  H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+  U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+  U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+  U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+  U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+  U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+  U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+  INR B * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+  INR B * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+  INR B * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+  INR B * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+  INR B * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+  INR B * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+  S_collective_pair (INR B) OP L +
+  S_AC_exponent N M KB (INR B) inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+  sumN B (fun b =>
+    S_traj_single_exponent
+      (kw / sqrt (INR B)) (kpi / sqrt (INR B)) (kmu / sqrt (INR B))
+      (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+  sumN B (fun b =>
+    S_GA_expanded_RHS N M KB
+      (kw / sqrt (INR B)) (Fw b) (yD b) inv_sN gamma
+      (kpi / sqrt (INR B)) (Fpi b)
+      (kmu / sqrt (INR B)) (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros B kc ka sw sa w thpi thmu lam pm.
-  repeat split.
-  - intros i.
-    apply v0034_weighted_norm_split.
-  - apply v0034_pair_ac_split.
-  - rewrite v0034_pair_ac_split.
-    apply v0034_mid_traj_SGA.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L
+         Hpos HDD HDtau Htautau HUwD HUwtau HpiD Hpitau HmuD Hmutau
+         HQww HQpipi HQmumu HQwpi HQwmu HQpimu.
+  exact (eq12_macro_action_three_part_split
+           N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat
+           yD ytau Fw Fpi Fmu OP L
+           Hpos HDD HDtau Htautau HUwD HUwtau HpiD Hpitau HmuD Hmutau
+           HQww HQpipi HQmumu HQwpi HQwmu HQpimu).
 Qed.

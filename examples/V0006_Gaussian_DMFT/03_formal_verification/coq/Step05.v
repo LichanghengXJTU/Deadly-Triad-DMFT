@@ -1,37 +1,33 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+
 Open Scope R_scope.
 
 Theorem v0006_step05_grouped_order_parameters :
-  forall (HDD HDt Htt UwD Uwt UpD Upt UmD Umt Qww Qwp Qpp Qwm Qpm Qmm
-          zD zt Gw Gp Gm : R),
-    (((- (1 / 2)) *
-       (zD * (HDD * zD + HDt * zt + UwD * Gw + UpD * Gp + UmD * Gm) +
-        zt * (HDt * zD + Htt * zt + Uwt * Gw + Upt * Gp + Umt * Gm) +
-        Gw * (UwD * zD + Uwt * zt + Qww * Gw + Qwp * Gp + Qwm * Gm) +
-        Gp * (UpD * zD + Upt * zt + Qwp * Gw + Qpp * Gp + Qpm * Gm) +
-        Gm * (UmD * zD + Umt * zt + Qwm * Gw + Qpm * Gp + Qmm * Gm)))
-     =
-     ((- (1 / 2)) *
-       (HDD * zD ^ 2 + 2 * HDt * zD * zt + Htt * zt ^ 2 +
-        2 * UwD * Gw * zD + 2 * Uwt * Gw * zt +
-        2 * UpD * Gp * zD + 2 * Upt * Gp * zt +
-        2 * UmD * Gm * zD + 2 * Umt * Gm * zt +
-        Qww * Gw ^ 2 + Qpp * Gp ^ 2 + Qmm * Gm ^ 2 +
-        2 * Qwp * Gw * Gp + 2 * Qwm * Gw * Gm + 2 * Qpm * Gp * Gm))) /\
-    (forall (kc ka km Qww0 Qwp0 Qpp0 Qwm0 Qpm0 Qmm0 Fw Fp Fm : R),
-       Qww0 * (kc * Fw) ^ 2 + 2 * Qwp0 * (kc * Fw) * (ka * Fp) +
-       Qpp0 * (ka * Fp) ^ 2 + Qmm0 * (km * Fm) ^ 2 +
-       2 * Qwm0 * (kc * Fw) * (km * Fm) +
-       2 * Qpm0 * (ka * Fp) * (km * Fm)
-       =
-       kc ^ 2 * Qww0 * Fw ^ 2 + 2 * kc * ka * Qwp0 * Fw * Fp +
-       ka ^ 2 * Qpp0 * Fp ^ 2 + km ^ 2 * Qmm0 * Fm ^ 2 +
-       2 * kc * km * Qwm0 * Fw * Fm +
-       2 * ka * km * Qpm0 * Fp * Fm).
+  forall (N M : nat) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (B : nat) (kc ka : R) (Gw Gpi Kdiag : Vec),
+    S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+      (- (1 / 2) * yD^2 * h_DD N KB (inv_sN^2) gamma w_R (p_w X) - yD * ytau * h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) - (1 / 2) * ytau^2 * h_tautau M KB (inv_sM^2) (p_pi X) (p_mu X))
+    + (- (cw * Fw) * yD * r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) - (cw * Fw) * ytau * r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X)
+       - (cpi * Fpi) * yD * r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) - (cpi * Fpi) * ytau * r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat)
+       - (cmu * Fmu) * yD * r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) - (cmu * Fmu) * ytau * r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat))
+    + (- (1 / 2) * cw^2 * (Fw * Fw) * blin N N (mat_pp KB) (p_w Xhat) (p_w Xhat) - (1 / 2) * cpi^2 * (Fpi * Fpi) * blin M M (mat_ss KB) (p_pi Xhat) (p_pi Xhat) - (1 / 2) * cmu^2 * (Fmu * Fmu) * blin M M (mat_ss KB) (p_mu Xhat) (p_mu Xhat)
+       - cw * cpi * (Fw * Fpi) * blin N M (mat_ppsi KB) (p_w Xhat) (p_pi Xhat) - cw * cmu * (Fw * Fmu) * blin N M (mat_ppsi KB) (p_w Xhat) (p_mu Xhat) - cpi * cmu * (Fpi * Fmu) * blin M M (mat_ss KB) (p_pi Xhat) (p_mu Xhat))
+    /\
+    sumN B (fun b => kc ^ 2 * ((Gw b * Gw b) * Kdiag b))
+    + sumN B (fun b => (kc * ka) * ((Gw b * Gpi b) * Kdiag b))
+    + sumN B (fun b => ka ^ 2 * ((Gpi b * Gpi b) * Kdiag b)) =
+      kc ^ 2 * sumN B (fun b => (Gw b * Gw b) * Kdiag b)
+    + (kc * ka) * sumN B (fun b => (Gw b * Gpi b) * Kdiag b)
+    + ka ^ 2 * sumN B (fun b => (Gpi b * Gpi b) * Kdiag b).
 Proof.
-  intros.
-  split.
-  - ring.
-  - intros.
-    ring.
+  intros N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat B kc ka Gw Gpi Kdiag.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - apply eq11_S_GA_grouped_by_order_parameters.
+  - repeat rewrite sumN_scale_l.
+    reflexivity.
 Qed.

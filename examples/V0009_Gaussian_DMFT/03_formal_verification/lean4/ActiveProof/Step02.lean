@@ -7,44 +7,45 @@ namespace V0009Cert
 open DMFTFoundations
 
 theorem v0009_step02_dirac_embedding_and_td_decomp
-    (N M B : ℕ)
-    (gamma eta_w eta_pi rho rho1 rho2 delta1 delta2 phi1 phi2 : ℝ)
-    (R1 R2 sigpi_sq psi1 psi2 kc ka : ℝ)
-    (t1 : ℝ) (t2 : ℝ → ℝ) (t3 : ℝ → ℝ → ℝ)
-    (G : ℝ → ℝ → ℝ → ℝ)
+    (N M B : ℕ) (hN : 0 < N) (hM : 0 < M) (hB : 0 < B)
+    (gamma sig_pi eta_w eta_pi : ℝ)
     (phi : ℕ → Vec) (w w_R : Vec) (s s_next : ℕ)
-    (i_sp f_s f_sp : ℝ) :
-    (dirac_eval t1 (fun y1 =>
-      dirac_eval (t2 y1) (fun y2 =>
-        dirac_eval (t3 y1 y2) (fun y3 => G y1 y2 y3))) =
-      G t1 (t2 t1) (t3 t1 (t2 t1))) ∧
-    (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
+    (rho Delta R_act f_star phi_s psi_s F_pi : ℝ) :
+    dirac_eval s (fun x : ℕ =>
+        dirac_eval (s_next + x) (fun y : ℕ => (x : ℝ) + (y : ℝ))) =
+      (s : ℝ) + ((s_next + s : ℕ) : ℝ)
+    ∧ proj_V N phi w_R s + gamma * proj_V N phi w s_next -
+        proj_V N phi w s =
       (Real.sqrt (N : ℝ))⁻¹ *
-        (dot N (fun j => w_R j - w j) (phi s) + gamma * dot N w (phi s_next))) ∧
-    (((eta_w * (((B : ℝ) * Real.sqrt (N : ℝ))⁻¹)) *
-        (kc * (rho1 * delta1 * phi1 + rho2 * delta2 * phi2))) =
-      (eta_w * kc * (rho1 * delta1 * phi1 + rho2 * delta2 * phi2)) *
-        (((B : ℝ) * Real.sqrt (N : ℝ))⁻¹)) ∧
-    (((eta_pi * (((B : ℝ) * Real.sqrt (M : ℝ))⁻¹)) *
-        (ka * (rho1 * delta1 * (R1 * (sigpi_sq)⁻¹) * psi1 +
-               rho2 * delta2 * (R2 * (sigpi_sq)⁻¹) * psi2))) =
-      (eta_pi * ka * (rho1 * delta1 * (R1 * (sigpi_sq)⁻¹) * psi1 +
-                      rho2 * delta2 * (R2 * (sigpi_sq)⁻¹) * psi2)) *
-        (((B : ℝ) * Real.sqrt (M : ℝ))⁻¹)) ∧
-    (i_sp + gamma * rho * f_s - f_sp = (i_sp - f_sp) + gamma * rho * f_s) := by
+        (dot N (fun j => w_R j - w j) (phi s) +
+          gamma * dot N w (phi s_next))
+    ∧ force_pi sig_pi rho Delta R_act * psi_s =
+      (rho * psi_s / sig_pi ^ 2) * (Delta * R_act)
+    ∧ (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * (B : ℝ) *
+        (f_star * rho * Delta * phi_s) =
+      eta_w * (f_star * rho * Delta * phi_s) / Real.sqrt (N : ℝ)
+    ∧ (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * (B : ℝ) * F_pi =
+      eta_pi * F_pi / Real.sqrt (M : ℝ) := by
+  have hBpos : (0 : ℝ) < (B : ℝ) := by exact_mod_cast hB
+  have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hN
+  have hMpos : (0 : ℝ) < (M : ℝ) := by exact_mod_cast hM
+  have hBne : (B : ℝ) ≠ 0 := ne_of_gt hBpos
+  have hsNpos : 0 < Real.sqrt (N : ℝ) := Real.sqrt_pos.mpr hNpos
+  have hsMpos : 0 < Real.sqrt (M : ℝ) := Real.sqrt_pos.mpr hMpos
+  have hsNne : Real.sqrt (N : ℝ) ≠ 0 := ne_of_gt hsNpos
+  have hsMne : Real.sqrt (M : ℝ) ≠ 0 := ne_of_gt hsMpos
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · calc
-      dirac_eval t1 (fun y1 =>
-        dirac_eval (t2 y1) (fun y2 =>
-          dirac_eval (t3 y1 y2) (fun y3 => G y1 y2 y3)))
-          = dirac_eval (t3 t1 (t2 t1)) (fun y3 => G t1 (t2 t1) y3) := by
-            exact eq06_dirac_embedding_elimination t1 t2
-              (fun y1 y2 => dirac_eval (t3 y1 y2) (fun y3 => G y1 y2 y3))
-      _ = G t1 (t2 t1) (t3 t1 (t2 t1)) := by
-            rfl
+  · exact eq06_dirac_embedding_elimination s
+      (fun x : ℕ => s_next + x) (fun x y => (x : ℝ) + (y : ℝ))
   · exact eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next
-  · ring
-  · ring
-  · ring
-
+  · rw [force_pi, div_eq_mul_inv]
+    ring
+  · have hprodN : ((B : ℝ) * Real.sqrt (N : ℝ)) ≠ 0 :=
+      mul_ne_zero hBne hsNne
+    field_simp [hprodN, hBne, hsNne]
+    ring
+  · have hprodM : ((B : ℝ) * Real.sqrt (M : ℝ)) ≠ 0 :=
+      mul_ne_zero hBne hsMne
+    field_simp [hprodM, hBne, hsMne]
+    ring
 end V0009Cert

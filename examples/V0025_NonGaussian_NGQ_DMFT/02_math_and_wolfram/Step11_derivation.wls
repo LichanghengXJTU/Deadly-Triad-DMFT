@@ -1,1 +1,13 @@
-DeclarePositive["nstep","r1","r2","r3"]; q1 = Exp[-nstep*r1]; q2 = Exp[-nstep*r2]; q3 = Exp[-nstep*r3]; cw1 = q1/(q1+q2+q3); cw2 = q2/(q1+q2+q3); cw3 = q3/(q1+q2+q3); AssertZero["ngq_step11_cramer_weight_norm", Simplify[cw1+cw2+cw3-1]]; Kphi = {{k11,k12},{k21,k22}}; Kpsi = {{s11,s12,s13},{s21,s22,s23},{s31,s32,s33}}; M1 = {{m11,m12,m13},{m21,m22,m23}}; M2 = {{n11,n12,n13},{n21,n22,n23}}; P1 = Dot[Kphi,M1]; P2 = Dot[M2,Transpose[Kpsi]]; GramL = Tr[Dot[P1,Transpose[P2]]]; GramR = Tr[Dot[Kphi,M1,Kpsi,Transpose[M2]]]; AssertZero["ngq_step11_rect_gram_frobenius_isometry", Simplify[GramL-GramR]];
+om1 = 1/(1 + rF1^2 + rc1^2);
+om2 = 1/(1 + rF2^2 + rc2^2);
+Zom = om1 + om2;
+w1 = om1/Zom;
+w2 = om2/Zom;
+AssertZero["ngq_step11_cramer_weight_norm", Simplify[(w1 + w2) - 1]];
+PhiM = {{p11, p12}, {p21, p22}};
+PsiM = {{q11, q12}, {q21, q22}};
+M1 = {{m111, m112}, {m121, m122}};
+M2 = {{m211, m212}, {m221, m222}};
+P1 = Dot[Transpose[PhiM], M1, PsiM];
+P2 = Dot[Transpose[PhiM], M2, PsiM];
+AssertZero["ngq_step11_rect_gram_frobenius_isometry", Simplify[Tr[Dot[P1, Transpose[P2]]] - Tr[Dot[Dot[PhiM, Transpose[PhiM]], M1, Dot[PsiM, Transpose[PsiM]], Transpose[M2]]]]];

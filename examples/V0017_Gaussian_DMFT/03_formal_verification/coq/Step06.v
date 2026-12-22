@@ -1,57 +1,39 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
 Theorem v0017_step06_macro_action_three_part_split :
-  forall (B c Kww Kpp Kmm Kwp Kwm Kpm W P Mhat w z hD hT
-          Fw Fp Fmu LH LU LQ LQp LQu HDDhat UwDhat Qwwhat Qpphat Qmmhat : R),
-  B * (
-    c * ((Kww * (Fw ^ 2)) * (W ^ 2) +
-         (Kpp * (Fp ^ 2)) * (P ^ 2) +
-         (Kmm * (Fmu ^ 2)) * (Mhat ^ 2) +
-         2 * (Kwp * Fw * Fp) * W * P +
-         2 * (Kwm * Fw * Fmu) * W * Mhat +
-         2 * (Kpm * Fp * Fmu) * P * Mhat) +
-    (LH * ((Kww * (hD ^ 2)) - HDDhat) +
-     LU * (((- Kww) * Fw * hD) - UwDhat) +
-     LQ * ((Kww * (Fw ^ 2)) - Qwwhat) +
-     LQp * ((Kpp * (Fp ^ 2)) - Qpphat) +
-     LQu * ((Kmm * (Fmu ^ 2)) - Qmmhat))
-  ) +
-  B * (
-    c * (2 * (((- Kww) * Fw * hD)) * W * w +
-         2 * (((- Kwp) * Fw * hT)) * W * z +
-         2 * (((- Kwp) * hD * Fp)) * P * w +
-         2 * (((- Kpp) * Fp * hT)) * P * z +
-         2 * (((- Kwm) * hD * Fmu)) * Mhat * w +
-         2 * (((- Kpm) * hT * Fmu)) * Mhat * z) -
-    (LH * ((Kww * (hD ^ 2)) - HDDhat) +
-     LU * (((- Kww) * Fw * hD) - UwDhat) +
-     LQ * ((Kww * (Fw ^ 2)) - Qwwhat) +
-     LQp * ((Kpp * (Fp ^ 2)) - Qpphat) +
-     LQu * ((Kmm * (Fmu ^ 2)) - Qmmhat))
-  ) +
-  B * (
-    c * ((Kww * (hD ^ 2)) * (w ^ 2) +
-         2 * (Kwp * hD * hT) * w * z +
-         (Kpp * (hT ^ 2)) * (z ^ 2))
-  ) =
-  c * B * (
-    (Kww * (Fw ^ 2)) * (W ^ 2) +
-    (Kpp * (Fp ^ 2)) * (P ^ 2) +
-    (Kmm * (Fmu ^ 2)) * (Mhat ^ 2) +
-    2 * (Kwp * Fw * Fp) * W * P +
-    2 * (Kwm * Fw * Fmu) * W * Mhat +
-    2 * (Kpm * Fp * Fmu) * P * Mhat +
-    2 * (((- Kww) * Fw * hD)) * W * w +
-    2 * (((- Kwp) * Fw * hT)) * W * z +
-    2 * (((- Kwp) * hD * Fp)) * P * w +
-    2 * (((- Kpp) * Fp * hT)) * P * z +
-    2 * (((- Kwm) * hD * Fmu)) * Mhat * w +
-    2 * (((- Kpm) * hT * Fmu)) * Mhat * z +
-    (Kww * (hD ^ 2)) * (w ^ 2) +
-    2 * (Kwp * hD * hT) * w * z +
-    (Kpp * (hT ^ 2)) * (z ^ 2)).
+  forall (N M B : nat) (KB : KernelBlocks)
+    (inv_sN inv_sM gamma kw kpi kmu : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (yD ytau Fw Fpi Fmu : nat -> R)
+    (OP : CollectiveOP) (L : ConjugateOP),
+    (0 < B)%nat ->
+    let B_r := INR B in
+    let cw := kw / sqrt B_r in
+    let cpi := kpi / sqrt B_r in
+    let cmu := kmu / sqrt B_r in
+    H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+    B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+    B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+    B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+    B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+    B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+    S_collective_pair B_r OP L +
+    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros.
-  ring.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L HB.
+  intros B_r cw cpi cmu HH_DD HH_Dtau HH_tautau HH_UwD HH_Uwtau HH_UpiD HH_Upitau HH_UmuD HH_Umuta HH_Qww HH_Qpipi HH_Qmumu HH_Qwpi HH_Qwmu HH_Qpimu.
+  exact (eq12_macro_action_three_part_split N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat yD ytau Fw Fpi Fmu OP L HB HH_DD HH_Dtau HH_tautau HH_UwD HH_Uwtau HH_UpiD HH_Upitau HH_UmuD HH_Umuta HH_Qww HH_Qpipi HH_Qmumu HH_Qwpi HH_Qwmu HH_Qpimu).
 Qed.

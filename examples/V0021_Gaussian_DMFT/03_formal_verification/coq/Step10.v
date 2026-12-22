@@ -1,207 +1,56 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution.
-From V0001DMFT Require Import Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Record VM2 := mkVM2 { vm11 : R; vm12 : R; vm21 : R; vm22 : R }.
-
-Definition vm2_add (X Y : VM2) : VM2 :=
-  mkVM2 (vm11 X + vm11 Y) (vm12 X + vm12 Y)
-         (vm21 X + vm21 Y) (vm22 X + vm22 Y).
-
-Definition vm2_sub (X Y : VM2) : VM2 :=
-  mkVM2 (vm11 X - vm11 Y) (vm12 X - vm12 Y)
-         (vm21 X - vm21 Y) (vm22 X - vm22 Y).
-
-Definition vm2_scale (c : R) (X : VM2) : VM2 :=
-  mkVM2 (c * vm11 X) (c * vm12 X) (c * vm21 X) (c * vm22 X).
-
-Definition vm2_mul (X Y : VM2) : VM2 :=
-  mkVM2 (vm11 X * vm11 Y + vm12 X * vm21 Y)
-         (vm11 X * vm12 Y + vm12 X * vm22 Y)
-         (vm21 X * vm11 Y + vm22 X * vm21 Y)
-         (vm21 X * vm12 Y + vm22 X * vm22 Y).
-
-Definition vm2_trans (X : VM2) : VM2 :=
-  mkVM2 (vm11 X) (vm21 X) (vm12 X) (vm22 X).
-
-Definition vm2_I : VM2 := mkVM2 1 0 0 1.
-
-Definition vm2_noise_form1 (B : R) (P A Q BB : VM2) : VM2 :=
-  vm2_add
-    (vm2_add
-       (vm2_add P (vm2_add (vm2_mul A P) (vm2_mul P (vm2_trans A))))
-       (vm2_scale (1 / B) (vm2_sub Q BB)))
-    (vm2_scale ((B - 1) / B) (vm2_mul (vm2_mul A P) (vm2_trans A))).
-
-Definition vm2_noise_form2 (B : R) (P A Q BB : VM2) : VM2 :=
-  vm2_add
-    (vm2_mul (vm2_mul (vm2_add vm2_I A) P) (vm2_trans (vm2_add vm2_I A)))
-    (vm2_scale (1 / B)
-       (vm2_sub (vm2_sub Q BB) (vm2_mul (vm2_mul A P) (vm2_trans A)))).
-
-Definition vm2_online_B1 (P A Q BB : VM2) : VM2 :=
-  vm2_add
-    (vm2_add
-       (vm2_add P (vm2_mul A P))
-       (vm2_mul P (vm2_trans A)))
-    (vm2_sub Q BB).
-
-Lemma vm2_ext : forall X Y : VM2,
-  vm11 X = vm11 Y ->
-  vm12 X = vm12 Y ->
-  vm21 X = vm21 Y ->
-  vm22 X = vm22 Y ->
-  X = Y.
-Proof.
-  intros X Y H1 H2 H3 H4.
-  destruct X as [x11 x12 x21 x22].
-  destruct Y as [y11 y12 y21 y22].
-  simpl in H1, H2, H3, H4.
-  rewrite H1, H2, H3, H4.
-  reflexivity.
-Qed.
-
-Lemma vm2_noise_form1_eq_form2 :
-  forall (B : R) (P A Q BB : VM2),
-    B <> 0 ->
-    vm2_noise_form1 B P A Q BB = vm2_noise_form2 B P A Q BB.
-Proof.
-  intros B P A Q BB HB.
-  destruct P as [p11 p12 p21 p22].
-  destruct A as [a11 a12 a21 a22].
-  destruct Q as [q11 q12 q21 q22].
-  destruct BB as [b11 b12 b21 b22].
-  apply vm2_ext;
-    unfold vm2_noise_form1, vm2_noise_form2, vm2_add, vm2_sub,
-      vm2_scale, vm2_mul, vm2_trans, vm2_I;
-    simpl;
-    field; try assumption; lra.
-Qed.
-
-Lemma vm2_noise_form2_B1_reduction :
-  forall (P A Q BB : VM2),
-    vm2_noise_form2 1 P A Q BB = vm2_online_B1 P A Q BB.
-Proof.
-  intros P A Q BB.
-  destruct P as [p11 p12 p21 p22].
-  destruct A as [a11 a12 a21 a22].
-  destruct Q as [q11 q12 q21 q22].
-  destruct BB as [b11 b12 b21 b22].
-  apply vm2_ext;
-    unfold vm2_noise_form2, vm2_online_B1, vm2_add, vm2_sub,
-      vm2_scale, vm2_mul, vm2_trans, vm2_I;
-    simpl;
-    field; try assumption; lra.
-Qed.
-
-Lemma vm2_noise_form2_symm :
-  forall (B : R) (P A Q BB : VM2),
-    B <> 0 ->
-    vm2_trans P = P ->
-    vm2_trans Q = Q ->
-    vm2_trans BB = BB ->
-    vm2_trans (vm2_noise_form2 B P A Q BB) =
-    vm2_noise_form2 B P A Q BB.
-Proof.
-  intros B P A Q BB HB HP HQ HBB.
-  destruct P as [p11 p12 p21 p22].
-  destruct A as [a11 a12 a21 a22].
-  destruct Q as [q11 q12 q21 q22].
-  destruct BB as [b11 b12 b21 b22].
-  simpl in HP, HQ, HBB.
-  assert (Hp21 : p21 = p12).
-  { apply (f_equal vm12) in HP. simpl in HP. exact HP. }
-  assert (Hq21 : q21 = q12).
-  { apply (f_equal vm12) in HQ. simpl in HQ. exact HQ. }
-  assert (Hb21 : b21 = b12).
-  { apply (f_equal vm12) in HBB. simpl in HBB. exact HBB. }
-  rewrite Hp21, Hq21, Hb21.
-  apply vm2_ext;
-    unfold vm2_noise_form2, vm2_add, vm2_sub, vm2_scale,
-      vm2_mul, vm2_trans, vm2_I;
-    simpl;
-    field; try assumption; lra.
-Qed.
-
-Lemma v0021_total_covariance_law :
-  forall p0 p1 m0 m1 W0 W1 : R,
-    p0 + p1 = 1 ->
-    p0 * (W0 + (m0 - (p0 * m0 + p1 * m1)) ^ 2) +
-    p1 * (W1 + (m1 - (p0 * m0 + p1 * m1)) ^ 2) =
-    p0 * (W0 + m0 ^ 2) + p1 * (W1 + m1 ^ 2) -
-    (p0 * m0 + p1 * m1) ^ 2.
-Proof.
-  intros p0 p1 m0 m1 W0 W1 Hp.
-  assert (Hp1 : p1 = 1 - p0) by lra.
-  rewrite Hp1.
-  ring.
-Qed.
-
-Lemma v0021_markov_bridge :
-  forall p0 p1 p00 p01 p10 p11 q00 q01 q10 q11 : R,
-    (p0 * p00 + p1 * p10) * q00 +
-    (p0 * p01 + p1 * p11) * q10 =
-    p0 * (p00 * q00 + p01 * q10) +
-    p1 * (p10 * q00 + p11 * q10).
-Proof.
-  intros.
-  ring.
-Qed.
-
-Lemma v0021_gram_isometry :
-  forall phi psi v : R,
-    (phi * v * psi) * (phi * v * psi) =
-    (phi * phi) * v * (psi * psi) * v.
-Proof.
-  intros.
-  ring.
-Qed.
-
 Theorem v0021_step10_closed_macro_evolution_and_symmetry :
-  forall (B : R) (P A Q BB : VM2),
-    B <> 0 ->
-    vm2_trans P = P ->
-    vm2_trans Q = Q ->
-    vm2_trans BB = BB ->
-    and
-      (vm2_noise_form1 B P A Q BB = vm2_noise_form2 B P A Q BB)
-      (and
-        (vm2_trans (vm2_noise_form2 B P A Q BB) =
-         vm2_noise_form2 B P A Q BB)
-        (and
-          (forall (P2 A2 Q2 BB2 : VM2),
-             vm2_noise_form2 1 P2 A2 Q2 BB2 =
-             vm2_online_B1 P2 A2 Q2 BB2)
-          (and
-            (forall p0 p1 m0 m1 W0 W1 : R,
-               p0 + p1 = 1 ->
-               p0 * (W0 + (m0 - (p0 * m0 + p1 * m1)) ^ 2) +
-               p1 * (W1 + (m1 - (p0 * m0 + p1 * m1)) ^ 2) =
-               p0 * (W0 + m0 ^ 2) + p1 * (W1 + m1 ^ 2) -
-               (p0 * m0 + p1 * m1) ^ 2)
-            (and
-              (forall p0 p1 p00 p01 p10 p11 q00 q01 q10 q11 : R,
-                 (p0 * p00 + p1 * p10) * q00 +
-                 (p0 * p01 + p1 * p11) * q10 =
-                 p0 * (p00 * q00 + p01 * q10) +
-                 p1 * (p10 * q00 + p11 * q10))
-              (forall phi psi v : R,
-                 (phi * v * psi) * (phi * v * psi) =
-                 (phi * phi) * v * (psi * psi) * v))))).
+  forall (D B : nat) (P A Q1 : Mat) (bbar : Vec) (i k : nat)
+         (A_dyn Sigma_step : Mat)
+         (S_cnt N : nat) (inv_N : R) (Phi M1 M2 : Mat)
+         (p0 p1 : Vec) (mu0 mu1 : nat -> Vec) (W0 W1 : nat -> Mat)
+         (i34 k34 : nat) (B37 : nat) (c_start : Vec) (h_step : nat -> Vec)
+         (i37 j37 : nat),
+    (0 < B)%nat ->
+    (i < D)%nat -> (k < D)%nat ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r) ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> Sigma_step r s = Sigma_step s r) ->
+    (sumN S_cnt (fun s => p0 s + p1 s) = 1) ->
+    (let B_r := INR B in
+     let R_mat := mat_mul D P (mat_trans A) in
+     let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+     let bbT := mat_outer bbar bbar in
+     let I_p_A := mat_add mat_id A in
+     let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+     (P i k + R_mat i k + mat_trans R_mat i k + (1 / B_r) * (Q1 i k - bbT i k) + ((B_r - 1) / B_r) * APA i k =
+      mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) /\
+     (B = 1%nat -> mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+      P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k))
+    /\ (let P_next := mat_add (mat_mul D (mat_mul D A_dyn P) (mat_trans A_dyn)) Sigma_step in
+         mat_trans P_next i k = P_next i k)
+    /\ (let P1 := span_cov S_cnt N inv_N Phi M1 in
+         let P2 := span_cov S_cnt N inv_N Phi M2 in
+         let K := gram_from_Phi N inv_N Phi in
+         frob_inner N P1 P2 =
+         sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+           K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2)))))
+    /\ (let cbar := fun r => sumN S_cnt (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+         sumN S_cnt (fun s => p0 s * (W0 s i34 k34 + mu0 s i34 * mu0 s k34) +
+                               p1 s * (W1 s i34 k34 + mu1 s i34 * mu1 s k34)) - cbar i34 * cbar k34 =
+         sumN S_cnt (fun s => p0 s * (W0 s i34 k34 + (mu0 s i34 - cbar i34) * (mu0 s k34 - cbar k34)) +
+                               p1 s * (W1 s i34 k34 + (mu1 s i34 - cbar i34) * (mu1 s k34 - cbar k34))))
+    /\ (let C_B := acc_prefix B37 h_step in
+         (c_start i37 + C_B i37) * (c_start j37 + C_B j37) =
+         c_start i37 * c_start j37 + c_start i37 * C_B j37 + C_B i37 * c_start j37 +
+         sumN B37 (fun kk => acc_prefix kk h_step i37 * h_step kk j37 +
+                             h_step kk i37 * acc_prefix kk h_step j37 +
+                             h_step kk i37 * h_step kk j37)).
 Proof.
-  intros B P A Q BB HB HP HQ HBB.
-  repeat split.
-  - apply vm2_noise_form1_eq_form2.
-    exact HB.
-  - apply vm2_noise_form2_symm; assumption.
-  - intros P2 A2 Q2 BB2.
-    apply vm2_noise_form2_B1_reduction.
-  - intros p0 p1 m0 m1 W0 W1 Hp.
-    assert (Hp1 : p1 = 1 - p0) by lra.
-    rewrite Hp1.
-    ring.
-  - intros. ring.
-  - intros. ring.
+  intros D B P A Q1 bbar i k A_dyn Sigma_step S_cnt N inv_N Phi M1 M2
+         p0 p1 mu0 mu1 W0 W1 i34 k34 B37 c_start h_step i37 j37.
+  intros HB30 Hi Hk HP_sym HSigma_sym Hsum.
+  repeat match goal with |- _ /\ _ => split end.
+  - exact (eq30_macroscopic_noise_covariance_evolution_equivalence D B P A Q1 bbar i k HB30 Hi Hk HP_sym).
+  - exact (eq45_closed_canonical_covariance_lyapunov_symmetry D P A_dyn Sigma_step i k Hi Hk HP_sym HSigma_sym).
+  - exact (eq32_highdim_frobenius_gram_isometry S_cnt N inv_N Phi M1 M2).
+  - exact (eq34_two_phase_state_conditional_total_covariance S_cnt p0 p1 mu0 mu1 W0 W1 i34 k34 Hsum).
+  - exact (eq37_markov_intra_batch_forward_backward_bridge_identity B37 c_start h_step i37 j37).
 Qed.

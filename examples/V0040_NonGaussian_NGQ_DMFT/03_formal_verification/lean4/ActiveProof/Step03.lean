@@ -7,36 +7,29 @@ namespace V0040Cert
 open DMFTFoundations
 
 theorem v0040_ngq_step03_fourier_trace_split
-    (Fhat Fnext inext gamma rho Ftr Dhat Dcur rval wcur phinext phicur
-      Thhat taucur bp bm thpicur thmucur psicur
-      what wnext etaw B feta etapi Ract sigpi
-      thpihat thpinext thmuhat thmunext etahat etanext etacur etaf fetanex psinext
-      sN sM : ℝ)
-    (hN : sN ≠ 0) (hM : sM ≠ 0) (hB : B ≠ 0)
-    (hBN : B * sN ≠ 0) (hBM : B * sM ≠ 0)
-    (hsig : sigpi ≠ 0) (hsig2 : sigpi ^ 2 ≠ 0) :
-    (Fhat * (Fnext - inext - gamma * rho * Ftr)
-     + Dhat * (Dcur - rval - gamma * wcur * phinext / sN + wcur * phicur / sN)
-     + Thhat * (taucur - (bp + thpicur * psicur / sM) + (bm + thmucur * psicur / sM))
-     + what * (wnext - wcur - etaw / (B * sN) * feta * rho * Dcur * phicur)
-     + thpihat * (thpinext - thpicur - etapi / (B * sM) * Ftr * rho * Dcur * Ract / sigpi ^ 2 * psicur)
-     + thmuhat * (thmunext - thmucur)
-     + etahat * (etanext - etacur - etaf / (B * sM) * (inext + gamma * rho * feta - fetanex) * psinext))
-    =
-    ((Fhat * (Fnext - inext - gamma * rho * Ftr)
-      + Dhat * (Dcur - rval)
-      + Thhat * (taucur - bp + bm)
-      + what * (wnext - wcur)
-      + thpihat * (thpinext - thpicur)
-      + thmuhat * (thmunext - thmucur)
-      + etahat * (etanext - etacur))
-     + ((Dhat * wcur / sN - etaw / (B * sN) * feta * rho * Dcur * what) * phicur
-        + (-gamma * Dhat * wcur / sN) * phinext
-        + (-Thhat * (thpicur - thmucur) / sM
-           - etapi / (B * sM) * Ftr * rho * Dcur * Ract / sigpi ^ 2 * thpihat) * psicur
-        + (-etaf / (B * sM) * (inext + gamma * rho * feta - fetanex) * etahat) * psinext)) := by
-  field_simp [hN, hM, hB, hBN, hBM, hsig, hsig2]
-  ring
+  (L N M D4 B : ℕ) (gamma b_mu b_aux4 cw cpi cmu c4 : ℝ)
+  (phi psi feat4 : ℕ → ℕ → Vec) (w_R : Vec)
+  (X_path Xhat_path J_path : ℕ → Param4) (aux_path : ℕ → AuxFieldsB)
+  (F4_path fl4_path fhat4_path : ℕ → ℕ → ℝ)
+  (s_of s_next_of s4_of : ℕ → ℕ → ℕ) :
+  sumN L
+      (fun n =>
+        S_fourier_4sec_step_LHS N M D4 B gamma b_mu b_aux4 cw cpi cmu c4
+          (phi n) (psi n) (feat4 n) w_R (X_path n) (X_path (n + 1))
+          (Xhat_path n) (J_path n) (aux_path n) (F4_path n) (fl4_path n)
+          (fhat4_path n) (s_of n) (s_next_of n) (s4_of n)) =
+  sumN L
+      (fun n =>
+        S_kin_4sec_step N M D4 B b_mu b_aux4 (X_path n) (X_path (n + 1))
+          (Xhat_path n) (J_path n) (aux_path n) (fl4_path n) (fhat4_path n)) +
+  sumN L
+      (fun n =>
+        S_feature_4sec_step N M D4 B gamma cw cpi cmu c4
+          (phi n) (psi n) (feat4 n) w_R (X_path n) (Xhat_path n)
+          (aux_path n) (F4_path n) (fhat4_path n) (s_of n) (s_next_of n)
+          (s4_of n)) := by
+  exact eq41_multi_iteration_fourier_4sec_split L N M D4 B gamma b_mu b_aux4
+    cw cpi cmu c4 phi psi feat4 w_R X_path Xhat_path J_path aux_path
+    F4_path fl4_path fhat4_path s_of s_next_of s4_of
 
 end V0040Cert
-end

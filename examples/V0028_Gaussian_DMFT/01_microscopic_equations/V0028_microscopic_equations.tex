@@ -1,18 +1,18 @@
 % V0028 Certified Microscopic RL Equation System (6 Equations)
-% M1: Critic parameter vector batch update
-w_{n+1} = w_n + \frac{\eta_w}{B\sqrt{N}} \sum_{b=1}^B f^*(s_{n,b}) \rho_{n,b} \Delta_{n,b} \phi(s_{n,b})
+% M1: Critic parameter vector batch update w_{n+1} with exact discounted occupancy multiplier f_n^* and 1/sqrt(N) scaling
+w_{n+1}=w_n+\frac{\eta_w}{B}\sum_{b=1}^B f_n^*(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{\phi(s_{n,b})}{\sqrt{N}}, f_n^*(s)=\frac{d_{\pi_n,\gamma}(s)}{q_\mu(s)}
 
-% M2: Target actor parameter vector batch update
-\theta_{n+1}^\pi = \theta_n^\pi + \frac{\eta_\pi}{B\sqrt{M}} \sum_{b=1}^B k_0(s_{n,b}) \rho_{n,b} \Delta_{n,b} \frac{R_{n,b}}{\sigma_\pi^2} \psi(s_{n,b})
+% M2: Target actor parameter vector batch update theta_{n+1}^pi with 1/sigma_pi^2 score scaling, fixed k_0 multiplier, and 1/sqrt(M) scaling
+\theta_{n+1}^\pi=\theta_n^\pi+\frac{\eta_\pi}{B}\sum_{b=1}^B k_0(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\frac{\psi(s_{n,b})}{\sqrt{M}}, k_0(s)=1+0.5x_s
 
-% M3: Behavior policy parameter vector update
-\theta_{n+1}^\mu = \theta_n^\mu,\quad \eta_\mu = 0
+% M3: Frozen behavior policy parameter update theta_{n+1}^mu, Gaussian action draw, and baseline offset
+\theta_{n+1}^\mu=\theta_n^\mu,\quad \eta_\mu=0,\quad a_{n,b}=m_{\mu,n}(s_{n,b})+\sigma_\mu\xi_{n,b},\quad \xi_{n,b}\sim\mathcal{N}(0,1),\quad b_\mu=0.3
 
-% M4: One-step high-dimensional TD residual projection
-\Delta_{n,b} = r(s_{n,b},a_{n,b}) + \gamma \frac{w_n^\top \phi(s_{n,b+1})}{\sqrt{N}} - \frac{w_n^\top \phi(s_{n,b})}{\sqrt{N}}
+% M4: One-step TD residual projection Delta_{n,b} with explicit w_n^T phi(s)/sqrt(N) critic field
+\Delta_{n,b}=r(s_{n,b},a_{n,b})+\gamma\frac{w_n^\top\phi(s_{n,b+1})}{\sqrt{N}}-\frac{w_n^\top\phi(s_{n,b})}{\sqrt{N}}
 
-% M5: Policy mean gap and sampled target action residual
-\tau_{n,b} = m_{\pi,n}(s_{n,b}) - m_{\mu,n}(s_{n,b}),\quad R_{n,b} = a_{n,b} - m_{\pi,n}(s_{n,b})
+% M5: Policy mean fields m_pi and m_mu, unique gap tau, and target action residual R
+m_{\pi,n}(s)=(\theta_n^\pi)^\top\psi(s)/\sqrt{M},m_{\mu,n}(s)=b_\mu+(\theta_n^\mu)^\top\psi(s)/\sqrt{M},\tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})
 
-% M6: Off-policy action importance sampling ratio
-\rho_{n,b} = \frac{\sigma_\mu}{\sigma_\pi} \exp\left( -\frac{R_{n,b}^2}{2\sigma_\pi^2} + \frac{(R_{n,b}+\tau_{n,b})^2}{2\sigma_\mu^2} \right)
+% M6: Off-policy Gaussian action importance sampling ratio rho_{n,b} with variance prefactor
+\rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{\xi_{n,b}^2}{2}\right)

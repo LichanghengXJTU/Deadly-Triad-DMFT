@@ -1,99 +1,124 @@
 From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0015_step07_S_collective_pair (S_kin J : R) : R :=
-  S_kin - (1 / 2) * J * J.
-
-Definition v0015_step07_Kphi (kN Phi : R) : R :=
-  kN * (Phi * Phi).
-
-Definition v0015_step07_Kpsi (kM Psi : R) : R :=
-  kM * (Psi * Psi).
-
-Definition v0015_step07_Vw (kN Phi cw : R) : R :=
-  kN * Phi * (Phi * cw).
-
-Definition v0015_step07_mpi (kM Psi cpi : R) : R :=
-  kM * Psi * (Psi * cpi).
-
-Definition v0015_step07_eta (Psi ceta : R) : R :=
-  Psi * (ceta + 0).
-
-Definition v0015_step07_feta (kM Psi ceta : R) : R :=
-  1 + v0015_step07_Kpsi kM Psi * ceta.
-
-Definition v0015_step07_Vweta (kN kM Phi Psi Cweta : R) : R :=
-  v0015_step07_Kphi kN Phi * Cweta * v0015_step07_Kpsi kM Psi.
-
-Definition v0015_step07_Vetaeta (kM Psi Cetaeta : R) : R :=
-  v0015_step07_Kpsi kM Psi * Cetaeta * v0015_step07_Kpsi kM Psi.
-
-Lemma v0015_step07_sum9_squares_zero :
-  forall a b c d e f g h i : R,
-    a * a + b * b + c * c + d * d + e * e + f * f + g * g + h * h + i * i = 0 ->
-    a = 0 /\ b = 0 /\ c = 0 /\ d = 0 /\ e = 0 /\ f = 0 /\ g = 0 /\ h = 0 /\ i = 0.
+Lemma Step07_v0015_gram_projection :
+  forall (num row : nat) (inv : R) (Phi : Mat) (c : Vec) (s : nat),
+    inv * sumN num (fun j => Phi s j * (inv * sumN row (fun t => Phi t j * c t)))
+    = sumN row (fun t => gram_from_Phi num (inv * inv) Phi s t * c t).
 Proof.
-  intros a b c d e f g h i H.
-  repeat split; nra.
+  intros num row inv Phi c s.
+  unfold gram_from_Phi.
+  transitivity
+    (inv * sumN num
+       (fun j => inv * (Phi s j * sumN row (fun t => Phi t j * c t)))).
+  { apply Rmult_eq_compat_l. apply sumN_ext. intros j Hj. ring. }
+  transitivity
+    (inv * (inv * sumN num
+       (fun j => Phi s j * sumN row (fun t => Phi t j * c t)))).
+  { rewrite sumN_scale_l. reflexivity. }
+  transitivity
+    (inv * inv * sumN num
+       (fun j => Phi s j * sumN row (fun t => Phi t j * c t))).
+  { ring. }
+  assert (Hdist :
+    sumN num (fun j => Phi s j * sumN row (fun t => Phi t j * c t))
+    = sumN num
+        (fun j => sumN row (fun t => Phi s j * (Phi t j * c t)))).
+  { apply sumN_ext. intros j Hj. symmetry. apply sumN_scale_l. }
+  transitivity
+    (inv * inv * sumN num
+       (fun j => sumN row (fun t => Phi s j * (Phi t j * c t)))).
+  { rewrite Hdist. reflexivity. }
+  transitivity
+    (inv * inv * sumN row
+       (fun t => sumN num (fun j => Phi s j * (Phi t j * c t)))).
+  { rewrite sumN_comm. reflexivity. }
+  transitivity
+    (sumN row
+       (fun t => inv * inv *
+          sumN num (fun j => Phi s j * (Phi t j * c t)))).
+  { symmetry. apply sumN_scale_l. }
+  transitivity
+    (sumN row
+       (fun t => inv * inv *
+          (sumN num (fun j => Phi s j * Phi t j) * c t))).
+  { apply sumN_ext. intros t Ht.
+    assert (Hsc :
+      sumN num (fun j => Phi s j * (Phi t j * c t))
+      = sumN num (fun j => (Phi s j * Phi t j) * c t)).
+    { apply sumN_ext. intros j Hj. ring. }
+    rewrite Hsc. rewrite sumN_scale_r. ring. }
+  transitivity
+    (sumN row
+       (fun t => (inv * inv * sumN num (fun j => Phi s j * Phi t j)) * c t)).
+  { apply sumN_ext. intros t Ht. ring. }
+  reflexivity.
 Qed.
 
 Theorem v0015_step07_causal_saddle_reduction :
-  forall (N M kN kM B_r LH LQ Uw Upi Umu Ueta
-          theta_mu_n theta_mu_n1 Phi Psi cw cpi ceta
-          Cweta Cetaeta J S_kin Z0 : R),
-    N <> 0 ->
-    M <> 0 ->
-    kN = 1 / N ->
-    kM = 1 / M ->
-    (LH * LH + LQ * LQ + Uw * Uw + Upi * Upi + Umu * Umu + Ueta * Ueta +
-     (theta_mu_n1 - theta_mu_n) * (theta_mu_n1 - theta_mu_n) +
-     v0015_step07_S_collective_pair S_kin J * v0015_step07_S_collective_pair S_kin J +
-     (Z0 - 1) * (Z0 - 1) = 0) ->
-    LH = 0 /\ LQ = 0 /\ Uw = 0 /\ Upi = 0 /\ Umu = 0 /\ Ueta = 0 /\
-    theta_mu_n1 = theta_mu_n /\
-    v0015_step07_S_collective_pair S_kin J = 0 /\ Z0 = 1 /\
-    v0015_step07_Vw kN Phi cw = (1 / N) * (Phi * Phi) * cw /\
-    v0015_step07_mpi kM Psi cpi = (1 / M) * (Psi * Psi) * cpi /\
-    v0015_step07_eta Psi ceta = Psi * ceta /\
-    v0015_step07_feta kM Psi ceta = 1 + (1 / M) * (Psi * Psi) * ceta /\
-    v0015_step07_Vweta kN kM Phi Psi Cweta =
-      (1 / N) * (Phi * Phi) * Cweta * ((1 / M) * (Psi * Psi)) /\
-    v0015_step07_Vetaeta kM Psi Cetaeta =
-      ((1 / M) * (Psi * Psi)) * Cetaeta * ((1 / M) * (Psi * Psi)) /\
-    v0015_step07_Kphi kN Phi = (1 / N) * (Phi * Phi) /\
-    v0015_step07_Kpsi kM Psi = (1 / M) * (Psi * Psi).
+  forall (N M nS : nat) (KB : KernelBlocks)
+    (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : R)
+    (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : R)
+    (LUwd LUwt LUpd LUpt LUmd LUmt : R)
+    (w_R : Vec) (X Xhat : Param3)
+    (Phi Psi : Mat) (c_w c_pi c_eta : Vec),
+    S_collective_pair B_r
+      (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
+      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) = 0 /\
+    S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu
+      (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
+      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
+      - (1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt) /\
+    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat
+      (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
+      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
+      - B_r *
+        (LUwd * r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat)
+         + LUwt * r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X)
+         + LUpd * r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat)
+         + LUpt * r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat)
+         + LUmd * r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat)
+         + LUmt * r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat))
+      - (1 / 2) *
+        (kw ^ 2 * Qww * blin N N (mat_pp KB) (p_w Xhat) (p_w Xhat)
+         + kpi ^ 2 * Qpp * blin M M (mat_ss KB) (p_pi Xhat) (p_pi Xhat)
+         + kmu ^ 2 * Qmm * blin M M (mat_ss KB) (p_mu Xhat) (p_mu Xhat)
+         + 2 * kw * kpi * Qwp * blin N M (mat_ppsi KB) (p_w Xhat) (p_pi Xhat)
+         + 2 * kw * kmu * Qwm * blin N M (mat_ppsi KB) (p_w Xhat) (p_mu Xhat)
+         + 2 * kpi * kmu * Qpm * blin M M (mat_ss KB) (p_pi Xhat) (p_mu Xhat)) /\
+    (forall s : nat,
+      inv_sN * sumN N
+        (fun j => Phi s j *
+          (inv_sN * sumN nS (fun t => Phi t j * c_w t)))
+      = sumN nS
+          (fun t => gram_from_Phi N (inv_sN * inv_sN) Phi s t * c_w t)) /\
+    (forall s : nat,
+      inv_sM * sumN M
+        (fun j => Psi s j *
+          (inv_sM * sumN nS (fun t => Psi t j * c_pi t)))
+      = sumN nS
+          (fun t => gram_from_Phi M (inv_sM * inv_sM) Psi s t * c_pi t)) /\
+    (forall s : nat,
+      inv_sM * sumN M
+        (fun j => Psi s j *
+          (inv_sM * sumN nS (fun t => Psi t j * c_eta t)))
+      = sumN nS
+          (fun t => gram_from_Phi M (inv_sM * inv_sM) Psi s t * c_eta t)).
 Proof.
-  intros N M kN kM B_r LH LQ Uw Upi Umu Ueta
-         theta_mu_n theta_mu_n1 Phi Psi cw cpi ceta
-         Cweta Cetaeta J S_kin Z0 HN HM HkN HkM Hstat.
-  assert (Hzero :
-    LH = 0 /\ LQ = 0 /\ Uw = 0 /\ Upi = 0 /\ Umu = 0 /\ Ueta = 0 /\
-    (theta_mu_n1 - theta_mu_n) = 0 /\
-    v0015_step07_S_collective_pair S_kin J = 0 /\
-    (Z0 - 1) = 0).
-  { apply (v0015_step07_sum9_squares_zero LH LQ Uw Upi Umu Ueta
-      (theta_mu_n1 - theta_mu_n)
-      (v0015_step07_S_collective_pair S_kin J)
-      (Z0 - 1)).
-    exact Hstat. }
-  destruct Hzero as (H1 & H2 & H3 & H4 & H5 & H6 & H7 & H8 & H9).
-  repeat split.
-  - exact H1.
-  - exact H2.
-  - exact H3.
-  - exact H4.
-  - exact H5.
-  - exact H6.
-  - lra.
-  - exact H8.
-  - lra.
-  - unfold v0015_step07_Vw. rewrite HkN. ring.
-  - unfold v0015_step07_mpi. rewrite HkM. ring.
-  - unfold v0015_step07_eta. ring.
-  - unfold v0015_step07_feta, v0015_step07_Kpsi. rewrite HkM. ring.
-  - unfold v0015_step07_Vweta, v0015_step07_Kphi, v0015_step07_Kpsi.
-    rewrite HkN. rewrite HkM. ring.
-  - unfold v0015_step07_Vetaeta, v0015_step07_Kpsi. rewrite HkM. ring.
-  - unfold v0015_step07_Kphi. rewrite HkN. reflexivity.
-  - unfold v0015_step07_Kpsi. rewrite HkM. reflexivity.
+  intros.
+  pose proof
+    (eq16_causal_saddle_traj_and_susceptibility_reduction
+      N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
+      Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
+      LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat) as H16.
+  cbv zeta in H16.
+  destruct H16 as [Htraj [Hpair HAC]].
+  repeat match goal with |- _ /\ _ => split end.
+  - exact Hpair.
+  - exact Htraj.
+  - exact HAC.
+  - intros s. apply Step07_v0015_gram_projection.
+  - intros s. apply Step07_v0015_gram_projection.
+  - intros s. apply Step07_v0015_gram_projection.
 Qed.

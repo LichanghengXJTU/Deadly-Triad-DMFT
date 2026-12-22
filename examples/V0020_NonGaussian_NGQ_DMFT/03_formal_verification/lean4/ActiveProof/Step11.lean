@@ -6,61 +6,30 @@ namespace V0020Cert
 
 open DMFTFoundations
 
-private def cramerDenom (R : ℕ) (n : ℝ) (I : ℝ → ℝ) (v : ℕ → ℝ) : ℝ :=
-  sumN R (fun r => Real.exp (-(n * I (v r))))
-
-private def cramerWeight (R : ℕ) (n : ℝ) (I : ℝ → ℝ) (v : ℕ → ℝ) (q : ℕ) : ℝ :=
-  Real.exp (-(n * I (v q))) / cramerDenom R n I v
-
-private def cramerSum (R : ℕ) (n : ℝ) (I : ℝ → ℝ) (v : ℕ → ℝ) : ℝ :=
-  sumN R (fun q => cramerWeight R n I v q)
-
-private def tmaxHorizon (R : ℕ) (iv : ℝ) : ℝ :=
-  Real.log (R : ℝ) / iv
-
-private def gramLeft2 (kh1 kh2 ks1 ks2 : ℝ) (M1 M2 : Mat) : ℝ :=
-  (kh1 * M1 0 0 * ks1) * (kh1 * M2 0 0 * ks1) +
-  (kh1 * M1 0 1 * ks2) * (kh1 * M2 0 1 * ks2) +
-  (kh2 * M1 1 0 * ks1) * (kh2 * M2 1 0 * ks1) +
-  (kh2 * M1 1 1 * ks2) * (kh2 * M2 1 1 * ks2)
-
-private def gramRight2 (kh1 kh2 ks1 ks2 : ℝ) (M1 M2 : Mat) : ℝ :=
-  kh1 ^ 2 * M1 0 0 * ks1 ^ 2 * M2 0 0 +
-  kh1 ^ 2 * M1 0 1 * ks2 ^ 2 * M2 0 1 +
-  kh2 ^ 2 * M1 1 0 * ks1 ^ 2 * M2 1 0 +
-  kh2 ^ 2 * M1 1 1 * ks2 ^ 2 * M2 1 1
-
 theorem v0020_ngq_step11_cramer_quenched_and_gram_isometry
-    (R : ℕ) (n : ℝ) (I : ℝ → ℝ) (v : ℕ → ℝ)
-    (hS : cramerDenom R n I v ≠ 0)
-    (hI2 : I (v 2) ≠ 0)
-    (kh1 kh2 ks1 ks2 : ℝ) (M1 M2 : Mat) :
-    (cramerSum R n I v = 1) ∧
-    ((tmaxHorizon R (I (v 2)) * I (v 2) = Real.log (R : ℝ)) ∧
-     (gramLeft2 kh1 kh2 ks1 ks2 M1 M2 =
-      gramRight2 kh1 kh2 ks1 ks2 M1 M2)) := by
-  constructor
-  · let d : ℝ := cramerDenom R n I v
-    have hd : d ≠ 0 := by
-      simpa [d] using hS
-    calc
-      cramerSum R n I v = sumN R (fun q => Real.exp (-(n * I (v q))) / d) := by
-        unfold cramerSum cramerWeight
-        rfl
-      _ = sumN R (fun q => Real.exp (-(n * I (v q))) * d⁻¹) := by
-        apply sumN_ext
-        intro q _
-        rw [div_eq_mul_inv]
-      _ = sumN R (fun q => Real.exp (-(n * I (v q)))) * d⁻¹ := by
-        rw [sumN_scale_r R d⁻¹ (fun q => Real.exp (-(n * I (v q))))]
-      _ = d * d⁻¹ := by
-        rfl
-      _ = 1 := by
-        exact mul_inv_cancel₀ hd
-  · constructor
-    · unfold tmaxHorizon
-      field_simp [hI2]
-    · unfold gramLeft2 gramRight2
-      ring
+    (Q S_cnt N : ℕ) (F_vec cw_norm_vec : Vec)
+    (F_star c_star inv_N : ℝ) (Phi Psi M1 M2 : Mat)
+    (hQ2 : 2 ≤ Q) :
+    let omega_raw := fun q =>
+      quenched_quantile_raw_weight (F_vec q) F_star (cw_norm_vec q) c_star
+    let Z_norm := sumN Q omega_raw
+    let w_R_q := fun q => omega_raw q / Z_norm
+    let P1 := span_cov_rect_base S_cnt N inv_N Phi Psi M1
+    let P2 := span_cov_rect_base S_cnt N inv_N Phi Psi M2
+    let K_L := gram_from_Phi N inv_N Phi
+    let K_R := gram_from_Phi N inv_N Psi
+    (∀ q, 0 < omega_raw q ∧ omega_raw q ≤ 1) ∧
+    (0 < Z_norm ∧ sumN Q w_R_q = 1) ∧
+    (0 < 1 - sumN Q (fun q => (w_R_q q) ^ 2)) ∧
+    (frob_inner N P1 P2 =
+      sumN S_cnt (fun s1 =>
+        sumN S_cnt (fun s2 =>
+          sumN S_cnt (fun t1 =>
+            sumN S_cnt (fun t2 =>
+              K_L s1 t1 * M1 s1 s2 * K_R s2 t2 * M2 t1 t2))))) := by
+  exact eq48_quenched_quantile_damping_bessel_and_rect_gram
+    Q S_cnt N F_vec cw_norm_vec F_star c_star inv_N Phi Psi M1 M2 hQ2
 
 end V0020Cert
+
+end

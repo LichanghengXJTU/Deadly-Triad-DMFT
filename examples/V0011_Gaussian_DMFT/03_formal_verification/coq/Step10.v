@@ -1,167 +1,92 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Record DMFTMat2 : Type := mkDMFTMat2 {
-  dm11 : R;
-  dm12 : R;
-  dm21 : R;
-  dm22 : R
-}.
-
-Definition dm_I : DMFTMat2 := mkDMFTMat2 1 0 0 1.
-
-Definition dm_add (A B : DMFTMat2) : DMFTMat2 :=
-  mkDMFTMat2 (dm11 A + dm11 B) (dm12 A + dm12 B)
-             (dm21 A + dm21 B) (dm22 A + dm22 B).
-
-Definition dm_sub (A B : DMFTMat2) : DMFTMat2 :=
-  mkDMFTMat2 (dm11 A - dm11 B) (dm12 A - dm12 B)
-             (dm21 A - dm21 B) (dm22 A - dm22 B).
-
-Definition dm_scale (c : R) (A : DMFTMat2) : DMFTMat2 :=
-  mkDMFTMat2 (c * dm11 A) (c * dm12 A)
-             (c * dm21 A) (c * dm22 A).
-
-Definition dm_mul (A B : DMFTMat2) : DMFTMat2 :=
-  mkDMFTMat2
-    (dm11 A * dm11 B + dm12 A * dm21 B)
-    (dm11 A * dm12 B + dm12 A * dm22 B)
-    (dm21 A * dm11 B + dm22 A * dm21 B)
-    (dm21 A * dm12 B + dm22 A * dm22 B).
-
-Definition dm_trans (A : DMFTMat2) : DMFTMat2 :=
-  mkDMFTMat2 (dm11 A) (dm21 A) (dm12 A) (dm22 A).
-
-Definition dm_trace (A : DMFTMat2) : R := dm11 A + dm22 A.
-
-Definition dm_frob (A : DMFTMat2) : R :=
-  dm11 A * dm11 A + dm12 A * dm12 A +
-  dm21 A * dm21 A + dm22 A * dm22 A.
-
-Lemma dm_ext : forall A B : DMFTMat2,
-  dm11 A = dm11 B ->
-  dm12 A = dm12 B ->
-  dm21 A = dm21 B ->
-  dm22 A = dm22 B -> A = B.
-Proof.
-  intros A B H11 H12 H21 H22.
-  destruct A as [a b c d].
-  destruct B as [a' b' c' d'].
-  simpl in *.
-  subst a'. subst b'. subst c'. subst d'.
-  reflexivity.
-Qed.
-
-Lemma dm_trans_trans : forall A : DMFTMat2,
-  dm_trans (dm_trans A) = A.
-Proof.
-  intros [a b c d].
-  unfold dm_trans.
-  simpl.
-  reflexivity.
-Qed.
-
-Lemma dm_mul_assoc : forall A B C : DMFTMat2,
-  dm_mul (dm_mul A B) C = dm_mul A (dm_mul B C).
-Proof.
-  intros A B C.
-  apply dm_ext; unfold dm_mul; simpl; ring.
-Qed.
-
-Lemma dm_trans_mul : forall A B : DMFTMat2,
-  dm_trans (dm_mul A B) = dm_mul (dm_trans B) (dm_trans A).
-Proof.
-  intros A B.
-  apply dm_ext; unfold dm_trans, dm_mul; simpl; ring.
-Qed.
-
-Lemma dm_frob_trace : forall P : DMFTMat2,
-  dm_frob P = dm_trace (dm_mul P (dm_trans P)).
-Proof.
-  intros P.
-  destruct P as [a b c d].
-  unfold dm_frob, dm_trace, dm_mul, dm_trans.
-  simpl.
-  ring.
-Qed.
-
-Lemma dm_gram_isometry : forall A V B : DMFTMat2,
-  dm_frob (dm_mul (dm_mul A V) B) =
-  dm_trace
-    (dm_mul
-       (dm_mul (dm_mul (dm_mul A V) B) (dm_trans B))
-       (dm_mul (dm_trans V) (dm_trans A))).
-Proof.
-  intros A V B.
-  rewrite dm_frob_trace.
-  rewrite (dm_trans_mul (dm_mul A V) B).
-  rewrite (dm_trans_mul A V).
-  repeat rewrite dm_mul_assoc.
-  reflexivity.
-Qed.
-
-Definition dm_Pnext1 (B : R) (P A Q bb : DMFTMat2) : DMFTMat2 :=
-  dm_add
-    (dm_add
-       (dm_add P (dm_mul A P))
-       (dm_mul P (dm_trans A)))
-    (dm_add
-       (dm_scale (1 / B) (dm_sub Q bb))
-       (dm_scale ((B - 1) / B)
-                 (dm_mul (dm_mul A P) (dm_trans A)))).
-
-Definition dm_Pnext2 (B : R) (P A Q bb : DMFTMat2) : DMFTMat2 :=
-  dm_add
-    (dm_mul (dm_add dm_I A) (dm_mul P (dm_trans (dm_add dm_I A))))
-    (dm_scale (1 / B)
-              (dm_sub (dm_sub Q bb)
-                      (dm_mul (dm_mul A P) (dm_trans A)))).
-
-Lemma dm_batch_noise_equivalence :
-  forall (B : R) (P A Q bb : DMFTMat2),
-    B <> 0 ->
-    dm_Pnext1 B P A Q bb = dm_Pnext2 B P A Q bb.
-Proof.
-  intros B P A Q bb HB.
-  apply dm_ext;
-    unfold dm_Pnext1, dm_Pnext2, dm_add, dm_sub, dm_scale, dm_mul, dm_trans, dm_I;
-    simpl; field; exact HB.
-Qed.
-
 Theorem v0011_step10_closed_macro_evolution_and_symmetry :
-  (forall (B : R) (P A Q bb : DMFTMat2),
-      B <> 0 ->
-      dm_Pnext1 B P A Q bb = dm_Pnext2 B P A Q bb) /\
-  (forall p0 p1 m0 m1 W0 W1 cb : R,
-      p0 + p1 = 1 ->
-      cb = p0 * m0 + p1 * m1 ->
-      m0 = 0 ->
-      W0 = 0 ->
-      p0 * (W0 + (m0 - cb) ^ 2) + p1 * (W1 + (m1 - cb) ^ 2) =
-      p1 * W1 + p0 * p1 * m1 ^ 2) /\
-  (forall Bbridge c_start c_end : R,
-      Bbridge <> 0 ->
-      c_start + Bbridge * ((c_end - c_start) / Bbridge) = c_end) /\
-  (forall Phi Psi V : DMFTMat2,
-      dm_frob (dm_mul (dm_mul (dm_trans Phi) V) Psi) =
-      dm_trace
-        (dm_mul
-           (dm_mul (dm_mul (dm_mul (dm_trans Phi) V) Psi) (dm_trans Psi))
-           (dm_mul (dm_trans V) Phi))).
+  forall (D B S_cnt N : nat)
+         (P A Q1 A_dyn Sigma_step : Mat)
+         (bbar c_start : Vec)
+         (i k j : nat)
+         (inv_N : R)
+         (Phi M1 M2 : Mat)
+         (p0 p1 : Vec)
+         (mu0 mu1 : nat -> Vec)
+         (W0 W1 : nat -> Mat)
+         (h_step : nat -> Vec)
+         (HB : (0 < B)%nat)
+         (Hi : (i < D)%nat)
+         (Hk : (k < D)%nat)
+         (HP : forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r)
+         (HSigma : forall r s, (r < D)%nat -> (s < D)%nat -> Sigma_step r s = Sigma_step s r)
+         (Hsum : sumN S_cnt (fun s => p0 s + p1 s) = 1),
+    (let B_r := INR B in
+       let R_mat := mat_mul D P (mat_trans A) in
+       let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+       let bbT := mat_outer bbar bbar in
+       let I_p_A := mat_add mat_id A in
+       let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+       P i k + R_mat i k + mat_trans R_mat i k + (1 / B_r) * (Q1 i k - bbT i k) + ((B_r - 1) / B_r) * APA i k =
+       mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k)
+    /\
+    (let B_r := INR B in
+       let R_mat := mat_mul D P (mat_trans A) in
+       let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+       let bbT := mat_outer bbar bbar in
+       let I_p_A := mat_add mat_id A in
+       let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+       B = 1%nat ->
+       mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+       P i k + mat_mul D P (mat_trans A) i k + mat_mul D A P i k + Q1 i k - bbT i k)
+    /\
+    (let P_next := mat_add (mat_mul D (mat_mul D A_dyn P) (mat_trans A_dyn)) Sigma_step in
+       mat_trans P_next i k = P_next i k)
+    /\
+    (let P1 := span_cov S_cnt N inv_N Phi M1 in
+       let P2 := span_cov S_cnt N inv_N Phi M2 in
+       let K := gram_from_Phi N inv_N Phi in
+       frob_inner N P1 P2 =
+       sumN S_cnt
+         (fun s1 =>
+          sumN S_cnt
+            (fun s2 =>
+             sumN S_cnt
+               (fun t1 =>
+                sumN S_cnt
+                  (fun t2 =>
+                   K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2)))))
+    /\
+    (let cbar := fun r => sumN S_cnt (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+       sumN S_cnt
+         (fun s =>
+          p0 s * (W0 s i k + mu0 s i * mu0 s k) +
+          p1 s * (W1 s i k + mu1 s i * mu1 s k)) - cbar i * cbar k =
+       sumN S_cnt
+         (fun s =>
+          p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) +
+          p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k))))
+    /\
+    (let C_B := acc_prefix B h_step in
+       (c_start i + C_B i) * (c_start j + C_B j) =
+       c_start i * c_start j + c_start i * C_B j + C_B i * c_start j +
+       sumN B
+         (fun k =>
+          acc_prefix k h_step i * h_step k j +
+          h_step k i * acc_prefix k h_step j +
+          h_step k i * h_step k j)).
 Proof.
-  repeat split.
-  - apply dm_batch_noise_equivalence.
-  - intros p0 p1 m0 m1 W0 W1 cb Hsum Hcb Hm0 HW0.
-    subst m0.
-    subst W0.
-    subst cb.
-    nra.
-  - intros Bbridge c_start c_end HBridge.
-    field; exact HBridge.
-  - intros Phi Psi V.
-    pose proof (dm_gram_isometry (dm_trans Phi) V Psi) as Hgram.
-    rewrite dm_trans_trans in Hgram.
-    exact Hgram.
+  intros D B S_cnt N P A Q1 A_dyn Sigma_step bbar c_start i k j inv_N
+         Phi M1 M2 p0 p1 mu0 mu1 W0 W1 h_step
+         HB Hi Hk HP HSigma Hsum.
+  destruct (eq30_macroscopic_noise_covariance_evolution_equivalence
+             D B P A Q1 bbar i k HB Hi Hk HP) as [H30a H30b].
+  repeat match goal with |- _ /\ _ => split end.
+  - exact H30a.
+  - exact H30b.
+  - exact (eq45_closed_canonical_covariance_lyapunov_symmetry
+             D P A_dyn Sigma_step i k Hi Hk HP HSigma).
+  - exact (eq32_highdim_frobenius_gram_isometry S_cnt N inv_N Phi M1 M2).
+  - exact (eq34_two_phase_state_conditional_total_covariance
+             S_cnt p0 p1 mu0 mu1 W0 W1 i k Hsum).
+  - exact (eq37_markov_intra_batch_forward_backward_bridge_identity
+             B c_start h_step i j).
 Qed.

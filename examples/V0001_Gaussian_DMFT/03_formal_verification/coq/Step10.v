@@ -1,272 +1,64 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0001DMFT Require Import Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Record V1S10Mat : Type := V1S10Mk {
-  V1S10_11 : R;
-  V1S10_12 : R;
-  V1S10_21 : R;
-  V1S10_22 : R
-}.
-
-Definition V1S10_add (X Y : V1S10Mat) : V1S10Mat :=
-  V1S10Mk
-    (V1S10_11 X + V1S10_11 Y)
-    (V1S10_12 X + V1S10_12 Y)
-    (V1S10_21 X + V1S10_21 Y)
-    (V1S10_22 X + V1S10_22 Y).
-
-Definition V1S10_sub (X Y : V1S10Mat) : V1S10Mat :=
-  V1S10Mk
-    (V1S10_11 X - V1S10_11 Y)
-    (V1S10_12 X - V1S10_12 Y)
-    (V1S10_21 X - V1S10_21 Y)
-    (V1S10_22 X - V1S10_22 Y).
-
-Definition V1S10_scale (c : R) (X : V1S10Mat) : V1S10Mat :=
-  V1S10Mk
-    (c * V1S10_11 X)
-    (c * V1S10_12 X)
-    (c * V1S10_21 X)
-    (c * V1S10_22 X).
-
-Definition V1S10_mul (X Y : V1S10Mat) : V1S10Mat :=
-  V1S10Mk
-    (V1S10_11 X * V1S10_11 Y + V1S10_12 X * V1S10_21 Y)
-    (V1S10_11 X * V1S10_12 Y + V1S10_12 X * V1S10_22 Y)
-    (V1S10_21 X * V1S10_11 Y + V1S10_22 X * V1S10_21 Y)
-    (V1S10_21 X * V1S10_12 Y + V1S10_22 X * V1S10_22 Y).
-
-Definition V1S10_transpose (X : V1S10Mat) : V1S10Mat :=
-  V1S10Mk
-    (V1S10_11 X)
-    (V1S10_21 X)
-    (V1S10_12 X)
-    (V1S10_22 X).
-
-Definition V1S10_I : V1S10Mat := V1S10Mk 1 0 0 1.
-
-Definition V1S10_Pmat (p11 p12 p22 : R) : V1S10Mat :=
-  V1S10Mk p11 p12 p12 p22.
-
-Definition V1S10_Amat (a11 a12 a21 a22 : R) : V1S10Mat :=
-  V1S10Mk a11 a12 a21 a22.
-
-Definition V1S10_Qmat (q11 q12 q22 : R) : V1S10Mat :=
-  V1S10Mk q11 q12 q12 q22.
-
-Definition V1S10_bb (b1 b2 : R) : V1S10Mat :=
-  V1S10Mk (b1 * b1) (b1 * b2) (b2 * b1) (b2 * b2).
-
-Definition V1S10_Pform1
-    (B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 : R) : V1S10Mat :=
-  V1S10_add
-    (V1S10_add
-      (V1S10_add
-        (V1S10_add
-          (V1S10_Pmat p11 p12 p22)
-          (V1S10_mul
-            (V1S10_Pmat p11 p12 p22)
-            (V1S10_transpose (V1S10_Amat a11 a12 a21 a22))))
-        (V1S10_mul
-          (V1S10_Amat a11 a12 a21 a22)
-          (V1S10_transpose (V1S10_Pmat p11 p12 p22))))
-      (V1S10_scale (1 / B)
-        (V1S10_sub
-          (V1S10_Qmat q11 q12 q22)
-          (V1S10_bb b1 b2))))
-    (V1S10_scale ((B - 1) / B)
-      (V1S10_mul
-        (V1S10_mul
-          (V1S10_Amat a11 a12 a21 a22)
-          (V1S10_Pmat p11 p12 p22))
-        (V1S10_transpose (V1S10_Amat a11 a12 a21 a22)))).
-
-Definition V1S10_Pform2
-    (B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 : R) : V1S10Mat :=
-  V1S10_add
-    (V1S10_mul
-      (V1S10_mul
-        (V1S10_add V1S10_I (V1S10_Amat a11 a12 a21 a22))
-        (V1S10_Pmat p11 p12 p22))
-      (V1S10_transpose
-        (V1S10_add V1S10_I (V1S10_Amat a11 a12 a21 a22))))
-    (V1S10_scale (1 / B)
-      (V1S10_sub
-        (V1S10_sub
-          (V1S10_Qmat q11 q12 q22)
-          (V1S10_bb b1 b2))
-        (V1S10_mul
-          (V1S10_mul
-            (V1S10_Amat a11 a12 a21 a22)
-            (V1S10_Pmat p11 p12 p22))
-          (V1S10_transpose (V1S10_Amat a11 a12 a21 a22))))).
-
-Definition V1S10_online
-    (p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 : R) : V1S10Mat :=
-  V1S10_add
-    (V1S10_add
-      (V1S10_add
-        (V1S10_add
-          (V1S10_Pmat p11 p12 p22)
-          (V1S10_mul
-            (V1S10_Pmat p11 p12 p22)
-            (V1S10_transpose (V1S10_Amat a11 a12 a21 a22))))
-        (V1S10_mul
-          (V1S10_Amat a11 a12 a21 a22)
-          (V1S10_Pmat p11 p12 p22)))
-      (V1S10_Qmat q11 q12 q22))
-    (V1S10_scale (-1) (V1S10_bb b1 b2)).
-
-Lemma V1S10_ext : forall X Y : V1S10Mat,
-  V1S10_11 X = V1S10_11 Y ->
-  V1S10_12 X = V1S10_12 Y ->
-  V1S10_21 X = V1S10_21 Y ->
-  V1S10_22 X = V1S10_22 Y ->
-  X = Y.
-Proof.
-  intros X Y H11 H12 H21 H22.
-  destruct X as [x11 x12 x21 x22].
-  destruct Y as [y11 y12 y21 y22].
-  simpl in *.
-  subst.
-  reflexivity.
-Qed.
-
-Lemma V1S10_noise_equiv :
-  forall B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 : R,
-    B <> 0 ->
-    V1S10_Pform1 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 =
-    V1S10_Pform2 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2.
-Proof.
-  intros B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 HB.
-  unfold V1S10_Pform1, V1S10_Pform2,
-         V1S10_Pmat, V1S10_Amat, V1S10_Qmat, V1S10_bb,
-         V1S10_add, V1S10_sub, V1S10_scale, V1S10_mul,
-         V1S10_transpose, V1S10_I.
-  apply V1S10_ext; cbn; field; lra.
-Qed.
-
-Lemma V1S10_noise_symmetry :
-  forall B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 : R,
-    B <> 0 ->
-    V1S10_Pform2 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 =
-    V1S10_transpose
-      (V1S10_Pform2 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2).
-Proof.
-  intros B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 HB.
-  unfold V1S10_Pform2, V1S10_transpose,
-         V1S10_Pmat, V1S10_Amat, V1S10_Qmat, V1S10_bb,
-         V1S10_add, V1S10_sub, V1S10_scale, V1S10_mul, V1S10_I.
-  apply V1S10_ext; cbn; field; lra.
-Qed.
-
-Lemma V1S10_online_reduction :
-  forall p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 : R,
-    V1S10_Pform2 1 p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 =
-    V1S10_online p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2.
-Proof.
-  intros p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2.
-  unfold V1S10_Pform2, V1S10_online,
-         V1S10_Pmat, V1S10_Amat, V1S10_Qmat, V1S10_bb,
-         V1S10_add, V1S10_sub, V1S10_scale, V1S10_mul,
-         V1S10_transpose, V1S10_I.
-  apply V1S10_ext; cbn; field; lra.
-Qed.
-
-Definition V1S10_cbar (p0 m0 m1 : R) : R :=
-  p0 * m0 + (1 - p0) * m1.
-
-Definition V1S10_covLHS (p0 m0 m1 W0 W1 : R) : R :=
-  p0 * (W0 + (m0 - V1S10_cbar p0 m0 m1) * (m0 - V1S10_cbar p0 m0 m1)) +
-  (1 - p0) * (W1 + (m1 - V1S10_cbar p0 m0 m1) * (m1 - V1S10_cbar p0 m0 m1)).
-
-Definition V1S10_covRHS (p0 m0 m1 W0 W1 : R) : R :=
-  p0 * (W0 + m0 * m0) + (1 - p0) * (W1 + m1 * m1) -
-  V1S10_cbar p0 m0 m1 * V1S10_cbar p0 m0 m1.
-
-Lemma V1S10_total_covariance :
-  forall p0 m0 m1 W0 W1 : R,
-    V1S10_covLHS p0 m0 m1 W0 W1 = V1S10_covRHS p0 m0 m1 W0 W1.
-Proof.
-  intros p0 m0 m1 W0 W1.
-  unfold V1S10_covLHS, V1S10_covRHS, V1S10_cbar.
-  ring.
-Qed.
-
-Definition V1S10_trace (X : V1S10Mat) : R :=
-  V1S10_11 X + V1S10_22 X.
-
-Definition V1S10_pab (Phi V Psi : V1S10Mat) : V1S10Mat :=
-  V1S10_mul (V1S10_mul (V1S10_transpose Phi) V) Psi.
-
-Definition V1S10_gram_lhs (Phi V Psi : V1S10Mat) : R :=
-  V1S10_trace
-    (V1S10_mul
-      (V1S10_pab Phi V Psi)
-      (V1S10_transpose (V1S10_pab Phi V Psi))).
-
-Definition V1S10_gram_rhs (Phi V Psi : V1S10Mat) : R :=
-  V1S10_trace
-    (V1S10_mul
-      (V1S10_mul
-        (V1S10_mul
-          (V1S10_mul
-            (V1S10_mul Phi (V1S10_transpose Phi))
-            V)
-          Psi)
-        (V1S10_transpose Psi))
-      (V1S10_transpose V)).
-
-Lemma V1S10_gram_isometry :
-  forall Phi V Psi : V1S10Mat,
-    V1S10_gram_lhs Phi V Psi = V1S10_gram_rhs Phi V Psi.
-Proof.
-  intros Phi V Psi.
-  unfold V1S10_gram_lhs, V1S10_gram_rhs, V1S10_pab,
-         V1S10_trace, V1S10_mul, V1S10_transpose.
-  cbn.
-  ring.
-Qed.
-
-Lemma V1S10_markov_bridge :
-  forall B c h : R,
-    c + B * h - (B - 1) * h = c + h.
-Proof.
-  intros B c h.
-  ring.
-Qed.
-
 Theorem v0001_step10_closed_macro_evolution_and_symmetry :
-  forall (B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2
-          p0 m0 m1 W0 W1 c h : R) (Phi V Psi : V1S10Mat),
-    B <> 0 ->
-    and
-      (V1S10_Pform1 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 =
-       V1S10_Pform2 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2)
-      (and
-        (V1S10_Pform2 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 =
-         V1S10_transpose
-           (V1S10_Pform2 B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2))
-        (and
-          (V1S10_Pform2 1 p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2 =
-           V1S10_online p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2)
-          (and
-            (V1S10_covLHS p0 m0 m1 W0 W1 =
-             V1S10_covRHS p0 m0 m1 W0 W1)
-            (and
-              (V1S10_gram_lhs Phi V Psi =
-               V1S10_gram_rhs Phi V Psi)
-              (c + B * h - (B - 1) * h = c + h))))).
+  forall (D B : nat) (P A Q1 Sigma_step : Mat) (bbar : Vec)
+         (i k : nat) (S_cnt N : nat) (inv_N : R) (Phi M1 M2 : Mat)
+         (p0 p1 : Vec) (mu0 mu1 : nat -> Vec) (W0 W1 : nat -> Mat)
+         (c_start : Vec) (h_step : nat -> Vec) (j : nat),
+    (0 < B)%nat ->
+    (i < D)%nat ->
+    (k < D)%nat ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> P r s = P s r) ->
+    (forall r s, (r < D)%nat -> (s < D)%nat -> Sigma_step r s = Sigma_step s r) ->
+    sumN S_cnt (fun s => p0 s + p1 s) = 1 ->
+    let B_r := INR B in
+    let R_mat := mat_mul D P (mat_trans A) in
+    let APA := mat_mul D (mat_mul D A P) (mat_trans A) in
+    let bbT := mat_outer bbar bbar in
+    let I_p_A := mat_add mat_id A in
+    let D_eff := fun r s => (1 / B_r) * (Q1 r s - bbT r s - APA r s) in
+    ( (P i k + R_mat i k + mat_trans R_mat i k +
+         (1 / B_r) * (Q1 i k - bbT i k) +
+         ((B_r - 1) / B_r) * APA i k =
+         mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k) /\
+      (B = 1%nat ->
+         mat_mul D (mat_mul D I_p_A P) (mat_trans I_p_A) i k + D_eff i k =
+         P i k + mat_mul D P (mat_trans A) i k +
+         mat_mul D A P i k + Q1 i k - bbT i k) ) /\
+    ( let P_next := mat_add (mat_mul D (mat_mul D A P) (mat_trans A)) Sigma_step in
+      mat_trans P_next i k = P_next i k ) /\
+    ( let P1 := span_cov S_cnt N inv_N Phi M1 in
+      let P2 := span_cov S_cnt N inv_N Phi M2 in
+      let K := gram_from_Phi N inv_N Phi in
+      frob_inner N P1 P2 =
+      sumN S_cnt (fun s1 => sumN S_cnt (fun s2 => sumN S_cnt (fun t1 => sumN S_cnt (fun t2 =>
+        K s1 t1 * M1 s1 s2 * K s2 t2 * M2 t1 t2)))) ) /\
+    ( let cbar := fun r => sumN S_cnt (fun s => p0 s * mu0 s r + p1 s * mu1 s r) in
+      sumN S_cnt (fun s => p0 s * (W0 s i k + mu0 s i * mu0 s k) +
+                           p1 s * (W1 s i k + mu1 s i * mu1 s k)) -
+      cbar i * cbar k =
+      sumN S_cnt (fun s => p0 s * (W0 s i k + (mu0 s i - cbar i) * (mu0 s k - cbar k)) +
+                           p1 s * (W1 s i k + (mu1 s i - cbar i) * (mu1 s k - cbar k))) ) /\
+    ( let C_B := acc_prefix B h_step in
+      (c_start i + C_B i) * (c_start j + C_B j) =
+      c_start i * c_start j + c_start i * C_B j + C_B i * c_start j +
+      sumN B (fun k0 => acc_prefix k0 h_step i * h_step k0 j +
+                       h_step k0 i * acc_prefix k0 h_step j +
+                       h_step k0 i * h_step k0 j) ).
 Proof.
-  intros B p11 p12 p22 a11 a12 a21 a22 q11 q12 q22 b1 b2
-         p0 m0 m1 W0 W1 c h Phi V Psi HB.
-  repeat split.
-  - apply V1S10_noise_equiv. exact HB.
-  - apply V1S10_noise_symmetry. exact HB.
-  - apply V1S10_online_reduction.
-  - apply V1S10_total_covariance.
-  - apply V1S10_gram_isometry.
-  - apply V1S10_markov_bridge.
+  intros D B P A Q1 Sigma_step bbar i k S_cnt N inv_N Phi M1 M2
+         p0 p1 mu0 mu1 W0 W1 c_start h_step j
+         HB Hi Hk HP HS Hp.
+  cbv zeta.
+  split.
+  { apply eq30_macroscopic_noise_covariance_evolution_equivalence; assumption. }
+  split.
+  { apply eq45_closed_canonical_covariance_lyapunov_symmetry; assumption. }
+  split.
+  { apply eq32_highdim_frobenius_gram_isometry. }
+  split.
+  { apply eq34_two_phase_state_conditional_total_covariance; assumption. }
+  { apply eq37_markov_intra_batch_forward_backward_bridge_identity. }
 Qed.

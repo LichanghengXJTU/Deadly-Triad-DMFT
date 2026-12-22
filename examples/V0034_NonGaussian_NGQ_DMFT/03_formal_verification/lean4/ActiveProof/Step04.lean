@@ -1,20 +1,21 @@
 import DMFTFoundations
 
 noncomputable section
+
 namespace V0034Cert
+
 open DMFTFoundations
 
 theorem v0034_ngq_step04_trace_36_term_expansion
-    (Kstar J1 J2 J3 J4 J5 J6 : ℝ) :
-    (1 / 2 : ℝ) * Kstar * (J1 + J2 + J3 + J4 + J5 + J6) ^ 2 =
-      (1 / 2 : ℝ) * Kstar *
-        (J1 * J1 + J1 * J2 + J1 * J3 + J1 * J4 + J1 * J5 + J1 * J6 +
-         J2 * J1 + J2 * J2 + J2 * J3 + J2 * J4 + J2 * J5 + J2 * J6 +
-         J3 * J1 + J3 * J2 + J3 * J3 + J3 * J4 + J3 * J5 + J3 * J6 +
-         J4 * J1 + J4 * J2 + J4 * J3 + J4 * J4 + J4 * J5 + J4 * J6 +
-         J5 * J1 + J5 * J2 + J5 * J3 + J5 * J4 + J5 * J5 + J5 * J6 +
-         J6 * J1 + J6 * J2 + J6 * J3 + J6 * J4 + J6 * J5 + J6 * J6) := by
-  ring
+    (N M : ℕ) (KB : KernelBlocks)
+    (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ)
+    (w_R : Vec) (X Xhat : Param3)
+    (hsym_pp : ∀ i j, i < N → j < N → KB.mat_pp i j = KB.mat_pp j i)
+    (hsym_ss : ∀ i j, i < M → j < M → KB.mat_ss i j = KB.mat_ss j i) :
+    S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
+      S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat := by
+  exact eq10_post_feature_average_36_term_expansion N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat hsym_pp hsym_ss
 
 end V0034Cert
+
 end

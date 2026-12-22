@@ -1,32 +1,47 @@
-From Coq Require Import Reals Lra.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier.
-From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
+From Coq Require Import Reals Lra Psatz.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition v0025_step06_delta_R (r m_mu m_pi sig_mu xi : R) : R :=
-  r - m_mu + m_pi - sig_mu * xi.
-
-Definition v0025_step06_pair (B Qww Qpp : R) : R :=
-  (B / 2) * (Qww + Qpp).
-
-Definition v0025_step06_ac (B Qwp dTheta sumLRdR : R) : R :=
-  B * Qwp + dTheta + sumLRdR.
-
-Definition v0025_step06_traj_total (sumLogP dTheta sumLRdR : R) : R :=
-  - sumLogP - dTheta - sumLRdR.
-
-Definition v0025_step06_ga (B Qww Qwp Qpp sumLogP : R) : R :=
-  (B / 2) * (Qww + 2 * Qwp + Qpp) - sumLogP.
-
 Theorem v0025_ngq_step06_weighted_macro_split :
-  forall (B Qww Qwp Qpp dTheta sumLRdR sumLogP : R),
-    v0025_step06_pair B Qww Qpp
-    + v0025_step06_ac B Qwp dTheta sumLRdR
-    + v0025_step06_traj_total sumLogP dTheta sumLRdR
-    = v0025_step06_ga B Qww Qwp Qpp sumLogP.
+  forall (N M B : nat) (KB : KernelBlocks)
+         (inv_sN inv_sM gamma kw kpi kmu : R)
+         (w_R : Vec) (X Xhat : Param3)
+         (yD ytau Fw Fpi Fmu : nat -> R)
+         (OP : CollectiveOP) (L : ConjugateOP),
+    (0 < B)%nat ->
+    H_DD OP = h_DD N KB (inv_sN ^ 2) gamma w_R (p_w X) ->
+    H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
+    H_tautau OP = h_tautau M KB (inv_sM ^ 2) (p_pi X) (p_mu X) ->
+    U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
+    U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
+    U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
+    U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
+    U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
+    U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
+    INR B * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
+    INR B * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
+    INR B * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
+    INR B * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
+    INR B * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
+    INR B * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
+    S_collective_pair (INR B) OP L +
+    S_AC_exponent N M KB (INR B) inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
+    sumN B (fun b =>
+      S_traj_single_exponent
+        (kw / sqrt (INR B)) (kpi / sqrt (INR B)) (kmu / sqrt (INR B))
+        (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
+    sumN B (fun b =>
+      S_GA_expanded_RHS N M KB
+        (kw / sqrt (INR B)) (Fw b) (yD b) inv_sN gamma
+        (kpi / sqrt (INR B)) (Fpi b)
+        (kmu / sqrt (INR B)) (Fmu b)
+        (ytau b) inv_sM w_R X Xhat).
 Proof.
-  intros B Qww Qwp Qpp dTheta sumLRdR sumLogP.
-  unfold v0025_step06_pair, v0025_step06_ac,
-         v0025_step06_traj_total, v0025_step06_ga.
-  field; lra.
+  intros N M B KB inv_sN inv_sM gamma kw kpi kmu w_R X Xhat
+         yD ytau Fw Fpi Fmu OP L
+         Hpos
+         H_DD_eq H_Dtau_eq H_tautau_eq
+         H_UwD_eq H_Uwtau_eq H_UpiD_eq H_Upitau_eq H_UmuD_eq H_Umutau_eq
+         H_Qww_eq H_Qpipi_eq H_Qmumu_eq H_Qwpi_eq H_Qwmu_eq H_Qpimu_eq.
+  apply eq12_macro_action_three_part_split; assumption.
 Qed.
