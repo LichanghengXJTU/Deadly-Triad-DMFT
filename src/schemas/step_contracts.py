@@ -154,7 +154,8 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
             "stationary distribution q_{mu_n} update dynamically with pi_n."
         ),
         "T": (
-            "Behavior T (Tracked Gaussian behavior): m_{mu,n}(s) = b_mu + (theta_n^mu)^T psi(s) / sqrt(M) with tracking update "
+            "Behavior T tracks the PRE-update actor once per outer step. With the initial intercept separated, "
+            "m_{mu,n}(s) = (1-eta_mu)^n b_mu + (theta_n^mu)^T psi(s) / sqrt(M), theta_0^mu = 0, "
             "theta_{n+1}^mu = theta_n^mu + eta_mu * (theta_n^pi - theta_n^mu), unique gap tau_{n,b} = m_{mu,n}(s_{n,b}) - m_{pi,n}(s_{n,b}), "
             "R_{n,b} = a_{n,b} - m_{pi,n}(s_{n,b}) = tau_{n,b} + sigma_mu * xi_{n,b}, Gaussian ratio rho_{n,b}, and dynamic per-step P_{mu_n}, q_{mu_n}."
         ),
@@ -210,8 +211,9 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
         f"M{idx}: One-step high-dimensional TD residual projection (\\Delta_{{n,b}} with explicit w_n^\\top\\phi(s)/\\sqrt{{N}})"
     )
     idx += 1
+    offset = r"(1-\eta_\mu)^n b_\mu" if spec.behavior == "T" else r"b_\mu"
     eq_order.append(
-        f"M{idx}: Policy fields m_{{\\pi,n}}(s) = (\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{{M}}, m_{{\\mu,n}}(s) = b_\\mu + (\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{{M}}, unique gap \\tau_{{n,b}} = m_{{\\mu,n}}(s_{{n,b}}) - m_{{\\pi,n}}(s_{{n,b}}), and target action residual R_{{n,b}} = a_{{n,b}} - m_{{\\pi,n}}(s_{{n,b}})"
+        f"M{idx}: Policy fields m_{{\\pi,n}}(s) = (\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{{M}}, m_{{\\mu,n}}(s) = {offset} + (\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{{M}}, unique gap \\tau_{{n,b}} = m_{{\\mu,n}}(s_{{n,b}}) - m_{{\\pi,n}}(s_{{n,b}}), and target action residual R_{{n,b}} = a_{{n,b}} - m_{{\\pi,n}}(s_{{n,b}})"
     )
     idx += 1
     eq_order.append(f"M{idx}: Off-policy action importance sampling ratio (\\rho_{{n,b}})")

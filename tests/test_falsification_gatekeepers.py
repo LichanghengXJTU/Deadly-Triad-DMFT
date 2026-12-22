@@ -640,5 +640,36 @@ class TestFalsificationGatekeepers(unittest.TestCase):
             self.assertLess(cov_diff, 1e-10)
 
 
+    def test_behavior_t_carries_only_old_actor_moments(self) -> None:
+        import types
+        import torch
+
+        src = (SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py").read_text()
+        model = types.ModuleType("tracked_gaussian")
+        exec(_bind_skeleton_constants(src, self.catalog.get("V0133")), model.__dict__)
+        device = torch.device("cpu")
+        K = model.build_asymptotic_limiting_gram("G", "psi", device)
+        rate = 0.23
+        solver = model.ClosedGaussianMacroDMFT(
+            model.build_env_model("E2", 0.9, 0.2, 0.85, 1.0, device),
+            K, K, 0.9, 0.2, 0.85, 1.0, 0.15, 0.08, 10, eta_mu_track=rate, Q_particles=256,
+        )
+        actor, beta = slice(128, 256), slice(256, 384)
+        I = torch.eye(solver.D, dtype=torch.float64)
+        carry = rate * I[actor] + (1.0 - rate) * I[beta]
+        for n in range(1, 4):
+            expected_mean = carry @ solver.cbar
+            expected_cov = carry @ solver.Vc @ carry.T
+            self.assertTrue(solver.step())
+            self.assertAlmostEqual(solver.alpha_mu, (1.0 - rate) ** n)
+            torch.testing.assert_close(solver.cbar[beta], expected_mean, atol=1e-12, rtol=0)
+            torch.testing.assert_close(solver.Vc[beta, beta], expected_cov, atol=1e-12, rtol=0)
+            if n == 1:
+                self.assertGreater(solver.Vc[actor, actor].trace().item(), 0.0)
+                self.assertLess(solver.Vc[beta, :].abs().max().item(), 1e-12)
+            else:
+                self.assertGreater(solver.Vc[beta, beta].trace().item(), 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

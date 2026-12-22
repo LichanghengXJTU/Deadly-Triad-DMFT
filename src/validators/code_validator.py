@@ -319,10 +319,14 @@ class ComputeCodeValidator:
                                     if "interest" in rhs_s:
                                         fwork_from_interest = True
                 if uncond_zq_fwork or not fwork_from_interest:
+                    reset_expr = (
+                        "gather_state_vec_gpu(interest_cur, s_work).clone()"
+                        if spec.behavior == "T" else "env_gpu['interest'][s_work].clone()"
+                    )
                     return (
                         False,
                         "[MacroSemantic] FATAL `SAMPLING_MODE == 'T'` TRACE BUG: In `_ngq_functional_pushforward_step`, "
-                        "`F_work` MUST be reset to `env_gpu['interest'][s_work].clone()` at the start of every outer batch "
+                        f"`F_work` MUST be reset to `{reset_expr}` at the start of every outer batch "
                         "(BEFORE the `batch_B` loop) when `SAMPLING_MODE == 'T'` — NEVER carry `F_work = z_q[:, -1].clone()` across outer batches!",
                     )
         return True, "[MacroSemantic] Non-Gaussian Quenched Cramér functional operator AST verified."
@@ -758,6 +762,20 @@ class ComputeCodeValidator:
             f"        batch_B=8, gamma={gam_g}, delta_m={dm_g}, sigma_pi={spi_g}, sigma_mu=1.00,\n"
             f"        eta_w={ew_g}, eta_pi={epi_g}, eta_y=0.15, eta_f=0.08, Q_particles={q_gate}, seed=702612, device_str='cpu'\n"
             "    )\n"
+            # The deterministic offset is outside the state charges. With theta_0 = 0,
+            # beta_1 = 0.9 beta_0, with no random component or cross-covariance.
+            f"    if {spec.behavior == 'T'!r}:\n"
+            "        for side, result in (('micro', r_mic), ('macro', r_mac)):\n"
+            "            first = result['checkpoints'][1]\n"
+            "            offset = S * first['sector_names'].index('theta_mu')\n"
+            "            beta = slice(offset, offset + S)\n"
+            "            mean_err = first['cbar'][beta].abs().max().item()\n"
+            "            cov_err = first['Vc'][beta, :].abs().max().item()\n"
+            f"            norm_err = abs(result['curve'][1]['mu_norm'] - 0.9 * {dm_g})\n"
+            "            assert mean_err < 1e-12 and cov_err < 1e-12 and norm_err < 1e-12, (\n"
+            "                f'{env_nm} {side}: Behavior T must track the pre-update actor. '\n"
+            "                f'First-step beta errors: charge={mean_err:.3e}, covariance={cov_err:.3e}, norm={norm_err:.3e}'\n"
+            "            )\n"
             "    n_last = max(r_mic['checkpoints'].keys())\n"
             "    ck_mic, ck_mac = r_mic['checkpoints'][n_last], r_mac['checkpoints'][n_last]\n"
             "    roles = ck_mic['sector_gram_roles']\n"

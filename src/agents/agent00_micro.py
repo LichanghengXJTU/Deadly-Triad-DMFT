@@ -128,7 +128,10 @@ def run_agent00_micro_equations(
         agent_id=f"Agent00_MicroRLSystem_{spec.config_id}",
         stage="Stage1_MicroscopicEquations",
         role="Initial Microscopic RL Equation System Formulator",
-        system_prompt=SYSTEM_PROMPT_AGENT00,
+        system_prompt=(
+            SYSTEM_PROMPT_AGENT00.replace(r"b_\\mu +", r"(1-\\eta_\\mu)^n b_\\mu +")
+            if spec.behavior == "T" else SYSTEM_PROMPT_AGENT00
+        ),
         input_payload=input_payload,
         validator_fn=_validate,
         model=model,

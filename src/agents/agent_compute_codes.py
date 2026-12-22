@@ -336,6 +336,9 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
         }
 
     micro_ref = _build_micro_runtime_contract(spec)
+    physics = micro_ref["mdp_transition_and_sampling_physics"]
+    if spec.behavior == "T":
+        physics["outer_batch_init"] = physics["outer_batch_init"].replace("Mmu_cur=Mmu_cur", "M_mu=Mmu_cur")
     return {
         "module_globals_and_helpers_available": {
             "constants": (
@@ -357,11 +360,11 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
             "`cmu = z_q[:, off_map['theta_mu']:off_map['theta_mu']+S]` (if `'theta_mu' in off_map`), "
             "`cy = z_q[:, off_map['y']:off_map['y']+S]` (if `'y' in off_map`), "
             "`ceta = z_q[:, off_map['eta']:off_map['eta']+S]` (if `'eta' in off_map`), "
-            "and the final column `z_q[:, -1]` stores the emphatic trace `F` (when `has_trace = ('trace' in (KC_MODE, KA_MODE))`, appended as `F_work.unsqueeze(1)` in `z_next`; CRITICAL: at the start of `_ngq_functional_pushforward_step`, if `SAMPLING_MODE == 'T'` you MUST reset `s_work = torch.randint(0, S, (Q,), dtype=torch.int64, device=device, generator=gen)` and `F_work = env_gpu['interest'][s_work].clone()`, whereas ONLY for `SAMPLING_MODE != 'T'` do you continue from `s_work = s_q.clone()` and `F_work = z_q[:, -1].clone()`!). "
+            "and the final column `z_q[:, -1]` stores the emphatic trace `F` (when `has_trace = ('trace' in (KC_MODE, KA_MODE))`, appended as `F_work.unsqueeze(1)` in `z_next`; CRITICAL: at the start of `_ngq_functional_pushforward_step`, if `SAMPLING_MODE == 'T'` you MUST reset `s_work = torch.randint(0, S, (Q,), dtype=torch.int64, device=device, generator=gen)` and `F_work = gather_state_vec_gpu(interest_cur, s_work).clone()`, whereas ONLY for `SAMPLING_MODE != 'T'` do you continue from `s_work = s_q.clone()` and `F_work = z_q[:, -1].clone()`!). "
             "Mean fields over particles `(Q, S)`: `V_cur = cw @ K_phi`, `Mpi_cur = alpha_pi_e0 + (cpi @ K_psi)`, "
             "`Mmu_cur = alpha_mu * delta_m + (cmu @ K_psi if has_beta else 0.0)` (expand scalar to `full_like(Mpi_cur, ...)`), "
             "`Y_field = (cy @ K_phi) if has_y else None`, `Feta_field = (1.0 + ceta @ K_psi) if has_eta else None` (gather directly for `'learned'`, NO extra `1.0 +`), "
-            "`Fexact_field = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi) if has_exact else None`."
+            "`Fexact_field = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi, M_mu=Mmu_cur, q_override=q_cur) if has_exact else None`."
         ),
         "required_functions": {
             "_cramer_quenched_functional_moments": (
@@ -504,6 +507,17 @@ def run_isolated_macro_dmft_code_agent(
         else "# === END_AGENT_NGQ_QUENCHED_MACRO_SLOT ==="
     )
     macro_sys_prompt = SYSTEM_PROMPT_MACRO_GAUSSIAN_CODE if is_gaussian_route else SYSTEM_PROMPT_MACRO_NGQ_CODE
+
+    if spec.behavior == "T":
+        macro_sys_prompt += (
+            "\nBehavior T uses the pre-batch actor. The locked propagators already track the "
+            "old actor in all moments. Call self._apply_linear_behavior_coupling_on_moments() "
+            "exactly once after propagation for the decaying intercept. Do not mix the new "
+            "actor or its innovation into beta."
+            if is_gaussian_route else
+            "\nBehavior T tracks cpi from the start of the batch. Keep cpi unchanged through "
+            "the inner loop and never use cpi_next or dC_pi in cmu_next."
+        )
 
     final_steps = [
         {
