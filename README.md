@@ -32,15 +32,19 @@ Every configuration is a linear actor-critic system with parameters $X_n = (w_n,
 
 Used whenever no multiplicative emphatic trace is present. The derivation runs: (1) multi-sector MSRJD path generating functional $Z[J]$; (2) Dirac-delta embedding of the update rules; (3) Fourier representation and random-feature current split; (4) quenched Gaussian feature average (36-term bilinear action); (5) collective order parameters $(H, U, Q)$ with $k_c^2 : k_c k_a : k_a^2$ multiplier scaling; (6) conjugate multipliers and the three-part macroscopic action; (7) saddle point with causality $Z[0] = 1$; (8) dual Hubbard-Stratonovich decoupling into effective Langevin dynamics; (9) tilted Gaussian Wick contractions; (10) closed macroscopic evolution. The result is two core equations:
 
-$$
-\textbf{(I) mean dynamics:}\qquad \bar{X}_{n+1}^{\mathrm{macro}} = \bar{X}_n^{\mathrm{macro}} + \bar{b}_n\!\left(\bar{m}_n^{\mathrm{macro}}, C_n^{\mathrm{macro}}\right),
-$$
+**(I) Mean dynamics**
 
-$$
-\textbf{(II) noise covariance:}\qquad P_{n+1}^{\mathrm{macro}} = (I + A_n)\,P_n^{\mathrm{macro}}\,(I + A_n)^{\top} + \Sigma_{n}^{\mathrm{step}}, \qquad A_n = \nabla_{\bar{X}}\,\bar{b}_n,
-$$
+```math
+\bar{X}_{n+1}^{\mathrm{macro}} = \bar{X}_n^{\mathrm{macro}} + \bar{b}_n\!\left(\bar{m}_n^{\mathrm{macro}}, C_n^{\mathrm{macro}}\right)
+```
 
-where $\bar{b}_n$ is the expected per-sample update under the Gaussian field law $\mathcal{N}(\bar{m}_n^{\mathrm{macro}}, C_n^{\mathrm{macro}})$, $\Sigma_n^{\mathrm{step}}$ is the batch-$B$ per-step gradient-noise covariance, and $P_n^{\mathrm{macro}} = \operatorname{Cov}\!\big(\sqrt{N}(X_n - \bar{X}_n)\big)$ is evaluated on the $S$-dimensional Gram subspace through $\lVert P_{ab,n}\rVert_F^2 = \operatorname{tr}(K_a V_{ab,n} K_b V_{ab,n}^{\top})$. Nonlinear observables such as $E[\lVert X_n \rVert_2]$ and $E[J(\pi_n)]$ are integrated over the full Gaussian field law, not evaluated at the mean.
+**(II) Noise covariance**
+
+```math
+P_{n+1}^{\mathrm{macro}} = (I + A_n)\,P_n^{\mathrm{macro}}\,(I + A_n)^{\top} + \Sigma_{n}^{\mathrm{step}}, \qquad A_n = \nabla_{\bar{X}}\,\bar{b}_n,
+```
+
+where $`\bar{b}_n`$ is the expected per-sample update under the Gaussian field law $`\mathcal{N}(\bar{m}_n^{\mathrm{macro}}, C_n^{\mathrm{macro}})`$, $`\Sigma_n^{\mathrm{step}}`$ is the batch-$`B`$ per-step gradient-noise covariance, and $`P_n^{\mathrm{macro}} = \operatorname{Cov}\!\big(\sqrt{N}(X_n - \bar{X}_n)\big)`$ is evaluated on the $`S`$-dimensional Gram subspace through $`\lVert P_{ab,n}\rVert_F^2 = \operatorname{tr}(K_a V_{ab,n} K_b V_{ab,n}^{\top})`$. Nonlinear observables such as $`E[\lVert X_n \rVert_2]`$ and $`E[J(\pi_n)]`$ are integrated over the full Gaussian field law, not evaluated at the mean.
 
 The off-policy weight enters through $\mathbb{E}[\rho^2 \mid \tau] = \frac{\sigma_\mu^2}{\sigma_\pi\sqrt{h}}\, e^{\tau^2/h}$ with $h = 2\sigma_\mu^2 - \sigma_\pi^2$ and mean gap $\tau = m_\mu - m_\pi$. Its Gaussian average is finite only while the gap variance stays below the pole $v_{\mathrm{crit}} = h/2$. Behavior `A` (frozen Gaussian behavior) can reach this pole at a time $T_{\max}$, shown in pink in the figures; when $\sigma_\pi^2 \ge 2\sigma_\mu^2$ the pole is present from the first step ($T_{\max} = 0$). Behavior `B` mixes the target into the behavior policy, $\mu = (1 - \varepsilon)\pi + \varepsilon\mu_0$ with $\varepsilon = 0.25$, which bounds $\rho \le 1/(1-\varepsilon) = 4/3$ and removes this pole entirely.
 
