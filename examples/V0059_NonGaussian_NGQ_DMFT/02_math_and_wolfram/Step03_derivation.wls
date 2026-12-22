@@ -1,0 +1,13 @@
+FhatTrace = Fhat*(Fnext - inext - gamma*rho*Ftr);
+DhatDelta = Dhat*(Delta - reward - gamma*wcur*phiprime/Sqrt[Ndim] + wcur*phicur/Sqrt[Ndim]);
+tauhatTerm = tauhat*(tauvar - bmu - thetamucur*psicur/Sqrt[Mdim] + thetapicur*psicur/Sqrt[Mdim]);
+WhatTerm = What*(wnext - wcur - etaw/Bbatch*Ftr*rho*Delta*phicur/Sqrt[Ndim]);
+PihatTerm = Phat*(thetapinext - thetapicur - etap/Bbatch*fstar*rho*Delta*Ract*psicur/(sigpi^2*Sqrt[Mdim]));
+MuhatTerm = Muhat*(thetamunext - thetamucur);
+StotLHS = FhatTrace + DhatDelta + tauhatTerm + WhatTerm + PihatTerm + MuhatTerm;
+SkinNGQ = What*(wnext - wcur) + Phat*(thetapinext - thetapicur) + Muhat*(thetamunext - thetamucur) + Fhat*(Fnext - inext - gamma*rho*Ftr) + Dhat*(Delta - reward) + tauhat*(tauvar - bmu);
+Jphi = Dhat*wcur - etaw/Bbatch*Ftr*rho*Delta*What;
+Jphiprime = -gamma*Dhat*wcur;
+Jpsi = tauhat*(thetapicur - thetamucur) - etap/(Bbatch*sigpi^2)*fstar*rho*Delta*Ract*Phat;
+SfeatNGQ = Jphi*phicur/Sqrt[Ndim] + Jphiprime*phiprime/Sqrt[Ndim] + Jpsi*psicur/Sqrt[Mdim];
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

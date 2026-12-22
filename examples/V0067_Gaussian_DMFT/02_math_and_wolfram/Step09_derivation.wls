@@ -1,0 +1,16 @@
+DeclarePositive["piVal", "mu0Val", "sigpi"];
+epsmix = 1/4;
+muMix = (1 - epsmix)*piVal + epsmix*mu0Val;
+rhoMix = piVal / muMix;
+p1combined = Simplify[muMix*rhoMix - piVal] + (D[Exp[(1/2)*sigpi^2*t^2], t] /. {t -> 0});
+AssertZero["step09_p1_mixture_radon_nikodym", p1combined];
+leftCeil = (1/(1 - epsmix))*piVal - muMix*(rhoMix^2);
+rightCeil = (epsmix/(1 - epsmix))*piVal*mu0Val/muMix;
+p2combined = Simplify[leftCeil - rightCeil] + ((1/(1 - epsmix)) - 4/3);
+AssertZero["step09_p2_mixture_tight_4_3_ceiling", p2combined];
+mgf2D = Exp[mD*u + mT*v + (1/2)*Cdd*u^2 + Cdt*u*v + (1/2)*Ctt*v^2];
+d2u = D[D[mgf2D, u], u];
+d2uv = D[D[d2u, v], v];
+wickMoment = d2uv /. {u -> 0, v -> 0};
+closedForm = (mD^2 + Cdd)*(mT^2 + Ctt) + 4*mD*mT*Cdt + 2*Cdt^2;
+AssertZero["step09_wick_2d_deg4", Simplify[wickMoment - closedForm]];

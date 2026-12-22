@@ -1,0 +1,14 @@
+tdOrig = wR*phis/Sqrt[Ndim] + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+tdGroup = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Expand[tdOrig - tdGroup]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cp = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kp = Sqrt[Bbatch]*cp;
+Fw = kc*rho*TDDelta*phiSec;
+Fpi = ka*rho*TDDelta*Ract*psiSec/sigpi^2;
+updWa = cw*Fw;
+updWb = kw*kc*rho*TDDelta*phiSec/Sqrt[Bbatch];
+updPia = cp*Fpi;
+updPib = kp*ka*rho*TDDelta*Ract*psiSec/(Sqrt[Bbatch]*sigpi^2);
+AssertZero["step02_force_and_coupling_scaling", Expand[(updWa - updWb) + (updPia - updPib)]];

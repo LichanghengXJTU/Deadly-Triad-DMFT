@@ -1,0 +1,11 @@
+meanWeightedNext = (q1*(z1 + d1) + q2*(z2 + d2) + q3*(z3 + d3))/(q1 + q2 + q3);
+meanAdditive = (q1*z1 + q2*z2 + q3*z3)/(q1 + q2 + q3) + (q1*d1 + q2*d2 + q3*d3)/(q1 + q2 + q3);
+AssertZero["ngq_step10_frechet_mean_evolution", Together[meanWeightedNext - meanAdditive]];
+Zc = {{z1}, {z2}};
+Dc = {{d1}, {d2}};
+Cng = Dot[Zc, Transpose[Dc]];
+outerTotal = Dot[Zc + Dc, Transpose[Zc + Dc]];
+outerZ = Dot[Zc, Transpose[Zc]];
+outerD = Dot[Dc, Transpose[Dc]];
+covResidual = outerTotal - (outerZ + Cng + Transpose[Cng] + outerD);
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[Dot[Transpose[covResidual], covResidual]]]];

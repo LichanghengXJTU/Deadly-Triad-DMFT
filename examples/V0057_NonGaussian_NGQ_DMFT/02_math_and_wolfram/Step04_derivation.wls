@@ -1,0 +1,10 @@
+Kstar = 1 + xs*xsp + deltaSS;
+j1 = (Dhat/Sqrt[Ndim])*wcur;
+j2 = -(etaW*Ftr*rhoTr*Delta*what)/(Bbatch*Sqrt[Ndim]);
+j3 = -(gamma*Dhat*wcur)/Sqrt[Ndim];
+j4 = -(etaPi*rhoTr*Delta*Ract*thetaHatPi)/(Bbatch*Sqrt[Mdim]*sigpi^2);
+j5 = tauHat*thetaPi/Sqrt[Mdim];
+j6 = -tauHat*thetaMu/Sqrt[Mdim];
+ScompactNG = (Kstar/2)*((j1 + j2 + j3)^2 + (j4 + j5 + j6)^2);
+SexplicitNG = (1/2)*(j1*j1 + j2*j2 + j3*j3 + 2*j1*j2 + 2*j1*j3 + 2*j2*j3 + xs*xsp*j1*j1 + xs*xsp*j2*j2 + xs*xsp*j3*j3 + 2*xs*xsp*j1*j2 + 2*xs*xsp*j1*j3 + 2*xs*xsp*j2*j3 + deltaSS*j1*j1 + deltaSS*j2*j2 + deltaSS*j3*j3 + 2*deltaSS*j1*j2 + 2*deltaSS*j1*j3 + 2*deltaSS*j2*j3 + j4*j4 + j5*j5 + j6*j6 + 2*j4*j5 + 2*j4*j6 + 2*j5*j6 + xs*xsp*j4*j4 + xs*xsp*j5*j5 + xs*xsp*j6*j6 + 2*xs*xsp*j4*j5 + 2*xs*xsp*j4*j6 + 2*xs*xsp*j5*j6 + deltaSS*j4*j4 + deltaSS*j5*j5 + deltaSS*j6*j6 + 2*deltaSS*j4*j5 + 2*deltaSS*j4*j6 + 2*deltaSS*j5*j6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

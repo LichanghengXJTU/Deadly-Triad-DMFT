@@ -1,0 +1,11 @@
+DeclarePositive["piVal", "mu0Val", "sigpi"];
+muMix = (1 - epsmix)*piVal + epsmix*mu0Val;
+rhoMix = piVal/muMix;
+AssertZero["step09_p1_mixture_radon_nikodym", Simplify[muMix*rhoMix - piVal]];
+AssertZero["step09_p1_gaussian_score_moment", GaussianExpectation1D[Ract, Ract, 0, sigpi^2]];
+gapCeil = (1/(1 - epsmix))*piVal - muMix*(rhoMix^2);
+gapFormula = (epsmix/(1 - epsmix))*piVal*mu0Val/muMix;
+AssertZero["step09_p2_mixture_tight_4_3_ceiling", Simplify[gapCeil - gapFormula] + ((1/(1 - epsmix) /. {epsmix -> 1/4}) - 4/3)];
+wickDeg4 = WickExpectation2D[Delta^2*tau^2, Delta, tau, mD, mt, Cdd, Cdt, Ctt];
+wickFormula = (mD^2 + Cdd)*(mt^2 + Ctt) + 4*mD*mt*Cdt + 2*Cdt^2;
+AssertZero["step09_wick_2d_deg4", Expand[wickDeg4 - wickFormula]];

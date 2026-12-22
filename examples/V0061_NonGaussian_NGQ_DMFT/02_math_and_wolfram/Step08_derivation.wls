@@ -1,0 +1,18 @@
+DeclarePositive["Hdd", "Htt", "uD", "utau"];
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+quadLHS = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+quadRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[quadLHS - quadRHS]];
+DeclarePositive["aState", "wPart"];
+aState1 = aState;
+aState2 = 1 - aState;
+wPart1 = wPart;
+wPart2 = 1 - wPart;
+mass11 = aState1*wPart1;
+mass12 = aState1*wPart2;
+mass21 = aState2*wPart1;
+mass22 = aState2*wPart2;
+totalMass = mass11 + mass12 + mass21 + mass22;
+unitMass = (aState1 + aState2)*(wPart1 + wPart2);
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[totalMass - unitMass]];

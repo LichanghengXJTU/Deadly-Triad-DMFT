@@ -1,0 +1,10 @@
+wInc = wnext - wn;
+piInc = pinext - pin;
+muInc = munext - mun;
+SfourierLHS = Xhatw*(wInc - cw*rho*Delta*phis) + Xhatpi*(piInc - cpi*fstar*rho*Delta*Rval*psis/sigpi^2) + Xhatmu*muInc + Dhat*(Delta - r - gamma*invSqrtN*wn*phisp + invSqrtN*wn*phis) + That*(tau - bmu - invSqrtM*(thetamu - thetapi)*psis);
+Skin = Xhatw*wInc + Xhatpi*piInc + Xhatmu*muInc + Dhat*(Delta - r) + That*(tau - bmu);
+Jphi = Dhat*invSqrtN*wn - Xhatw*cw*rho*Delta;
+Jphip = -Dhat*gamma*invSqrtN*wn;
+Jpsi = That*invSqrtM*(thetapi - thetamu) - Xhatpi*cpi*fstar*rho*Delta*Rval/sigpi^2;
+SsplitRHS = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - SsplitRHS]];

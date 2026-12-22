@@ -1,0 +1,10 @@
+Gwbase = rho*Delta;
+Gpibase = rho*Delta*Ract/sigpi^2;
+Fwmod = Fcur*Gwbase;
+Fpimod = fstar*Gpibase;
+forceLHS = (Fwmod + Fpimod)*sigpi^2;
+forceRHS = Fcur*rho*Delta*sigpi^2 + fstar*rho*Delta*Ract;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[forceLHS - forceRHS]];
+kestenSquare = (inext + gamma*rho*Fcur)^2;
+kestenExpanded = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[kestenSquare - kestenExpanded]];

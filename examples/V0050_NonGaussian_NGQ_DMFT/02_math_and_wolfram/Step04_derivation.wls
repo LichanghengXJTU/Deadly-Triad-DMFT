@@ -1,0 +1,12 @@
+DeclarePositive["sqN", "sqM", "sigpi", "B", "gamma", "rho", "Del", "Fb", "R", "kzero"];
+a1 = dh/sqN;
+a2 = -etaw*kzero*rho*Del*wh/(B*sqN);
+a3 = -gamma*dh/sqN;
+a4 = -etap*Fb*rho*Del*R/(B*sqM*sigpi^2);
+a5 = tauh/sqM;
+a6 = -tauh/sqM;
+alphacol = {{a1}, {a2}, {a3}, {a4}, {a5}, {a6}};
+Qmat = {{q11, q12, q13, q14, q15, q16}, {q21, q22, q23, q24, q25, q26}, {q31, q32, q33, q34, q35, q36}, {q41, q42, q43, q44, q45, q46}, {q51, q52, q53, q54, q55, q56}, {q61, q62, q63, q64, q65, q66}};
+ScompactNG = I/2*Tr[Dot[Transpose[alphacol], Qmat, alphacol]];
+SexplicitNG = I/2*(a1*q11*a1 + a1*q12*a2 + a1*q13*a3 + a1*q14*a4 + a1*q15*a5 + a1*q16*a6 + a2*q21*a1 + a2*q22*a2 + a2*q23*a3 + a2*q24*a4 + a2*q25*a5 + a2*q26*a6 + a3*q31*a1 + a3*q32*a2 + a3*q33*a3 + a3*q34*a4 + a3*q35*a5 + a3*q36*a6 + a4*q41*a1 + a4*q42*a2 + a4*q43*a3 + a4*q44*a4 + a4*q45*a5 + a4*q46*a6 + a5*q51*a1 + a5*q52*a2 + a5*q53*a3 + a5*q54*a4 + a5*q55*a5 + a5*q56*a6 + a6*q61*a1 + a6*q62*a2 + a6*q63*a3 + a6*q64*a4 + a6*q65*a5 + a6*q66*a6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

@@ -1,0 +1,14 @@
+DeclarePositive["Bbatch", "kw", "kpi", "keta"];
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+ceta = keta/Sqrt[Bbatch];
+Qww = cw^2*Zww/Bbatch;
+Qwp = cw*cpi*Zwp/Bbatch;
+Qpp = cpi^2*Zpp/Bbatch;
+Qee = ceta^2*Zee/Bbatch;
+Lmacro = lHw*Hw + lHp*Hp + lHm*Hm + lHe*He + lUw*Uw + lUp*Up + lUpm*Upm + lUe*Ue + lQww*Qww + lQwp*Qwp + lQpp*Qpp + lQee*Qee;
+Spair = imag/2*Lmacro;
+SAC = SACbase - imag/4*Lmacro;
+StrajSum = TDsum + imag/4*(lHw*Hw + lHp*Hp + lHm*Hm + lHe*He + lUw*Uw + lUp*Up + lUpm*Upm + lUe*Ue + lQww*kw^2*Zww/Bbatch^2 + lQwp*kw*kpi*Zwp/Bbatch^2 + lQpp*kpi^2*Zpp/Bbatch^2 + lQee*keta^2*Zee/Bbatch^2);
+SGAsum = SACbase + TDsum + imag/2*(lHw*Hw + lHp*Hp + lHm*Hm + lHe*He + lUw*Uw + lUp*Up + lUpm*Upm + lUe*Ue + lQww*kw^2*Zww/Bbatch^2 + lQwp*kw*kpi*Zwp/Bbatch^2 + lQpp*kpi^2*Zpp/Bbatch^2 + lQee*keta^2*Zee/Bbatch^2);
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

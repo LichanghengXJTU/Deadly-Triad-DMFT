@@ -1,0 +1,12 @@
+phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun;
+Zsrc = Exp[phaseJ] /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+AssertZero["step01_zero_source_norm", Simplify[Zsrc - 1]];
+DeclarePositive["sigpi", "sigmu", "Lval"];
+piPdf = (1/sigpi)*Exp[-Ract^2/(2*sigpi^2)];
+mu0Pdf = (1/sigmu)*Exp[-(Ract - tau)^2/(2*sigmu^2)];
+Lratio = (sigmu/sigpi)*Exp[-Ract^2/(2*sigpi^2) + (Ract - tau)^2/(2*sigmu^2)];
+epsmix = 1/4;
+resmix = Simplify[piPdf/((1 - epsmix)*piPdf + epsmix*mu0Pdf) - Lratio/((1 - epsmix)*Lratio + epsmix)];
+resceil = Simplify[(1/(1 - epsmix) - Lval/((1 - epsmix)*Lval + epsmix)) - epsmix/((1 - epsmix)*((1 - epsmix)*Lval + epsmix))];
+resbound = Simplify[1/(1 - epsmix) - 4/3];
+AssertZero["step01_mixture_rho_rational_and_4_3_bound", Simplify[resmix + resceil + resbound]];

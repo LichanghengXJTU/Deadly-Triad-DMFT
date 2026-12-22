@@ -1,0 +1,16 @@
+Htt = h22;
+Hdd = h11;
+Hdt = h12;
+uD = u1;
+utau = u2;
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+invQuad = (Transpose[uVec] . Inverse[Hmat] . uVec)[[1, 1]];
+polyQuad = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Together[invQuad - polyQuad]];
+Wprev = {{w11, w12}, {w21, w22}};
+Pmat = {{p11, 1 - p11}, {p21, 1 - p21}};
+onesCol = {{1}, {1}};
+massAfter = Dot[Wprev, Pmat, onesCol];
+massBefore = Dot[Wprev, onesCol];
+AssertZero["ngq_step08_functional_pushforward_mass", Expand[massAfter - massBefore]];

@@ -1,0 +1,12 @@
+DeclarePositive["Ndim","Mdim","sigpi","etaw","etapi","rho","Delta","R","Ftr"];
+ka = 1 + (1/2)*xs;
+kc = Ftr;
+aw = (etaw/Sqrt[Ndim])*kc*rho*Delta;
+api = (etapi/(Sqrt[Mdim]*sigpi^2))*ka*rho*Delta*R;
+QwwA = aw^2;
+QppA = api^2;
+QwpA = aw*api;
+QwwE = (etaw^2/Ndim)*kc^2*(rho*Delta)^2;
+QppE = (etapi^2/(Mdim*sigpi^4))*ka^2*(rho*Delta*R)^2;
+QwpE = (etaw*etapi/(Sqrt[Ndim]*Sqrt[Mdim]*sigpi^2))*kc*ka*(rho*Delta)^2*R;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwA-QwwE)+(QppA-QppE)+(QwpA-QwpE)]];

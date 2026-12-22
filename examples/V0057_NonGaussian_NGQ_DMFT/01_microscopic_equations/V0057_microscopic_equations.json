@@ -1,0 +1,154 @@
+{
+  "config_id": "V0057",
+  "dmft_route": "NGQ_11_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 8,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "theta",
+      "meaning": "behavior policy parameter vector at outer step n"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "state at outer step n and rollout index b"
+    },
+    {
+      "symbol": "s'_{n,b}",
+      "base_root": "s",
+      "meaning": "next state after transition from s_{n,b}"
+    },
+    {
+      "symbol": "a_{n,b}",
+      "base_root": "a",
+      "meaning": "behavior action at outer step n and rollout index b"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standard normal exploration draw"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy Gaussian importance ratio"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual"
+    },
+    {
+      "symbol": "F_{n,b}",
+      "base_root": "F",
+      "meaning": "emphatic followon trace scalar"
+    },
+    {
+      "symbol": "m_{\\pi,n}",
+      "base_root": "m",
+      "meaning": "target actor mean field at outer step n"
+    },
+    {
+      "symbol": "m_{\\mu,n}",
+      "base_root": "m",
+      "meaning": "behavior policy mean field at outer step n"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "unique policy mean gap m_mu - m_pi"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a - m_pi"
+    },
+    {
+      "symbol": "b_\\mu",
+      "base_root": "b",
+      "meaning": "canonical behavior baseline offset 0.3"
+    },
+    {
+      "symbol": "p_0",
+      "base_root": "p",
+      "meaning": "uniform deployment start distribution"
+    },
+    {
+      "symbol": "q_\\mu",
+      "base_root": "q",
+      "meaning": "behavior state occupancy measure"
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "eta",
+      "meaning": "critic learning-rate coefficient"
+    },
+    {
+      "symbol": "\\eta_\\pi",
+      "base_root": "eta",
+      "meaning": "target actor learning-rate coefficient"
+    },
+    {
+      "symbol": "\\eta_\\mu",
+      "base_root": "eta",
+      "meaning": "behavior learning-rate coefficient, frozen at zero"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic vector batch update with emphatic trace multiplier and 1/sqrt(N) scaling",
+      "latex": "w_{n+1} = w_n + \\frac{\\eta_w}{B\\sqrt{N}} \\sum_{b=1}^{B} F_{n,b}\\,\\rho_{n,b}\\,\\Delta_{n,b}\\,\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor vector batch update with 1/sigma_pi^2 score scaling and 1/sqrt(M) scaling",
+      "latex": "\\theta_{n+1}^\\pi = \\theta_n^\\pi + \\frac{\\eta_\\pi}{B\\sqrt{M}} \\sum_{b=1}^{B} \\rho_{n,b}\\,\\Delta_{n,b}\\,\\frac{R_{n,b}}{\\sigma_\\pi^2}\\,\\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Frozen behavior policy parameter vector update",
+      "latex": "\\theta_{n+1}^{\\mu} = \\theta_n^{\\mu},\\;\\eta_\\mu = 0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "Emphatic followon scalar trace recursion",
+      "latex": "F_{n,b+1} = i(s'_{n,b}) + \\gamma\\,\\rho_{n,b}\\,F_{n,b}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "One-step TD residual with 1/sqrt(N) critic value projection",
+      "latex": "\\Delta_{n,b} = r_{n,b} + \\gamma\\,\\frac{w_n^\\top\\phi(s_{n,b+1})}{\\sqrt{N}} - \\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "Policy mean fields, unique gap and target action residual",
+      "latex": "m_{\\pi,n}(s)=(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M},\\;m_{\\mu,n}(s)=b_\\mu+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M},\\;\\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\;R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "eq_id": "M7",
+      "role": "Behavior action draw and off-policy Gaussian importance ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{\\xi_{n,b}^2}{2}\\right),\\;a_{n,b}=m_{\\mu,n}(s_{n,b})+\\sigma_\\mu\\xi_{n,b},\\;\\xi_{n,b}\\sim\\mathcal{N}(0,1)"
+    },
+    {
+      "eq_id": "M8",
+      "role": "Interest function and episodic rollout transition law",
+      "latex": "i(s)=\\frac{(1-\\gamma)p_0(s)}{q_\\mu(s)},\\;p_0(s)=\\frac{1}{S},\\;S=128,\\;s_{n,1}\\sim p_0,\\;s_{n,b+1}=s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+Ptmat = {{phi11, phi12}, {phi21, phi22}};
+KphiMat = Dot[Ptmat, Transpose[Ptmat]];
+cwVec = {{cw1}, {cw2}};
+w1 = phi11*cw1 + phi21*cw2;
+w2 = phi12*cw1 + phi22*cw2;
+Vw1 = phi11*w1 + phi12*w2;
+Vw2 = phi21*w1 + phi22*w2;
+Kphi11 = phi11^2 + phi12^2;
+Kphi12 = phi11*phi21 + phi12*phi22;
+Kphi21 = phi21*phi11 + phi22*phi12;
+Kphi22 = phi21^2 + phi22^2;
+RHS1 = Kphi11*cw1 + Kphi12*cw2;
+RHS2 = Kphi21*cw1 + Kphi22*cw2;
+AssertZero["ngq_step07_kernel_span_projection", Expand[(Vw1 - RHS1)^2 + (Vw2 - RHS2)^2]];

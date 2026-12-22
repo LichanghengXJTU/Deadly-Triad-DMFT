@@ -1,0 +1,12 @@
+DeclarePositive["gam"];
+a1 = amp1;
+a2 = -Ftr*amp2;
+a3 = -gam*amp3;
+a4 = -amp4;
+a5 = amp5;
+a6 = -amp6;
+Gmatrix = {{g11, g12, g13, g14, g15, g16}, {g21, g22, g23, g24, g25, g26}, {g31, g32, g33, g34, g35, g36}, {g41, g42, g43, g44, g45, g46}, {g51, g52, g53, g54, g55, g56}, {g61, g62, g63, g64, g65, g66}};
+avec = {{a1}, {a2}, {a3}, {a4}, {a5}, {a6}};
+ScompactNG = Dot[Transpose[avec], Gmatrix, avec][[1, 1]];
+SexplicitNG = a1*g11*a1 + a1*g12*a2 + a1*g13*a3 + a1*g14*a4 + a1*g15*a5 + a1*g16*a6 + a2*g21*a1 + a2*g22*a2 + a2*g23*a3 + a2*g24*a4 + a2*g25*a5 + a2*g26*a6 + a3*g31*a1 + a3*g32*a2 + a3*g33*a3 + a3*g34*a4 + a3*g35*a5 + a3*g36*a6 + a4*g41*a1 + a4*g42*a2 + a4*g43*a3 + a4*g44*a4 + a4*g45*a5 + a4*g46*a6 + a5*g51*a1 + a5*g52*a2 + a5*g53*a3 + a5*g54*a4 + a5*g55*a5 + a5*g56*a6 + a6*g61*a1 + a6*g62*a2 + a6*g63*a3 + a6*g64*a4 + a6*g65*a5 + a6*g66*a6;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

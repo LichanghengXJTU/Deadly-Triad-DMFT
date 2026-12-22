@@ -1,0 +1,13 @@
+DeclarePositive["Bbatch", "Ndim", "Mdim", "sigpi"];
+lhsTD = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Expand[lhsTD - rhsTD]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etap/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kpi = Sqrt[Bbatch]*cpi;
+keta = Sqrt[Bbatch]*ceta;
+forceCompact = kw*feta*rho*Delta*phis + kpi*fstar*rho*Delta*(Ract/sigpi^2)*psi + keta*(iocc + gamma*rho*feta - fetap)*psip;
+forceScaled = (1/Sqrt[Bbatch])*((etaw/Sqrt[Ndim])*feta*rho*Delta*phis + (etap/Sqrt[Mdim])*fstar*rho*Delta*(Ract/sigpi^2)*psi + (etaf/Sqrt[Mdim])*(iocc + gamma*rho*feta - fetap)*psip);
+AssertZero["step02_force_and_coupling_scaling", Simplify[forceCompact - forceScaled]];

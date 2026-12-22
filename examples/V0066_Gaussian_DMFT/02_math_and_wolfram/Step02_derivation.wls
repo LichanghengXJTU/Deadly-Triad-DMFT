@@ -1,0 +1,18 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "gamma"];
+lhsTD = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[lhsTD - rhsTD]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+FwDirect = etaw/(Bbatch*Sqrt[Ndim])*rho*feta*Delta*phis;
+FwFactor = kw*rho*feta*Delta*phis/Sqrt[Bbatch];
+piCoeff = Ract/sigpi^2;
+FpiDirect = etapi/(Bbatch*Sqrt[Mdim])*rho*feta*Delta*Ract*psiS/sigpi^2;
+FpiFactor = cpi*rho*feta*Delta*psiS*piCoeff;
+etaBracket = iSp + gamma*rho*feta - fetaP;
+FetaDirect = etaf/(Bbatch*Sqrt[Mdim])*etaBracket*psiP;
+FetaFactor = ceta*etaBracket*psiP;
+resForce = Simplify[(FwDirect - FwFactor) + (FpiDirect - FpiFactor) + (FetaDirect - FetaFactor) + (kw - Sqrt[Bbatch]*cw)];
+AssertZero["step02_force_and_coupling_scaling", resForce];

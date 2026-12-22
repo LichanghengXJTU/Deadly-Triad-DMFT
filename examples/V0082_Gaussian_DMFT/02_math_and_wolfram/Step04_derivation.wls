@@ -1,0 +1,10 @@
+DeclarePositive["Kvar"];
+mgfLHS = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
+mgfRHS = Exp[(1/2)*Kvar*Jcurr^2];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[mgfLHS - mgfRHS]];
+Kmat = {{Koneone, Konetwo, Konethree, Konefour}, {Konetwo, Ktwotwo, Ktwothree, Ktwofour}, {Konethree, Ktwothree, Kthreethree, Kthreefour}, {Konefour, Ktwofour, Kthreefour, Kfourfour}};
+Jvec = {{Jone}, {Jtwo}, {Jthree}, {Jfour}};
+Qform = Dot[Transpose[Jvec], Kmat, Jvec];
+Scompact = -(1/2)*Qform[[1, 1]];
+Sexplicit = -(1/2)*(Koneone*Jone^2 + Ktwotwo*Jtwo^2 + Kthreethree*Jthree^2 + Kfourfour*Jfour^2 + 2*Konetwo*Jone*Jtwo + 2*Konethree*Jone*Jthree + 2*Konefour*Jone*Jfour + 2*Ktwothree*Jtwo*Jthree + 2*Ktwofour*Jtwo*Jfour + 2*Kthreefour*Jthree*Jfour);
+AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

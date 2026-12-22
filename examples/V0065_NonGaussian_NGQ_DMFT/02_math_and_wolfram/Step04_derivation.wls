@@ -1,0 +1,16 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch"];
+feta = 1 + etaVec*Psi/ Sqrt[Mdim];
+fetaNext = 1 + etaVecNext*PsiNext/ Sqrt[Mdim];
+Hmult = inext + gamma*rho*feta - fetaNext;
+j1 = Dhat*wn/Sqrt[Ndim];
+j2 = -etaW*feta*rho*Delt*What/(Bbatch*Sqrt[Ndim]);
+j3 = -gamma*Dhat*wn/Sqrt[Ndim];
+j4 = -That*(thMu - thPi)/Sqrt[Mdim];
+j5 = -etaPi*Ftr*rho*Delt*Ract*Xhatpi/(Bbatch*Sqrt[Mdim]);
+j6 = -etaF*Hmult*Xhateta/(Bbatch*Sqrt[Mdim]);
+Jvec = {{j1}, {j2}, {j3}, {j4}, {j5}, {j6}};
+Kmat = {{K11, K12, K13, K14, K15, K16}, {K21, K22, K23, K24, K25, K26}, {K31, K32, K33, K34, K35, K36}, {K41, K42, K43, K44, K45, K46}, {K51, K52, K53, K54, K55, K56}, {K61, K62, K63, K64, K65, K66}};
+Bilin = Dot[Transpose[Jvec], Kmat, Jvec];
+ScompactNG = (-1/2)*Bilin[[1, 1]];
+SexplicitNG = (-1/2)*(j1*K11*j1 + j1*K12*j2 + j1*K13*j3 + j1*K14*j4 + j1*K15*j5 + j1*K16*j6 + j2*K21*j1 + j2*K22*j2 + j2*K23*j3 + j2*K24*j4 + j2*K25*j5 + j2*K26*j6 + j3*K31*j1 + j3*K32*j2 + j3*K33*j3 + j3*K34*j4 + j3*K35*j5 + j3*K36*j6 + j4*K41*j1 + j4*K42*j2 + j4*K43*j3 + j4*K44*j4 + j4*K45*j5 + j4*K46*j6 + j5*K51*j1 + j5*K52*j2 + j5*K53*j3 + j5*K54*j4 + j5*K55*j5 + j5*K56*j6 + j6*K61*j1 + j6*K62*j2 + j6*K63*j3 + j6*K64*j4 + j6*K65*j5 + j6*K66*j6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

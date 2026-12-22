@@ -1,0 +1,11 @@
+DeclarePositive["Ndim", "Mdim", "p11", "p12", "p21", "p22", "q11", "q12", "q21", "q22", "cw1", "cw2", "cp1", "cp2"];
+Kphi = {{(p11*p11 + p12*p12)/Ndim, (p11*p21 + p12*p22)/Ndim}, {(p21*p11 + p22*p12)/Ndim, (p21*p21 + p22*p22)/Ndim}};
+cwVec = {{cw1}, {cw2}};
+VwLHS = {{cw1*Kphi[[1, 1]] + cw2*Kphi[[1, 2]]}, {cw1*Kphi[[2, 1]] + cw2*Kphi[[2, 2]]}};
+VwRHS = Dot[Kphi, cwVec];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - VwRHS]];
+Kpsi = {{(q11*q11 + q12*q12)/Mdim, (q11*q21 + q12*q22)/Mdim}, {(q21*q11 + q22*q12)/Mdim, (q21*q21 + q22*q22)/Mdim}};
+cpVec = {{cp1}, {cp2}};
+mpiLHS = {{cp1*Kpsi[[1, 1]] + cp2*Kpsi[[1, 2]]}, {cp1*Kpsi[[2, 1]] + cp2*Kpsi[[2, 2]]}};
+mpiRHS = Dot[Kpsi, cpVec];
+AssertZero["ngq_step07_kernel_span_projection_pi", Simplify[mpiLHS - mpiRHS]];

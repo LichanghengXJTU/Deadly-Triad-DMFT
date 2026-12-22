@@ -1,0 +1,12 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "etaw", "etapi", "gamma"];
+Uw = etaw/Bbatch*rho*dlt*phi/Sqrt[Ndim];
+Upi = etapi/(Bbatch*sigpi^2)*Ftr*rho*dlt*Ract*psi/Sqrt[Mdim];
+QDelta = r + gamma*wcur*phip/Sqrt[Ndim] - wcur*phi/Sqrt[Ndim];
+rhoVal = sigmu/sigpi*Exp[-Ract^2/(2*sigpi^2) + xi^2/2];
+StotLHS = wHat*(wnext - wcur - Uw) + thPiHat*(thPiNext - thPiCur - Upi) + thMuHat*(thMuNext - thMuCur) + DltHat*(dlt - QDelta) + rhoHat*(rho - rhoVal) + Fhat*(Fnext - inext - gamma*rho*Ftr) + RHat*(Ract - a + thPiCur*psi/Sqrt[Mdim]);
+Jphi = DltHat*wcur/Sqrt[Ndim] - etaw/(Bbatch*Sqrt[Ndim])*rho*dlt*wHat;
+Jphip = -gamma*DltHat*wcur/Sqrt[Ndim];
+Jpsi = RHat*thPiCur/Sqrt[Mdim] - etapi/(Bbatch*sigpi^2*Sqrt[Mdim])*Ftr*rho*dlt*Ract*thPiHat;
+SfeatNGQ = Jphi*phi + Jphip*phip + Jpsi*psi;
+SkinNGQ = wHat*(wnext - wcur) + thPiHat*(thPiNext - thPiCur) + thMuHat*(thMuNext - thMuCur) + DltHat*(dlt - r) + rhoHat*(rho - rhoVal) + Fhat*(Fnext - inext - gamma*rho*Ftr) + RHat*(Ract - a);
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

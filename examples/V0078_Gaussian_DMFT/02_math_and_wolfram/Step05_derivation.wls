@@ -1,0 +1,11 @@
+yvec = {{zD}, {zt}, {Fw}, {Fp}, {Fm}, {Fe}};
+Cmat = {{HDD, HDt, UwD, UpD, UmD, UeD}, {HDt, Htt, Uwt, Upt, Umt, Uet}, {UwD, Uwt, Qww, Qwp, Qwm, Qwe}, {UpD, Upt, Qwp, Qpp, Qpm, Qpe}, {UmD, Umt, Qwm, Qpm, Qmm, Qme}, {UeD, Uet, Qwe, Qpe, Qme, Qee}};
+bilform = Dot[Transpose[yvec], Cmat, yvec];
+Scompact = -(1/2)*bilform[[1, 1]];
+Sgrouped = -(1/2)*(HDD*zD^2 + 2*HDt*zD*zt + Htt*zt^2 + 2*(UwD*zD*Fw + Uwt*zt*Fw + UpD*zD*Fp + Upt*zt*Fp + UmD*zD*Fm + Umt*zt*Fm + UeD*zD*Fe + Uet*zt*Fe) + Qww*Fw^2 + 2*Qwp*Fw*Fp + 2*Qwm*Fw*Fm + 2*Qwe*Fw*Fe + Qpp*Fp^2 + 2*Qpm*Fp*Fm + 2*Qpe*Fp*Fe + Qmm*Fm^2 + 2*Qme*Fm*Fe + Qee*Fe^2);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+forcevec = {{kc*Gw}, {ka*Gp}, {epsf}};
+Qmat = Dot[forcevec, Transpose[forcevec]];
+qLHS = Qmat[[1, 1]] + Qmat[[1, 2]] + Qmat[[2, 2]] + Qmat[[1, 3]] + Qmat[[3, 3]];
+qRHS = kc^2*Gw^2 + kc*ka*Gw*Gp + ka^2*Gp^2 + kc*Gw*epsf + epsf^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[qLHS - qRHS]];

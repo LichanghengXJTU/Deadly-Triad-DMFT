@@ -1,0 +1,18 @@
+tdLeft = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdRight = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdLeft - tdRight]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+kw = Sqrt[Bbatch]*cw;
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ka = 1;
+rho = rhos;
+Delta = Deltas;
+R = Rs;
+sigpi = sigpis;
+Fw = kc*rho*Delta*phis;
+Fpi = ka*rho*Delta*R*psis/sigpi^2;
+dwExpanded = cw*Fw;
+dpiExpanded = cpi*Fpi;
+dwKw = kw*(Fw/Sqrt[Bbatch]);
+dpiFactored = etapi*rho*Delta*R*psis/(Bbatch*Sqrt[Mdim]*sigpi^2);
+AssertZero["step02_force_and_coupling_scaling", Simplify[(dwExpanded + dpiExpanded) - (dwKw + dpiFactored)]];

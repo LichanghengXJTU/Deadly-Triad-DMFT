@@ -1,0 +1,14 @@
+DeclarePositive["kc", "ka", "Gw", "Gp"];
+Phi = {{xw}, {xt}};
+HatPhi = {{xhatw}, {xhatt}};
+Hmat = {{hDD, hDt}, {hDt, htt}};
+Qmat2 = {{qww, qwp}, {qwp, qpp}};
+Uvec = {{uwD}, {0}};
+Scompact = -(1/2)*Dot[Transpose[Phi], Hmat, Phi] + Dot[Transpose[Phi], Uvec] - (1/2)*Dot[Transpose[HatPhi], Qmat2, HatPhi];
+Sgrouped = -(1/2)*(hDD*xw^2 + 2*hDt*xw*xt + htt*xt^2) + uwD*xw - (1/2)*(qww*xhatw^2 + 2*qwp*xhatw*xhatt + qpp*xhatt^2);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Fvec = {{kc*Gw}, {ka*Gp}, {epsf}};
+Qmat3 = {{qww, qwp, qwe}, {qwp, qpp, qpe}, {qwe, qpe, qee}};
+Qquad = Dot[Transpose[Fvec], Qmat3, Fvec];
+Qblocks = kc^2*Gw^2*qww + 2*kc*ka*Gw*Gp*qwp + 2*kc*epsf*Gw*qwe + ka^2*Gp^2*qpp + 2*ka*epsf*Gp*qpe + epsf^2*qee;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qquad - Qblocks]];

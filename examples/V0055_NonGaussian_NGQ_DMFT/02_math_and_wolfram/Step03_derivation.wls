@@ -1,0 +1,11 @@
+fStar = dStar/qMu;
+rhoV = (sigMu/sigPi)*Exp[-Ract^2/(2*sigPi^2) + xiV^2/2];
+Fw = fStar*rhoV*DeltaV;
+Fpi = Ftr*rhoV*DeltaV*Ract/(sigPi^2);
+Jphi = Dhat*wcur/Sqrt[Ndim] - etaW*what*Fw/(Bbatch*Sqrt[Ndim]);
+Jphip = -gamma*Dhat*wcur/Sqrt[Ndim];
+Jpsi = (That*(thcurPi - thcurMu) - etaPi*hatPi*Fpi/Bbatch)/Sqrt[Mdim];
+StotLHS = Fhat*(Fnext - iNext - gamma*rhoV*Ftr) + Dhat*(DeltaV - rV - gamma*wcur*phiNext/Sqrt[Ndim] + wcur*phiCur/Sqrt[Ndim]) + That*(tauV - bmu - thcurMu*psiV/Sqrt[Mdim] + thcurPi*psiV/Sqrt[Mdim]) + what*(wnext - wcur - etaW*Fw*phiCur/(Bbatch*Sqrt[Ndim])) + hatPi*(thnextPi - thcurPi - etaPi*Fpi*psiV/(Bbatch*Sqrt[Mdim])) + hatMu*(thnextMu - thcurMu);
+SkinNGQ = Fhat*(Fnext - iNext - gamma*rhoV*Ftr) + Dhat*(DeltaV - rV) + That*(tauV - bmu) + what*(wnext - wcur) + hatPi*(thnextPi - thcurPi) + hatMu*(thnextMu - thcurMu);
+SfeatNGQ = Jphi*phiCur + Jphip*phiNext + Jpsi*psiV;
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

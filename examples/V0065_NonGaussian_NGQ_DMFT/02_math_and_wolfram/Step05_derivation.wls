@@ -1,0 +1,10 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi"];
+feta = 1 + etaVec*Psi/Sqrt[Mdim];
+fetaNext = 1 + etaVecNext*PsiNext/Sqrt[Mdim];
+Hmult = inext + gamma*rho*feta - fetaNext;
+Ucoef = rho*Delt;
+Fw = feta*Ucoef;
+Fpi = Ftr*Ucoef*Ract/sigpi^2;
+Feta = Hmult;
+diff = (Fw^2 - feta^2*rho^2*Delt^2) + (Fw*Fpi - feta*Ftr*rho^2*Delt^2*Ract/sigpi^2) + (Fpi^2 - Ftr^2*rho^2*Delt^2*Ract^2/sigpi^4) + (Feta^2 - (inext + gamma*rho*feta - fetaNext)^2) + (Fw*Feta - feta*rho*Delt*(inext + gamma*rho*feta - fetaNext)) + (Fpi*Feta - Ftr*rho*Delt*Ract*(inext + gamma*rho*feta - fetaNext)/sigpi^2);
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[diff]];

@@ -1,0 +1,15 @@
+DeclarePositive["kc", "ka", "Fb", "Fbp", "aw", "awp", "ap", "app"];
+QwwGrouped = kc^2*(aw*awp*Dbb);
+QppGrouped = ka^2*(Fb*Fbp*ap*app*Dbb);
+QwpGrouped = kc*ka*(Fbp*aw*app*Dbb);
+cw = kc*aw;
+cwp = kc*awp;
+QwwDirect = cw*cwp*Dbb;
+cp = ka*Fb*ap;
+cpp = ka*Fbp*app;
+QppDirect = cp*cpp*Dbb;
+cws = kc*aw;
+cpCross = ka*Fbp*app;
+QwpDirect = cws*cpCross*Dbb;
+diffTraceQ = Expand[(QwwDirect - QwwGrouped) + (QppDirect - QppGrouped) + (QwpDirect - QwpGrouped)];
+AssertZero["ngq_step05_trace_Q_order_params", diffTraceQ];

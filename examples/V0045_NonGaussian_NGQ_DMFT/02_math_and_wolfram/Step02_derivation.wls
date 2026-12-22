@@ -1,0 +1,11 @@
+DeclarePositive["sigpi", "Ndim", "Mdim"];
+kc = 1;
+ka = Ftrace;
+GwBase = rho*dlt;
+GpiBase = rho*dlt*Ract/sigpi^2;
+forceLHS = rho*dlt*(kc*phiX/Sqrt[Ndim] + ka*Ract*psiX/(sigpi^2*Sqrt[Mdim]));
+forceRHS = kc*GwBase*phiX/Sqrt[Ndim] + ka*GpiBase*psiX/Sqrt[Mdim];
+AssertZero["ngq_step02_trace_force_factorization", Simplify[forceLHS - forceRHS]];
+kestenLHS = (inext + gamma*rho*Fcur)^2;
+kestenRHS = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[kestenLHS - kestenRHS]];

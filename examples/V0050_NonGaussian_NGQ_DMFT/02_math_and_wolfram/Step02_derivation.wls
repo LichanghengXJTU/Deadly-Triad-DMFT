@@ -1,0 +1,13 @@
+DeclarePositive["rho", "Delta", "Ract", "sigpi", "kc", "ka", "inext", "gamma", "Fcur"];
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+traceCrit = kc*Gw;
+traceActor = ka*Gpi;
+directCrit = kc*rho*Delta;
+directActor = ka*rho*Delta*Ract/sigpi^2;
+critFactorDiff = Expand[traceCrit - directCrit];
+actorFactorDiff = Expand[traceActor - directActor];
+AssertZero["ngq_step02_trace_force_factorization", Expand[critFactorDiff + sigpi^2*actorFactorDiff]];
+kestenSquare = (inext + gamma*rho*Fcur)^2;
+kestenExpanded = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[kestenSquare - kestenExpanded]];

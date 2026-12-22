@@ -1,0 +1,10 @@
+Gmat = {{Hww, Hwp, Uww, Uwp}, {Hwp, Hpp, Uwp, Upp}, {Uww, Uwp, Rww, Rwp}, {Uwp, Upp, Rwp, Rpp}};
+Cvec = {{pw}, {pp}, {-fw}, {-fp}};
+Cquad = Dot[Transpose[Cvec], Gmat, Cvec];
+Scompact = -(1/2)*Cquad[[1, 1]];
+Sgrouped = -(1/2)*(Hww*pw^2 + 2*Hwp*pw*pp + Hpp*pp^2 - 2*Uww*pw*fw - 2*Uwp*pw*fp - 2*Uwp*pp*fw - 2*Upp*pp*fp + 2*Rwp*fw*fp + Rww*fw^2 + Rpp*fp^2);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qbase = Fw^2 + 2*Fw*Fpi + Fpi^2 + Feta^2;
+Qsub = Expand[Qbase /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> Geta}];
+Qblocks = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2 + Geta^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsub - Qblocks]];

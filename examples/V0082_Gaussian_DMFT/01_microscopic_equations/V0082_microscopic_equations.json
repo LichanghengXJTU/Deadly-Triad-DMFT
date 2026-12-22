@@ -1,0 +1,105 @@
+{
+  "config_id": "V0082",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu",
+    "eta"
+  ],
+  "equation_count": 7,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step high-dimensional TD residual projected with 1/sqrt(N)"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio with tight upper bound 4/3"
+    },
+    {
+      "symbol": "f_{\\eta,n}(s)",
+      "base_root": "f",
+      "meaning": "learned state multiplier with explicit 1+ baseline offset and 1/sqrt(M) scaling"
+    },
+    {
+      "symbol": "i_n(s)",
+      "base_root": "i",
+      "meaning": "state interest function (1-gamma) p_0(s) / q_{\\mu_n}(s)"
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Gaussian likelihood ratio before mixture normalization retaining sigma_mu/sigma_pi"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "unique policy mean gap m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a_{n,b} - m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "policy mean field with 1/sqrt(M) scaling"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "baseline mean field with offset b_mu and 1/sqrt(M) scaling"
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "dynamic per-step stationary behavior distribution"
+    },
+    {
+      "symbol": "P_{\\mu_n}",
+      "base_root": "P",
+      "meaning": "dynamic per-step behavior kernel"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update with 1/sqrt(N) scaling and learned multiplier",
+      "latex": "w_{n+1} = w_n + \\frac{\\eta_w}{B\\sqrt{N}} \\sum_{b=1}^{B} f_{\\eta,n}(s_{n,b}) \\rho_{n,b} \\Delta_{n,b} \\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update with 1/sigma_pi^2 score scaling and 1/sqrt(M) scaling",
+      "latex": "\\theta_{n+1}^{\\pi} = \\theta_n^{\\pi} + \\frac{\\eta_\\pi}{B\\sqrt{M}} \\sum_{b=1}^{B} f_{\\eta,n}(s_{n,b}) \\rho_{n,b} \\Delta_{n,b} \\frac{R_{n,b}}{\\sigma_\\pi^2} \\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update with frozen baseline and mixture kernel",
+      "latex": "\\theta_{n+1}^{\\mu} = \\theta_n^{\\mu}, \\quad \\eta_\\mu = 0, \\quad \\mu_n(a\\mid s) = (1-\\varepsilon)\\pi_n(a\\mid s) + \\varepsilon\\mu_0(a\\mid s), \\quad \\varepsilon = 0.25, \\quad P_{\\mu_n} = (1-\\varepsilon)P_{\\pi_n} + \\varepsilon P_{\\mu_0}"
+    },
+    {
+      "eq_id": "M4",
+      "role": "Learned emphatic state-multiplier update with explicit f_eta baseline offset",
+      "latex": "f_{\\eta,n}(s) = 1 + \\frac{\\eta_n^\\top \\psi(s)}{\\sqrt{M}}, \\quad p_0(s) = \\frac{1}{S}, \\quad S=128, \\quad i_n(s) = \\frac{(1-\\gamma) p_0(s)}{q_{\\mu_n}(s)}, \\quad \\eta_{n+1} = \\eta_n + \\frac{\\eta_f}{B\\sqrt{M}} \\sum_{b=1}^{B} \\left( i_n(s'_{n,b}) + \\gamma \\rho_{n,b} f_{\\eta,n}(s_{n,b}) - f_{\\eta,n}(s'_{n,b}) \\right) \\psi(s'_{n,b})"
+    },
+    {
+      "eq_id": "M5",
+      "role": "One-step high-dimensional TD residual projection with explicit w_n^top phi/sqrt(N)",
+      "latex": "\\Delta_{n,b} = r_{n,b} + \\gamma \\frac{w_n^\\top \\phi(s'_{n,b})}{\\sqrt{N}} - \\frac{w_n^\\top \\phi(s_{n,b})}{\\sqrt{N}}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "Policy mean fields, unique policy gap, and target action residual",
+      "latex": "m_{\\pi,n}(s) = \\frac{(\\theta_n^\\pi)^\\top \\psi(s)}{\\sqrt{M}}, \\quad m_{\\mu,n}(s) = b_\\mu + \\frac{(\\theta_n^\\mu)^\\top \\psi(s)}{\\sqrt{M}}, \\quad b_\\mu = 0.3, \\quad \\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b}), \\quad R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "eq_id": "M7",
+      "role": "Off-policy action importance sampling ratio with variance prefactor and tight bound",
+      "latex": "L_{n,b} = \\frac{\\sigma_\\mu}{\\sigma_\\pi} \\exp\\left( -\\frac{R_{n,b}^2}{2\\sigma_\\pi^2} + \\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2} \\right), \\quad \\rho_{n,b} = \\frac{L_{n,b}}{(1-\\varepsilon)L_{n,b}+\\varepsilon}, \\quad 0 < \\rho_{n,b} \\le \\frac{1}{1-\\varepsilon} = \\frac{4}{3}"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+DeclarePositive["sqN", "sqM", "sigpi", "B"];
+cw = etaw/(B*sqN);
+cp = etap/(B*sqM);
+Ract = sigmu*xi + tau;
+Jphi = dh*wcur/sqN - cw*k0*rho*Del*wh;
+Jphip = -gamma*dh*wcur/sqN;
+Jpsi = -cp*Fcur*rho*Del*Ract/sigpi^2*thpih + tauh*(thpi - thmu)/sqM;
+SfeatNGQ = Jphi*phis + Jphip*phip + Jpsi*psis;
+SkinNGQ = wh*(Wnext - Wcur) + thpih*(TpiNext - TpiCur) + thmuh*(TmuNext - TmuCur) + dh*(Del - r) + fh*(Fnext - inext - gamma*rho*Fcur) + tauh*(tau - bmu);
+StotLHS = wh*(Wnext - Wcur) + thpih*(TpiNext - TpiCur) + thmuh*(TmuNext - TmuCur) + dh*(Del - (r + gamma*wcur*phip/sqN - wcur*phis/sqN)) + fh*(Fnext - inext - gamma*rho*Fcur) + tauh*(tau - (bmu + thmu*psis/sqM) + thpi*psis/sqM) - wh*cw*k0*rho*Del*phis - thpih*cp*Fcur*rho*Del*Ract/sigpi^2*psis;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

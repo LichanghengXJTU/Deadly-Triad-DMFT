@@ -1,0 +1,18 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "etaw", "etapi", "gam", "rho"];
+wDyn = whatDw;
+piDyn = hatThetapiDtheta;
+muDyn = hatThetamuDtheta;
+traceTermRaw = Fhat*(Fnext - inext - gam*rho*Ftr);
+deltaKinRaw = Dhat*(DeltaVal - rew);
+tauKinRaw = tauhat*(taucur - bmu);
+critRaw = -(etaw/(Bbatch*Sqrt[Ndim]))*Ftr*rho*DeltaVal*whatPhi;
+actorRaw = -(etapi/(Bbatch*Sqrt[Mdim]))*k0*rho*DeltaVal*Ract*hatThetapiPsi/sigpi^2;
+deltaFeatRaw = Dhat*wPhi/Sqrt[Ndim] - gam*Dhat*wPhiPrime/Sqrt[Ndim];
+tauFeatRaw = tauhat*(thetapiPsi - thetamuPsi)/Sqrt[Mdim];
+StotLHS = wDyn + piDyn + muDyn + traceTermRaw + deltaKinRaw + tauKinRaw + critRaw + actorRaw + deltaFeatRaw + tauFeatRaw;
+SkinNGQ = wDyn + piDyn + muDyn + traceTermRaw + deltaKinRaw + tauKinRaw;
+JphiDot = Dhat*wPhi/Sqrt[Ndim] - etaw*Ftr*rho*DeltaVal*whatPhi/(Bbatch*Sqrt[Ndim]);
+JphipDot = -gam*Dhat*wPhiPrime/Sqrt[Ndim];
+JpsiDot = -(etapi*k0*rho*DeltaVal*Ract*hatThetapiPsi)/(Bbatch*Sqrt[Mdim]*sigpi^2) + tauhat*(thetapiPsi - thetamuPsi)/Sqrt[Mdim];
+SfeatNGQ = JphiDot + JphipDot + JpsiDot;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

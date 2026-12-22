@@ -1,0 +1,15 @@
+w1 = 1 - alpha;
+w2 = alpha;
+z1 = z10;
+z2 = z20;
+dz1 = d10;
+dz2 = d20;
+lhsMean = w1*(z1 + dz1) + w2*(z2 + dz2);
+rhsMean = (w1*z1 + w2*z2) + (w1*dz1 + w2*dz2);
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[lhsMean - rhsMean]];
+Zmat = {{z11, z12}, {z21, z22}};
+Dmat = {{d11, d12}, {d21, d22}};
+Cmat = Dot[Zmat, Transpose[Dmat]];
+lhsCov = Dot[Zmat + Dmat, Transpose[Zmat + Dmat]];
+rhsCov = Dot[Zmat, Transpose[Zmat]] + Cmat + Transpose[Cmat] + Dot[Dmat, Transpose[Dmat]];
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[lhsCov - rhsCov]];

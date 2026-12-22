@@ -1,0 +1,10 @@
+DeclarePositive["Ndim","Mdim"];
+PhiMat = {{ph11, ph12}, {ph21, ph22}};
+cwVec = {{cw1}, {cw2}};
+wVec = (1/Sqrt[Ndim])*Dot[Transpose[PhiMat], cwVec];
+VwLHS = (1/Sqrt[Ndim])*Dot[PhiMat, wVec];
+Kphi = (1/Ndim)*Dot[PhiMat, Transpose[PhiMat]];
+VwRHS = Dot[Kphi, cwVec];
+VwDiff = VwLHS - VwRHS;
+VwNormSq = Dot[Transpose[VwDiff], VwDiff];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwNormSq[[1,1]]]];

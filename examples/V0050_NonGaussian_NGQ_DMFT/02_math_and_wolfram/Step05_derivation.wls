@@ -1,0 +1,10 @@
+DeclarePositive["kc", "ka", "cw", "cp", "Ndim", "Mdim", "Bbatch"];
+QwwPair = ((kc*cw)/(Bbatch*Sqrt[Ndim]))*((kc*cw)/(Bbatch*Sqrt[Ndim]));
+QppPair = ((ka*cp)/(Bbatch*Sqrt[Mdim]))*((ka*cp)/(Bbatch*Sqrt[Mdim]));
+QwpPair = ((kc*cw)/(Bbatch*Sqrt[Ndim]))*((ka*cp)/(Bbatch*Sqrt[Mdim]));
+QwwGroup = kc^2*cw^2/(Bbatch^2*Ndim);
+QppGroup = ka^2*cp^2/(Bbatch^2*Mdim);
+QwpGroup = kc*ka*cw*cp/(Bbatch^2*Sqrt[Ndim]*Sqrt[Mdim]);
+LHStraceQ = QwwPair + QppPair + QwpPair;
+RHStraceQ = QwwGroup + QppGroup + QwpGroup;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[LHStraceQ - RHStraceQ]];

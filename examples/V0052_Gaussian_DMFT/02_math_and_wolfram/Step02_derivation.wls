@@ -1,0 +1,16 @@
+DeclarePositive["Bbatch", "Ndim", "Mdim", "sigpi"];
+phis = {{phi1}, {phi2}};
+phisp = {{phi1p}, {phi2p}};
+wn = {{wn1}, {wn2}};
+wR = {{wr1}, {wr2}};
+tdL = Dot[Transpose[wR], phis]/Sqrt[Ndim] + gamma*Dot[Transpose[wn], phisp]/Sqrt[Ndim] - Dot[Transpose[wn], phis]/Sqrt[Ndim];
+tdR = (Dot[Transpose[wR - wn], phis] + gamma*Dot[Transpose[wn], phisp])/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdL - tdR]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kpi = Sqrt[Bbatch]*cpi;
+Fw = kc*rho*Deltab*phisv;
+Fpi = ka*rho*Deltab*Ract*psisv/sigpi^2;
+scalingResidual = (kw - etaw/Sqrt[Bbatch*Ndim]) + (kpi - etapi/Sqrt[Bbatch*Mdim]) + (cw*Fw - etaw*kc*rho*Deltab*phisv/(Bbatch*Sqrt[Ndim])) + (cpi*Fpi - etapi*ka*rho*Deltab*Ract*psisv/(Bbatch*Sqrt[Mdim]*sigpi^2));
+AssertZero["step02_force_and_coupling_scaling", Simplify[scalingResidual]];

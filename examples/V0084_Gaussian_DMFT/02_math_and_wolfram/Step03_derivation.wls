@@ -1,0 +1,12 @@
+DeclarePositive["Ndim", "Mdim", "sigpi", "Bbatch", "etaw", "etapi", "gamma", "kZero"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+invSN = 1/Sqrt[Ndim];
+invSM = 1/Sqrt[Mdim];
+SfourierLHS = Ii*(What*(wNext - wCur - cw*rho*DeltaI*phis) + Pihat*(thPiNext - thPiCur - cpi*kZero*rho*DeltaI*RI*psis/sigpi^2) + Muhat*(thMuNext - thMuCur) + Dhat*(DeltaI - rStep - gamma*wCur*phisp*invSN + wCur*phis*invSN) + That*(tauI - bmu - thMuCur*psis*invSM + thPiCur*psis*invSM) + Rhat*(RI - aStep + thPiCur*psis*invSM));
+Skin = Ii*(What*(wNext - wCur) + Pihat*(thPiNext - thPiCur) + Muhat*(thMuNext - thMuCur) + Dhat*(DeltaI - rStep) + That*(tauI - bmu) + Rhat*(RI - aStep));
+Jphi = Ii*(Dhat*wCur*invSN - cw*rho*DeltaI*What);
+Jphip = Ii*(-gamma*Dhat*wCur*invSN);
+Jpsi = Ii*(-cpi*kZero*rho*DeltaI*RI*Pihat/sigpi^2 + That*(thPiCur - thMuCur)*invSM + Rhat*thPiCur*invSM);
+Sfolded = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - Sfolded]];

@@ -1,0 +1,12 @@
+DeclarePositive["Fcur", "rho", "Delta", "Ract", "sigpi", "aa", "bb"];
+kc = Fcur*rho*Delta;
+ka = Fcur*rho*Delta*Ract/sigpi^2;
+kc2 = kc^2;
+ka2 = ka^2;
+kcross = kc*ka;
+Qww = Fcur^2*rho^2*Delta^2;
+Qpp = Fcur^2*rho^2*Delta^2*Ract^2/sigpi^4;
+Qwp = Fcur^2*rho^2*Delta^2*Ract/sigpi^2;
+LHSquad = aa^2*Qww + 2*aa*bb*Qwp + bb^2*Qpp;
+RHSquad = aa^2*kc2 + 2*aa*bb*kcross + bb^2*ka2;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[LHSquad - RHSquad]];

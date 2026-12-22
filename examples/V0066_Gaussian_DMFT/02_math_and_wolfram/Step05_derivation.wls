@@ -1,0 +1,21 @@
+Jcomb = -Fw*Aw - Fp*Ap + Dcoef*Xloc + Tcoef*Xloc;
+Scompact = Expand[Jcomb^2];
+HDD = Dcoef^2*Xloc^2;
+HDt = Dcoef*Tcoef*Xloc^2;
+Htt = Tcoef^2*Xloc^2;
+UwD = -2*Fw*Aw*Dcoef*Xloc;
+UwT = -2*Fw*Aw*Tcoef*Xloc;
+UpD = -2*Fp*Ap*Dcoef*Xloc;
+UpT = -2*Fp*Ap*Tcoef*Xloc;
+Qww = Fw^2*Aw^2;
+Qpp = Fp^2*Ap^2;
+Qwp = Fw*Aw*Fp*Ap;
+Sgrouped = HDD + 2*HDt + Htt + UwD + UwT + UpD + UpT + Qww + Qpp + 2*Qwp;
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+
+Gmat = {{Gww, Gwp, Gwe}, {Gwp, Gpp, Gpe}, {Gwe, Gpe, Gee}};
+Fvec = {{Fwc}, {Fpc}, {Fec}};
+Qcompound = (1/2)*Dot[Transpose[Fvec], Gmat, Fvec][[1,1]];
+Qsub = Expand[Qcompound /. {Fwc -> kc*Gw, Fpc -> ka*Gpi, Fec -> epsf}];
+Qtarget = (1/2)*(kc^2*Gw^2*Gww + 2*kc*ka*Gw*Gpi*Gwp + ka^2*Gpi^2*Gpp + 2*kc*Gw*epsf*Gwe + 2*ka*Gpi*epsf*Gpe + epsf^2*Gee);
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Expand[Qsub] - Qtarget]];

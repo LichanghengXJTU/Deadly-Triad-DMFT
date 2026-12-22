@@ -1,0 +1,10 @@
+DeclarePositive["sigpi", "sigmu"];
+phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun + Jeta*etan;
+phaseZero = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0, Jeta -> 0};
+Z0 = Exp[phaseZero];
+gaussNorm = GaussianExpectation1D[1, x, 0, 1];
+AssertZero["step01_zero_source_norm", Simplify[Z0 - gaussNorm]];
+Ract = tau + sigmu*xi;
+logrhoCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
+logrhoExpand = -tau^2/(2*sigpi^2) - sigmu*tau*xi/sigpi^2 + (sigpi^2 - sigmu^2)*xi^2/(2*sigpi^2);
+AssertZero["step01_rho_exponent_split", Simplify[logrhoCompact - logrhoExpand]];

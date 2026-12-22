@@ -1,0 +1,15 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "gamma"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+invSM = 1/Sqrt[Mdim];
+invSN = 1/Sqrt[Ndim];
+Feta = iSp + gamma*rho*fl - flsp;
+SfourierLHS = Xhatw*(Xnextw - Xw - cw*fl*rho*Delt*phis) + Xhatpi*(Xnextpi - Xpi - cpi*fl*rho*Delt*Ract*psis/sigpi^2) + Xhatmu*(Xnextmu - Xmu) + Xhateta*(Xnexteta - Xeta - ceta*Feta*psisp) + XhatD*(Delt - r - gamma*Xw*phisp*invSN + Xw*phis*invSN) + Xhattau*(tau - bmu - Xmu*psis*invSM + Xpi*psis*invSM) + fhatS*(fl - (1 + invSM*Xeta*psis)) + fhat*(flsp - (1 + invSM*Xeta*psisp));
+Sk = Xhatw*(Xnextw - Xw) + Xhatpi*(Xnextpi - Xpi) + Xhatmu*(Xnextmu - Xmu) + Xhateta*(Xnexteta - Xeta) + XhatD*(Delt - r) + Xhattau*(tau - bmu) + fhatS*(fl - 1) + fhat*(flsp - 1);
+Jphi = -cw*fl*rho*Delt*Xhatw + XhatD*Xw*invSN;
+Jphip = -gamma*XhatD*Xw*invSN;
+Jpsi = -cpi*fl*rho*Delt*Ract*Xhatpi/sigpi^2 + Xhattau*(Xpi - Xmu)*invSM - fhatS*Xeta*invSM;
+Jpsip = -ceta*Feta*Xhateta - fhat*Xeta*invSM;
+SfourierRHS = Sk + Jphi*phis + Jphip*phisp + Jpsi*psis + Jpsip*psisp;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - SfourierRHS]];

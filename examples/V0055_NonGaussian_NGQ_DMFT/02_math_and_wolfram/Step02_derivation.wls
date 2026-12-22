@@ -1,0 +1,15 @@
+Ract = aAct - mPi;
+rhoV = (sigMu/sigPi)*Exp[-Ract^2/(2*sigPi^2) + xiV^2/2];
+DeltaV = rAct + gamma*wn*phiNext/Sqrt[Ndim] - wn*phiCur/Sqrt[Ndim];
+Fcur = iNext + gamma*rhoV*Fprev;
+fStar = dStar/qMu;
+Gw = rhoV*DeltaV;
+Gpi = rhoV*DeltaV*Ract/(sigPi^2);
+criticRep = fStar*Gw;
+actorRep = Fcur*Gpi;
+criticAlt = dStar*rhoV*DeltaV/qMu;
+actorAlt = (iNext + gamma*rhoV*Fprev)*rhoV*DeltaV*Ract/(sigPi^2);
+AssertZero["ngq_step02_trace_force_factorization", Simplify[criticRep + actorRep - criticAlt - actorAlt]];
+FnextSq = (iNext + gamma*rhoV*Fprev)^2;
+FnextPoly = iNext^2 + 2*gamma*iNext*rhoV*Fprev + gamma^2*rhoV^2*Fprev^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[FnextSq - FnextPoly]];

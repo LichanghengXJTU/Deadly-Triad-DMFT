@@ -1,0 +1,14 @@
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cp = etap/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kp = Sqrt[Bbatch]*cp;
+deltaResLHS = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+deltaResRHS = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[deltaResLHS - deltaResRHS]];
+Fw = kc*rho*Delta*phis;
+Fpi = ka*rho*Delta*R*psip/sigpi^2;
+wBatchDirect = cw*(Bbatch*Fw);
+wBatchScaled = kw*(Sqrt[Bbatch]*Fw);
+piBatchDirect = cp*(Bbatch*Fpi);
+piBatchScaled = kp*Sqrt[Bbatch]*ka*rho*Delta*R*psip/(sigpi*sigpi);
+AssertZero["step02_force_and_coupling_scaling", Simplify[wBatchDirect - wBatchScaled + piBatchDirect - piBatchScaled]];

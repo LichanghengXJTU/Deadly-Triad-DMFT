@@ -1,0 +1,10 @@
+c1 = Dhat*wcur;
+c2 = -etaw/Bbatch*Ftr*rho*Delta*What;
+c3 = -gamma*Dhat*wcur;
+c4 = tauhat*thetapicur;
+c5 = -tauhat*thetamucur;
+c6 = -etap/(Bbatch*sigpi^2)*fstar*rho*Delta*Ract*Phat;
+KstarNG = 1 + xcur*xnext + deltastate;
+ScompactNG = (1/2)*KstarNG*(c1 + c2 + c3 + c4 + c5 + c6)^2;
+SexplicitNG = (1/2)*(1 + xcur*xnext + deltastate)*(c1*c1 + c1*c2 + c1*c3 + c1*c4 + c1*c5 + c1*c6 + c2*c1 + c2*c2 + c2*c3 + c2*c4 + c2*c5 + c2*c6 + c3*c1 + c3*c2 + c3*c3 + c3*c4 + c3*c5 + c3*c6 + c4*c1 + c4*c2 + c4*c3 + c4*c4 + c4*c5 + c4*c6 + c5*c1 + c5*c2 + c5*c3 + c5*c4 + c5*c5 + c5*c6 + c6*c1 + c6*c2 + c6*c3 + c6*c4 + c6*c5 + c6*c6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

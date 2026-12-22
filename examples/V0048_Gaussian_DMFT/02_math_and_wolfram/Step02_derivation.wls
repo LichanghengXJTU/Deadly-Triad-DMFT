@@ -1,0 +1,13 @@
+tdL = (wR*phis)/Sqrt[Ndim] + gam*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdR = ((wR - wn)*phis + gam*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdL - tdR]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+fwLoc = k0w*rhoW*DeltaW*phiW;
+fpiLoc = k0p*rhoP*DeltaP*Ract*psiP/sigpi^2;
+wUpdateKw = kw*(fwLoc/Sqrt[Bbatch]);
+wUpdateCw = cw*fwLoc;
+piUpdateDirect = cpi*fpiLoc;
+piUpdateSplit = (cpi/sigpi^2)*(k0p*rhoP*DeltaP*Ract*psiP);
+AssertZero["step02_force_and_coupling_scaling", Simplify[(wUpdateKw - wUpdateCw) + sigpi^2*(piUpdateDirect - piUpdateSplit)]];

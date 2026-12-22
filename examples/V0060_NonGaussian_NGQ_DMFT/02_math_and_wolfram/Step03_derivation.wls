@@ -1,0 +1,10 @@
+DeclarePositive["rho", "sigpi", "Fcur"];
+kc = Fcur*rho*Delta;
+ka = Fcur*rho*Delta*Ract/sigpi^2;
+StotLHS = what*(wnext - wcur) + thatpi*(tpnext - tpcur) + thatmu*(tmnext - tmcur) + Fhat*(Fnext - inext - gamma*rho*Fcur) + tauhat*(tau - bmu + (tpcur - tmcur)*psi/Sqrt[Mdim]) + Dhat*(Delta - reward + (wcur*phi - gamma*wcur*phiPrime)/Sqrt[Ndim]) - what*etaw*kc*phi/(Bbatch*Sqrt[Ndim]) - thatpi*etapi*ka*psi/(Bbatch*Sqrt[Mdim]);
+SkinNGQ = what*(wnext - wcur) + thatpi*(tpnext - tpcur) + thatmu*(tmnext - tmcur) + Fhat*(Fnext - inext - gamma*rho*Fcur) + tauhat*(tau - bmu) + Dhat*(Delta - reward);
+Jphi = (Dhat*wcur - etaw*kc*what/Bbatch)/Sqrt[Ndim];
+JphiPrime = -gamma*Dhat*wcur/Sqrt[Ndim];
+Jpsi = (tauhat*(tpcur - tmcur) - etapi*ka*thatpi/Bbatch)/Sqrt[Mdim];
+SfeatNGQ = Jphi*phi + JphiPrime*phiPrime + Jpsi*psi;
+AssertZero["ngq_step03_fourier_trace_split", Simplify[Expand[StotLHS - (SkinNGQ + SfeatNGQ)]]];

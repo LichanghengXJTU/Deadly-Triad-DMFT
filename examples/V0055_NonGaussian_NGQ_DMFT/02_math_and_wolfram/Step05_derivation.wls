@@ -1,0 +1,10 @@
+DeclarePositive["kc", "ka", "fStar", "Ftr", "rhoV", "DeltaV", "Ract", "sigPi"];
+Kdiag = 2 + xs*xs;
+QwwBase = Kdiag*(kc*fStar*rhoV*DeltaV)^2;
+QwwSplit = Kdiag*(kc^2)*(fStar^2)*(rhoV^2)*(DeltaV^2);
+QppBase = Kdiag*(ka*Ftr*rhoV*DeltaV*(Ract/sigPi^2))^2;
+QppSplit = Kdiag*(ka^2)*(Ftr^2)*(rhoV^2)*(DeltaV^2)*(Ract^2/sigPi^4);
+QwpBase = Kdiag*(kc*fStar*rhoV*DeltaV)*(ka*Ftr*rhoV*DeltaV*(Ract/sigPi^2));
+QwpSplit = Kdiag*(kc*ka)*(fStar*Ftr)*(rhoV^2)*(DeltaV^2)*(Ract/sigPi^2);
+ResidQ = Simplify[(QwwBase - QwwSplit)^2 + (QppBase - QppSplit)^2 + (QwpBase - QwpSplit)^2];
+AssertZero["ngq_step05_trace_Q_order_params", ResidQ];

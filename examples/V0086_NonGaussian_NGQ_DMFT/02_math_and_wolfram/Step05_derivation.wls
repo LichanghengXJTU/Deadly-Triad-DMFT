@@ -1,0 +1,17 @@
+DeclarePositive["x1","x2"];
+W1 = {{w11},{w12}};
+W2 = {{w21},{w22}};
+P01 = {{p011},{p012}};
+P02 = {{p021},{p022}};
+P11 = {{p111},{p112}};
+P12 = {{p121},{p122}};
+A1 = P01 + F1*P11;
+A2 = P02 + F2*P12;
+Qww = (1/2)*(x1^2*Tr[Dot[Transpose[W1], W1]] + x1*x2*Tr[Dot[Transpose[W1], W2]] + x2*x1*Tr[Dot[Transpose[W2], W1]] + x2^2*Tr[Dot[Transpose[W2], W2]]);
+Qpp = (1/2)*(x1^2*Tr[Dot[Transpose[A1], A1]] + x1*x2*Tr[Dot[Transpose[A1], A2]] + x2*x1*Tr[Dot[Transpose[A2], A1]] + x2^2*Tr[Dot[Transpose[A2], A2]]);
+Qwp = (1/2)*(x1^2*(Tr[Dot[Transpose[W1], A1]] + Tr[Dot[Transpose[A1], W1]]) + x1*x2*(Tr[Dot[Transpose[W1], A2]] + Tr[Dot[Transpose[A2], W1]]) + x2*x1*(Tr[Dot[Transpose[W2], A1]] + Tr[Dot[Transpose[A1], W2]]) + x2^2*(Tr[Dot[Transpose[W2], A2]] + Tr[Dot[Transpose[A2], W2]]));
+C1 = kc*W1 + ka*A1;
+C2 = kc*W2 + ka*A2;
+Qcomb = (1/2)*(x1^2*Tr[Dot[Transpose[C1], C1]] + x1*x2*Tr[Dot[Transpose[C1], C2]] + x2*x1*Tr[Dot[Transpose[C2], C1]] + x2^2*Tr[Dot[Transpose[C2], C2]]);
+Qgroup = kc^2*Qww + kc*ka*Qwp + ka^2*Qpp;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qcomb - Qgroup]];

@@ -1,0 +1,13 @@
+DeclarePositive["Hdd","Htt"];
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+HSTLHS = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+HSTRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[HSTLHS - HSTRHS]];
+DeclarePositive["w1","w2","w3"];
+wVec = {{w1}, {w2}, {w3}};
+chiMat = {{1, 0, 1}, {0, 1, 0}};
+stateMass = Dot[chiMat, wVec];
+totalState = (Dot[{{1, 1}}, stateMass])[[1, 1]];
+totalParticle = (Dot[{{1, 1, 1}}, wVec])[[1, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Expand[totalState - totalParticle]];

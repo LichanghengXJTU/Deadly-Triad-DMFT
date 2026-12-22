@@ -1,0 +1,10 @@
+DeclarePositive["Ndim"];
+p1 = {{p11}, {p12}};
+p2 = {{p21}, {p22}};
+Kphi = {{(p11*p11 + p12*p12)/Ndim, (p11*p21 + p12*p22)/Ndim}, {(p21*p11 + p22*p12)/Ndim, (p21*p21 + p22*p22)/Ndim}};
+cwVec = {{cw1}, {cw2}};
+wvec = (cw1*p1 + cw2*p2)/Ndim;
+fld1 = Dot[Transpose[p1], wvec];
+fld2 = Dot[Transpose[p2], wvec];
+VwLHS = {{fld1[[1, 1]]}, {fld2[[1, 1]]}};
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

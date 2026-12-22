@@ -1,0 +1,13 @@
+Mmat = {{HDD, HDt, UwD, UpD, UmD}, {HDt, Htt, UwT, UpT, UmT}, {UwD, UwT, Qww, Qwp, Qwm}, {UpD, UpT, Qwp, Qpp, Qpm}, {UmD, UmT, Qwm, Qpm, Qmm}};
+Zvec = {{hD}, {hT}, {Fw}, {Fpi}, {Fmu}};
+ScompactMatrix = Dot[Transpose[Zvec], Mmat, Zvec];
+Scompact = -(1/2)*ScompactMatrix[[1, 1]];
+Sgrouped = -(1/2)*(HDD*hD^2 + 2*HDt*hD*hT + Htt*hT^2 + 2*UwD*Fw*hD + 2*UwT*Fw*hT + 2*UpD*Fpi*hD + 2*UpT*Fpi*hT + 2*UmD*Fmu*hD + 2*UmT*Fmu*hT + Qww*Fw^2 + 2*Qwp*Fw*Fpi + 2*Qwm*Fw*Fmu + Qpp*Fpi^2 + 2*Qpm*Fpi*Fmu + Qmm*Fmu^2);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qmat = {{Qww, Qwp, Qwm}, {Qwp, Qpp, Qpm}, {Qwm, Qpm, Qmm}};
+Fvec = {{Fw}, {Fpi}, {Fmu}};
+Qform = Dot[Transpose[Fvec], Qmat, Fvec];
+QformSub = Qform /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Fmu -> 0};
+QformSubScalar = QformSub[[1, 1]];
+Qexpanded = Qww*kc^2*Gw^2 + 2*Qwp*kc*ka*Gw*Gpi + Qpp*ka^2*Gpi^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[QformSubScalar - Qexpanded]];

@@ -1,0 +1,13 @@
+DeclarePositive["Hdd", "Htt"];
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+condHSTLHS = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+condHSTRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[condHSTLHS - condHSTRHS]];
+DeclarePositive["Wa", "Wb", "p", "r"];
+Pmat = {{p, 1 - p}, {r, 1 - r}};
+WnVec = {{Wa}, {Wb}};
+WnextVec = Dot[Transpose[Pmat], WnVec];
+massLHS = WnextVec[[1, 1]] + WnextVec[[2, 1]];
+massRHS = WnVec[[1, 1]] + WnVec[[2, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massLHS - massRHS]];

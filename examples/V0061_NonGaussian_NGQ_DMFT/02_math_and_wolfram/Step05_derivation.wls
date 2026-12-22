@@ -1,0 +1,14 @@
+DeclarePositive["Mdim", "F", "rho", "Del", "R", "sigpi"];
+feta = 1 + etaPsi/Sqrt[Mdim];
+Fw = F*rho*Del;
+Fpi = feta*rho*Del*R/sigpi^2;
+Feta = feta;
+Qww = Fw*Fw;
+Qpp = Fpi*Fpi;
+Qwp = Fw*Fpi;
+Qetaeta = Feta*Feta;
+Qweta = Fw*Feta;
+Qpieta = Fpi*Feta;
+lhs = c1*Qww + c2*Qpp + c3*Qwp + c4*Qetaeta + c5*Qweta + c6*Qpieta;
+rhs = c1*F^2*rho^2*Del^2 + c2*feta^2*rho^2*Del^2*R^2/sigpi^4 + c3*F*feta*rho^2*Del^2*R/sigpi^2 + c4*feta^2 + c5*F*rho*Del*feta + c6*feta^2*rho*Del*R/sigpi^2;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[lhs - rhs]];

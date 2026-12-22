@@ -1,0 +1,14 @@
+Ndim = 2;
+Mdim = 2;
+PhiMat = {{p11, p12}, {p21, p22}};
+PsiMat = {{q11, q12}, {q21, q22}};
+cwVec = {{cw1}, {cw2}};
+cpVec = {{cp1}, {cp2}};
+wVec = Dot[Transpose[PhiMat], cwVec]/Sqrt[Ndim];
+thetaPiVec = Dot[Transpose[PsiMat], cpVec]/Sqrt[Mdim];
+VwLHS = Dot[PhiMat, wVec]/Sqrt[Ndim];
+Kphi = Dot[PhiMat, Transpose[PhiMat]]/Ndim;
+mpiLHS = Dot[PsiMat, thetaPiVec]/Sqrt[Mdim];
+Kpsi = Dot[PsiMat, Transpose[PsiMat]]/Mdim;
+AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];
+AssertZero["ngq_step07_kernel_span_projection_mpi", Simplify[mpiLHS - Dot[Kpsi, cpVec]]];

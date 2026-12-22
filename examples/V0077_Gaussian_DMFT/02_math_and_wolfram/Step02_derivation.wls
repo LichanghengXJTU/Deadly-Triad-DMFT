@@ -1,0 +1,18 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "gamma", "sigpi"];
+tdL = (wR1*phis1 + wR2*phis2)/Sqrt[Ndim] + gamma*(wn1*phisp1 + wn2*phisp2)/Sqrt[Ndim] - (wn1*phis1 + wn2*phis2)/Sqrt[Ndim];
+tdR = ((wR1 - wn1)*phis1 + (wR2 - wn2)*phis2 + gamma*(wn1*phisp1 + wn2*phisp2))/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[Expand[tdL - tdR]]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+kw = Sqrt[Bbatch]*cw;
+kwalt = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+cpiv = etapi/(Bbatch*Sqrt[Mdim]);
+phi = {{phi1}, {phi2}};
+psi = {{psi1}, {psi2}};
+Fw = fstar*rho*Delta*phi;
+Fpi = fstar*rho*Delta*Ract*psi/sigpi^2;
+dwForce = (kw/Sqrt[Bbatch])*Fw;
+dwOrig = etaw/(Bbatch*Sqrt[Ndim])*fstar*rho*Delta*phi;
+dpiForce = cpiv*Fpi;
+dpiAlt = (etapi/(Bbatch*Sqrt[Mdim]*sigpi^2))*fstar*rho*Delta*Ract*psi;
+res = (kw - kwalt) + (dwForce[[1,1]] - dwOrig[[1,1]]) + (dwForce[[2,1]] - dwOrig[[2,1]]) + (dpiForce[[1,1]] - dpiAlt[[1,1]]) + (dpiForce[[2,1]] - dpiAlt[[2,1]]);
+AssertZero["step02_force_and_coupling_scaling", Simplify[Expand[res]]];

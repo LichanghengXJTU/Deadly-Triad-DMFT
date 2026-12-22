@@ -1,0 +1,13 @@
+etavec = {{lamD}, {lamt}, {chiw}, {chip}, {chim}};
+covmat = {{HDD, HDt, UwD, UpD, UmD}, {HDt, Htt, Uwt, Upt, Umt}, {UwD, Uwt, Qww, Qwp, Qwm}, {UpD, Upt, Qwp, Qpp, Qpm}, {UmD, Umt, Qwm, Qpm, Qmm}};
+Sraw = Dot[Transpose[etavec], covmat, etavec];
+Scompact = -(1/2)*Sraw[[1,1]];
+Sgrouped = -(1/2)*(HDD*lamD^2 + 2*HDt*lamD*lamt + Htt*lamt^2 + 2*UwD*chiw*lamD + 2*Uwt*chiw*lamt + 2*UpD*chip*lamD + 2*Upt*chip*lamt + 2*UmD*chim*lamD + 2*Umt*chim*lamt + Qww*chiw^2 + 2*Qwp*chiw*chip + 2*Qwm*chiw*chim + Qpp*chip^2 + 2*Qpm*chip*chim + Qmm*chim^2);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+fvec = {{kc*Gw}, {ka*Gpi}, {qmu*Gmu}};
+Qmat = Dot[fvec, Transpose[fvec]];
+chivec = {{cw}, {cpi}, {cmu}};
+Qraw = Dot[Transpose[chivec], Qmat, chivec];
+Qcompact = Qraw[[1,1]];
+Qexpanded = kc^2*Gw^2*cw^2 + 2*kc*ka*Gw*Gpi*cw*cpi + 2*kc*qmu*Gw*Gmu*cw*cmu + ka^2*Gpi^2*cpi^2 + 2*ka*qmu*Gpi*Gmu*cpi*cmu + qmu^2*Gmu^2*cmu^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qcompact - Qexpanded]];

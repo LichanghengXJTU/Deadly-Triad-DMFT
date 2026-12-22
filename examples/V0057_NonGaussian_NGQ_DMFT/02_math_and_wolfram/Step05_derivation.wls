@@ -1,0 +1,13 @@
+kc = Ftr;
+ka = 1;
+Qww = kc^2*qw^2;
+Qpp = ka^2*qp^2;
+Qwp = kc*ka*qw*qp;
+Vvec = {{kc*qw}, {ka*qp}};
+Mouter = Dot[Vvec, Transpose[Vvec]];
+Qblocks = {{Qww, Qwp}, {Qwp, Qpp}};
+resMat = Mouter[[1, 1]] - Qblocks[[1, 1]] + Mouter[[1, 2]] - Qblocks[[1, 2]] + Mouter[[2, 1]] - Qblocks[[2, 1]] + Mouter[[2, 2]] - Qblocks[[2, 2]];
+Qsum = Qww + 2*Qwp + Qpp;
+Qcombined = (kc*qw + ka*qp)^2;
+resSum = Qcombined - Qsum;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[resMat + resSum]];
