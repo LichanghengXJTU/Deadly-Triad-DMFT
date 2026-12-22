@@ -640,6 +640,14 @@ class TestFalsificationGatekeepers(unittest.TestCase):
             self.assertLess(cov_diff, 1e-10)
 
 
+    def test_matrix_rows_starting_with_indexed_entries(self) -> None:
+        from validators.latex_pdf_validator import _keep_related_rows
+
+        body = r"\begin{pmatrix}[A_n]_{ww}\\[A_n]_{\mu w}\\[2pt]b\end{pmatrix}"
+        expected = r"\begin{pmatrix}[A_n]_{ww}\\{}[A_n]_{\mu w}\\[2pt]b\end{pmatrix}"
+        self.assertEqual(_keep_related_rows(body), expected)
+        self.assertEqual(_keep_related_rows(expected), expected)
+
     def test_rollout_reset_preserves_frozen_segment_moments(self) -> None:
         import types
         import torch

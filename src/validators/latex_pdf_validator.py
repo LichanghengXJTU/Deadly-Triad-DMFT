@@ -43,6 +43,9 @@ def extract_formula_slots(tex: str) -> List[str]:
 
 def _keep_related_rows(body: str) -> str:
     """Keep continuations, core headings and the last few rows together."""
+    # TeX parses a bracketed matrix entry after \\ as an optional row height.
+    # Protect indexed entries while preserving deliberate spacing such as \\[2pt].
+    body = re.sub(r"(\\\\)(?=\s*\[[^\[\]\n]+\]\s*[_^])", r"\1{}", body)
     ends = []
     depth = 0
     for match in re.finditer(r"\\begin\{|\\end\{|\\\\", body):
