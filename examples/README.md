@@ -1,6 +1,6 @@
 # Certified Deadly Triad DMFT Showcase Configurations (`V0001`--`V0132`)
 
-Total certified configurations exported: **131** (104 conditions each, $N = 10{,}000 \times R = 10{,}000$ FP64).
+Total certified configurations exported: **132** (104 conditions each, $N = 10{,}000 \times R = 10{,}000$ FP64).
 
 | Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 `theta_norm` (%) | S1 `theta_rms` (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -100,6 +100,7 @@ Total certified configurations exported: **131** (104 conditions each, $N = 10{,
 | `V0094` | `(J,TD,B,M,exact,fixed)` | `GAUSSIAN_10_STEP` | 0.8183 | 1.9212 | 8.9781 | 0.7979 | 79 | 0.4005 / 1.668 | 3.3217 / 9.0392 |
 | `V0095` | `(J,TD,B,M,exact,exact)` | `GAUSSIAN_10_STEP` | 0.8097 | 2.386 | 10.8906 | 1.1474 | 79 | 0.3961 / 1.7827 | 5.6557 / 9.2761 |
 | `V0096` | `(J,TD,B,M,exact,trace)` | `NGQ_11_STEP` | 0.9427 | 2.2749 | 0.638 | 0.9688 | 77 | 0.4809 / 1.8664 | 5.426 / 11.3546 |
+| `V0097` | `(J,TD,B,M,exact,learned)` | `GAUSSIAN_10_STEP` | 0.8059 | 2.0362 | 8.5692 | 0.5672 | 79 | 0.398 / 1.645 | 3.3152 / 9.252 |
 | `V0098` | `(J,TD,B,M,trace,unit)` | `NGQ_11_STEP` | 0.9787 | 2.622 | 0.413 | 0.4204 | 68 | 0.6741 / 4.0448 | 3.6616 / 6.7862 |
 | `V0099` | `(J,TD,B,M,trace,fixed)` | `NGQ_11_STEP` | 0.9859 | 2.578 | 0.5552 | 0.4618 | 68 | 0.6741 / 4.0188 | 3.6261 / 6.9644 |
 | `V0100` | `(J,TD,B,M,trace,exact)` | `NGQ_11_STEP` | 0.9875 | 2.9923 | 0.4068 | 0.585 | 68 | 0.6641 / 3.925 | 3.6577 / 6.7902 |

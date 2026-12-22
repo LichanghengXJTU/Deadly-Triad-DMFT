@@ -2,7 +2,7 @@
 
 **Completing 1584 off-policy reinforcement learning configurations with high-dimensional dynamical mean-field theory (DMFT), Lean and Coq proofs, and GPU validation.**
 
-The first block of 132 configurations (`V0001`--`V0132`, spanning both the `(J, TD, A, *, *, *)` frozen-Gaussian behavior block and the `(J, TD, B, *, *, *)` $\varepsilon$-mixture bounded importance sampling behavior block across `I`, `M`, and `T` sampling) is published here (`131/132` currently in this repository, with `V0097` following in the next update). Each configuration includes its full step-by-step LaTeX/PDF derivation, Wolfram symbolic checks, Lean 4.15 and Coq 8.20 formal proofs, 104-condition GPU validation metrics, and full verification and 16-contrast-line plots. [Finished Configurations](#finished-configurations)
+The first block of 132 configurations (`V0001`--`V0132`, spanning both the `(J, TD, A, *, *, *)` frozen-Gaussian behavior block and the `(J, TD, B, *, *, *)` $\varepsilon$-mixture bounded importance sampling behavior block across `I`, `M`, and `T` sampling) is published in full (`132/132` certified). Each configuration includes its full step-by-step LaTeX/PDF derivation, Wolfram symbolic checks, Lean 4.15 and Coq 8.20 formal proofs, 104-condition GPU validation metrics, and full verification and 16-contrast-line plots. [Finished Configurations](#finished-configurations--github-release-artifacts)
 
 The catalog covers the *deadly triad* of off-policy learning, linear function approximation, and bootstrapping. For each actor-critic configuration, the workflow derives the macroscopic mean trajectory ($\bar{X}_n^{\mathrm{macro}}$) and noise covariance matrix ($P_n^{\mathrm{macro}}$), checks the derivation with Wolfram Language, Lean 4.15, and Coq 8.20, and compares the predictions with microscopic Monte Carlo trajectories. The baseline uses $N = 10{,}000$ dimensions and $R = 10{,}000$ trajectories. [Configuration catalog](data/linear_v_1584_configurations.tsv)
 
@@ -191,16 +191,16 @@ The baseline uses $S = 128$ states, $T = 1{,}000$ transitions, $N = 10{,}000$ ra
 
 ## Finished Configurations & GitHub Release Artifacts
 
-The `V0001`--`V0132` release block spans 96 configurations on the 10-step Gaussian DMFT route and 36 emphatic-trace configurations on the 11-step Non-Gaussian Quenched DMFT (NGQ-DMFT) route across all `(J, TD, A, *, *, *)` (`V0001`--`V0066`) and `(J, TD, B, *, *, *)` (`V0067`--`V0132`) algorithms over `I`, `M`, and `T` sampling (`131/132` certified examples are committed in `examples/`, with `V0097` to be added upon completion).
+The `V0001`--`V0132` release block spans 96 configurations on the 10-step Gaussian DMFT route and 36 emphatic-trace configurations on the 11-step Non-Gaussian Quenched DMFT (NGQ-DMFT) route across all `(J, TD, A, *, *, *)` (`V0001`--`V0066`) and `(J, TD, B, *, *, *)` (`V0067`--`V0132`) algorithms over `I`, `M`, and `T` sampling (`132/132` certified examples are committed in `examples/`).
 
 - **Tracked directly in this Git repository (`examples/`)**: Complete microscopic equations (`.json`/`.tex`), step-by-step Wolfram symbolic derivations (`.wls`/`.json`/`.tex`), full Lean 4.15 and Coq 8.20 formal proof modules and kernel verification logs, compiled LaTeX/PDF derivation sheets, GPU compute implementations (`micro_mc_impl.py`, `macro_dmft_impl.py`), 104-condition quantitative metric tables (`.csv`), and all high-resolution verification and 16-contrast-line figures (`.png`).
-- **Distributed via [GitHub Releases](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases)**: The large compressed full-horizon macro/micro numerical curve archives (`*_macro_micro_averaged_curves.json.gz`, ~330 MB total across `V0001`--`V0132`) are attached as release tarballs with SHA-256 checksums so the Git repository stays fast to clone while keeping every raw trajectory curve reproducible.
+- **Distributed via [GitHub Releases](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases)**: The large compressed full-horizon macro/micro numerical curve archives (`*_macro_micro_averaged_curves.json.gz`, ~333 MB total across `V0001`--`V0132`) are attached as release tarballs with SHA-256 checksums so the Git repository stays fast to clone while keeping every raw trajectory curve reproducible.
 
-Suite 1 crosses four environments (`E1`, `E2`, `E3+`, `E3-`) with four random feature families (`G`, `K`, `H`, `S`). The table summarizes all 131 certified configurations currently in `examples/` using each configuration's median relative error over those 16 conditions. [Per-configuration results](examples/README.md) · [Benchmark CSV](data/v0001_v0132_certified_benchmark.csv)
+Suite 1 crosses four environments (`E1`, `E2`, `E3+`, `E3-`) with four random feature families (`G`, `K`, `H`, `S`). The table summarizes all 132 certified configurations in `examples/` using each configuration's median relative error over those 16 conditions. [Per-configuration results](examples/README.md) · [Benchmark CSV](data/v0001_v0132_certified_benchmark.csv)
 
 | Observable and relative error metric | Range across certified configurations | Median across certified configurations |
 | --- | ---: | ---: |
-| Mean dynamics, L2 | 0.19%--1.37% | 0.62% |
+| Mean dynamics, L2 | 0.19%--1.37% | 0.64% |
 | Noise covariance, Frobenius | 1.87%--5.66% | 2.62% |
 | Critic norm $E[\lVert w_t\rVert_2]$, L2 | 0.05%--5.00% | 0.66% |
 | Critic RMS $\sqrt{E[\lVert w_t\rVert_2^2]}$, L2 | 0.05%--1.38% | 0.19% |

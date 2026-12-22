@@ -128,8 +128,7 @@ class TestDeadlyTriadDMFTRepository(unittest.TestCase):
         ex_dirs = sorted((REPO_ROOT / "examples").glob("V0*_*"))
         if not ex_dirs:
             self.skipTest("examples/ directory is temporarily empty during clean batch regeneration.")
-        self.assertGreaterEqual(len(ex_dirs), 131)
-        self.assertLessEqual(len(ex_dirs), 132)
+        self.assertEqual(len(ex_dirs), 132)
         for d in ex_dirs:
             cid = d.name.split("_", 1)[0]
             mf = json.loads((d / "00_audit" / "workflow_run_manifest.json").read_text(encoding="utf-8"))

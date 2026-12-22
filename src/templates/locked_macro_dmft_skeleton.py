@@ -1789,7 +1789,21 @@ def propagate_markov_bridge_runtime(
         if dyn_beh and H_b_pows is not None:
             delta_P: Optional[torch.Tensor] = None
             if BEHAVIOR_MODE == "B":
-                dP_mu_b = 0.75 * _m(jac_data["dP_pi_b"], False)
+                # Exact analytical Gaussian-convolved probit derivative E[dP_pi/dm | s0]
+                _m_bar_s0 = alpha_pi_e0 + (mu_in[:, S : 2 * S] @ K_psi)
+                _W_aa_s0 = W_in[:, S : 2 * S, S : 2 * S]
+                _var_pi_s0 = torch.einsum("ui,sij,uj->su", K_psi, _W_aa_s0, K_psi).clamp_min(0.0)
+                _den_s0 = torch.sqrt(1.0 + sigma_pi * sigma_pi + _var_pi_s0)
+                if int(env_gpu["env_idx"]) == 0:
+                    _zg_s0 = _m_bar_s0 / _den_s0
+                    _dg_s0 = (1.0 / (math.sqrt(2.0 * math.pi) * _den_s0)) * torch.exp(-0.5 * _zg_s0 * _zg_s0)
+                else:
+                    _dir_s0 = env_gpu["direction"].unsqueeze(0)
+                    _bia_s0 = env_gpu["bias"].unsqueeze(0)
+                    _zg_s0 = (_dir_s0 * _m_bar_s0 + _bia_s0) / _den_s0
+                    _dg_s0 = _dir_s0 * (1.0 / (math.sqrt(2.0 * math.pi) * _den_s0)) * torch.exp(-0.5 * _zg_s0 * _zg_s0)
+                _dP_pi_exact = _dg_s0.unsqueeze(2) * env_gpu["P_diff"].unsqueeze(0)
+                dP_mu_b = 0.75 * _m(_dP_pi_exact.to(j_dt), False)
                 psi_P = torch.zeros((S, S, S), dtype=j_dt, device=device)
                 for k in range(batch_B):
                     Fk_s0 = H_b_pows[k][idx, idx, :]
