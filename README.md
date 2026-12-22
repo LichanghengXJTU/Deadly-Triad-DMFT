@@ -92,7 +92,7 @@ The pink time is the first step at which the macroscopic gap variance reaches $v
 
 ## Visual Overview
 
-Each certified configuration ships with two kinds of all-condition figures. Every condition shows seven observables: critic norm $E[\lVert w_t\rVert_2]$, critic RMS $\sqrt{E[\lVert w_t\rVert_2^2]}$, actor norm $E[\lVert\theta_t^\pi\rVert_2]$, actor RMS $\sqrt{E[\lVert\theta_t^\pi\rVert_2^2]}$, target return $J(\pi_t)$, behavior return $J(\mu_t)$, and maximal policy variance $\max_s \operatorname{Var}[m_{\pi,t}(s)]$. Solid lines are the 10,000-trajectory microscopic Monte Carlo average and dashed lines are the macroscopic DMFT prediction. Gray and pink shading follow [the convention above](#shaded-regions-quenched-horizon-and-gaussian-pole). Each condition lists its dynamics L2, noise-covariance Frobenius, and return L2 relative errors over $t \le T_{\max}$.
+Each certified configuration ships with two kinds of all-condition figures. Every condition shows seven observables: critic norm $E[\lVert w_t\rVert_2]$, critic RMS $\sqrt{E[\lVert w_t\rVert_2^2]}$, actor norm $E[\lVert\theta_t^\pi\rVert_2]$, actor RMS $\sqrt{E[\lVert\theta_t^\pi\rVert_2^2]}$, target return $J(\pi_t)$, behavior return $J(\mu_t)$, and maximal policy variance $\max_s \mathrm{Var}[m_{\pi,t}(s)]$. Solid lines are the 10,000-trajectory microscopic Monte Carlo average and dashed lines are the macroscopic DMFT prediction. Gray and pink shading follow [the convention above](#shaded-regions-quenched-horizon-and-gaussian-pole). Each condition lists its dynamics L2, noise-covariance Frobenius, and return L2 relative errors over $t \le T_{\max}$.
 
 - **104-condition atlas (in this repository)**: `examples/<Vxxxx>_*/04_compute_and_curves/results/<Vxxxx>_all_conditions_atlas.png`, one compact panel per condition grouped by suite, with the seven observables overlaid after scaling each to its own range. All 132 atlases are linked from [`examples/README.md`](examples/README.md).
 - **Seven per-suite figures (GitHub Release)**: one higher-resolution figure per suite and configuration (924 figures), in which every condition has seven separate axes in physical units plus an error box.
@@ -361,7 +361,7 @@ Use the following citation for the project, its 1,584-configuration catalog, or 
 
 ```bibtex
 @software{li2026deadlytriaddmft,
-  author       = {Li, Enhui},
+  author       = {Li, Enhui and Tang, Yazhe},
   title        = {{Deadly Triad - DMFT}: Completing 1584 Off-Policy Reinforcement Learning Configurations with Dynamical Mean-Field Theory, Formal Proofs, and GPU Validation},
   year         = {2026},
   version      = {3.3.0},
