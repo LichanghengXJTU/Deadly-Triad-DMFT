@@ -137,6 +137,7 @@ class TestDeadlyTriadDMFTRepository(unittest.TestCase):
             self.assertTrue((d / "05_pdf_derivation" / f"{cid}_DMFT_Derivation_Conclusions.pdf").exists())
             self.assertTrue((d / "04_compute_and_curves" / "results" / f"{cid}_macro_vs_micro_verification.png").exists())
             self.assertTrue((d / "04_compute_and_curves" / "results" / f"{cid}_contrast_lines_panels.png").exists())
+            self.assertTrue((d / "04_compute_and_curves" / "results" / f"{cid}_all_conditions_atlas.png").exists())
 
     def test_06_git_tracked_candidates_are_100_percent_english_and_secret_free(self) -> None:
         res = subprocess.run(

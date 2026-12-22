@@ -94,15 +94,25 @@ def main() -> None:
         "",
         f"Total certified configurations exported: **{len(rows)}** (104 conditions each, $N = 10{{,}}000 \\times R = 10{{,}}000$ FP64).",
         "",
-        "| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 `theta_norm` (%) | S1 `theta_rms` (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |",
-        "| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "Each row links the configuration's 104-condition atlas (`*_all_conditions_atlas.png`: one panel per condition with seven observables, "
+        "solid = 10k-trajectory Micro MC, dashed = Macro DMFT, gray = beyond the quenched Cramer horizon, pink = beyond the Gaussian second-moment pole). "
+        "Seven higher-resolution per-suite figures per configuration are attached to the GitHub Release; "
+        "per-suite error medians over all 104 conditions are in "
+        "[`data/v0001_v0132_suite_summary.csv`](../data/v0001_v0132_suite_summary.csv).",
+        "",
+        "| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | Atlas | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 `theta_norm` (%) | S1 `theta_rms` (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |",
+        "| :--- | :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    dir_of = {d.name.split("_", 1)[0]: d.name for d in ex_dirs}
     for r in rows:
         tup = f"`({r['objective']},{r['critic_solver']},{r['behavior_policy']},{r['sampling']},{r['critic_multiplier']},{r['actor_multiplier']})`"
         c2_d = f"{r['global_c2_median_dyn_l2_err_pct']} / {r['global_c2_p95_dyn_l2_err_pct']}"
         c2_n = f"{r['global_c2_median_noise_frob_err_pct']} / {r['global_c2_p95_noise_frob_err_pct']}"
+        cid = r["config_id"]
+        atlas_rel = f"{dir_of[cid]}/04_compute_and_curves/results/{cid}_all_conditions_atlas.png"
+        atlas = f"[104]({atlas_rel})" if (args.examples_dir / atlas_rel).exists() else "-"
         md_lines.append(
-            f"| `{r['config_id']}` | {tup} | `{r['dmft_route']}` | {r['s1_4x4_median_dyn_l2_err_pct']} | "
+            f"| `{cid}` | {tup} | `{r['dmft_route']}` | {atlas} | {r['s1_4x4_median_dyn_l2_err_pct']} | "
             f"{r['s1_4x4_median_noise_frob_err_pct']} | {r['s1_4x4_median_theta_norm_err_pct']} | "
             f"{r['s1_4x4_median_theta_rms_err_pct']} | {r['global_c2_cells']} | {c2_d} | {c2_n} |"
         )
