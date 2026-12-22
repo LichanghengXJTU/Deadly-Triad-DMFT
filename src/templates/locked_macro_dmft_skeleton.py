@@ -1110,6 +1110,80 @@ def _track_old_beta(x: torch.Tensor, rate: float, offset: int) -> torch.Tensor:
     return out
 
 
+def _tracked_td_rollout(
+    env: Dict[str, Any], K_phi: torch.Tensor, K_psi: torch.Tensor,
+    p0: torch.Tensor, mean: torch.Tensor, cov: torch.Tensor,
+    alpha_mu: float, alpha_pi_e0: float, gamma: float, delta_m: float,
+    sigma_pi: float, sigma_mu: float, eta_w: float, eta_pi: float,
+    eta_y: float, eta_f: float, batch_B: int, deterministic: bool,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Integrate a frozen TD segment, then reset the next start independently."""
+    # At a reset, all start states share one Gaussian law. Use the same full-rank
+    # quadrature for the prefix visits, q_mu in the multipliers and the carried
+    # parameters. This includes their cross moments without freezing q_mu.
+    if deterministic:
+        x = mean[None]
+    else:
+        vals, vecs = safe_eigh_torch(cov)
+        root = (vecs * vals.clamp_min(0).sqrt()) @ vecs.T
+        x = mean + env["_rollout_nodes"] @ root
+    learned = x.shape[1] == 4 * S
+    edge = eval_conditional_edge_kernels_runtime(
+        env, gamma, sigma_pi, sigma_mu, eta_w, eta_pi, eta_y, eta_f, batch_B,
+        x[:, :S] @ K_phi, alpha_pi_e0 + x[:, S:2*S] @ K_psi,
+        alpha_mu * delta_m + x[:, 2*S:3*S] @ K_psi, None,
+        1.0 + x[:, 3*S:] @ K_psi if learned else None,
+        need_p2=True, compute_dtype=torch.float64,
+    )
+    P = edge["P_mu_nodes"]
+    gw, ga = edge["g_w"], edge["g_a"]
+    # F_k[u,i] = E[1{s_k=u} sum_{j<k} A_j[i] | x]. Its sum over k
+    # contracts with the next edge once for every ordered pair j < k.
+    p = p0.expand(len(x), S)
+    visits = torch.zeros_like(p)
+    F = x.new_zeros((len(x), S, x.shape[1]))
+    prefix = torch.zeros_like(F)
+    idx = torch.arange(S, device=x.device)
+    for _ in range(batch_B):
+        visits += p
+        prefix += F
+        F = torch.bmm(P.transpose(1, 2), F)
+        F[:, :, :S] += (p.unsqueeze(2) * gw).transpose(1, 2)
+        F[:, :, S:2*S] += (p.unsqueeze(2) * ga).transpose(1, 2)
+        if learned:
+            F[:, idx, 3*S + idx] += torch.bmm(p.unsqueeze(1), edge["g_e"]).squeeze(1)
+        p = torch.bmm(p.unsqueeze(1), P).squeeze(1)
+
+    carry = _track_old_beta(x, env["_eta_mu_track"], 2*S)
+    jump = F.sum(dim=1)
+    cross = carry.T @ jump
+    cross[:, :S] += (prefix * gw.sum(2).unsqueeze(2)).sum(0).T
+    cross[:, S:2*S] += (prefix * ga.sum(2).unsqueeze(2)).sum(0).T
+    if learned:
+        cross[:, 3*S:] += prefix.flatten(0, 1).T @ edge["g_e"].flatten(0, 1)
+    second = carry.T @ carry + cross + cross.T
+    # Same-edge products: critic and actor act at the source, eta at the destination.
+    def same(key: str) -> torch.Tensor:
+        return (visits * edge[key].sum(2)).sum(0)
+
+    second[idx, idx] += same("q_ww")
+    wa = same("q_wa")
+    second[idx, S + idx] += wa
+    second[S + idx, idx] += wa
+    second[S + idx, S + idx] += same("q_aa")
+    if learned:
+        second[3*S + idx, 3*S + idx] += (visits.unsqueeze(2) * edge["q_ee"]).sum((0, 1))
+        for start, key in ((0, "q_we"), (S, "q_ae")):
+            pair = (visits.unsqueeze(2) * edge[key]).sum(0)
+            second[start:start+S, 3*S:] += pair
+            second[3*S:, start:start+S] += pair.T
+    first = (carry + jump).mean(0)
+    second = second / len(x)
+    if not (torch.isfinite(first).all() and torch.isfinite(second).all()):
+        raise FloatingPointError("Non-finite tracked rollout moments")
+    return p0, p0[:, None] * first, p0[:, None, None] * second
+
+
 @torch.no_grad()
 def propagate_markov_bridge_runtime(
     *,
@@ -1152,6 +1226,13 @@ def propagate_markov_bridge_runtime(
     has_exact = "exact" in (KC_MODE, KA_MODE)
     exact_zero_phase0 = bool(env_gpu["has_zero_atom"])
     dyn_beh = BEHAVIOR_MODE != "A"
+
+    if "_rollout_nodes" in env_gpu and not zero_reward_only:
+        return _tracked_td_rollout(
+            env_gpu, K_phi, K_psi, p_in, mu_in[0], W_in[0],
+            alpha_mu, alpha_pi_e0, gamma, delta_m, sigma_pi, sigma_mu,
+            eta_w, eta_pi, eta_y, eta_f, batch_B, deterministic_c0,
+        )
 
     P_step = env_gpu["M_Z"] if zero_reward_only else env_gpu["P_mu"]
     P_pw = MZ_pows if zero_reward_only else P_pows
@@ -2690,6 +2771,10 @@ class _LockedGaussianRuntimeBase:
             self.P_pows = torch.stack(P_pows, dim=0)
             self.MZ_pows = torch.stack(MZ_pows, dim=0)
             self.Z_state = build_whitened_antithetic_nodes(q_ps, self.D, self.device, seed=20260707 + seed_offset)
+            if SAMPLING_MODE == "T" and BEHAVIOR_MODE == "T" and SOLVER_MODE == "TD":
+                self.env["_rollout_nodes"] = build_whitened_antithetic_nodes(
+                    2 * self.D + 64, self.D, self.device, seed=20260707 + seed_offset,
+                )
             self.Z_norm_eval = build_whitened_antithetic_nodes(min(64, max(16, q_ps * 4)), S, self.device, seed=20260808 + seed_offset)
             self.Z_ret_eval = build_whitened_antithetic_nodes(min(16, max(4, q_ps)), S, self.device, seed=20260909 + seed_offset)
 

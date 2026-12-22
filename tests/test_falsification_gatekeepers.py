@@ -640,6 +640,48 @@ class TestFalsificationGatekeepers(unittest.TestCase):
             self.assertLess(cov_diff, 1e-10)
 
 
+    def test_rollout_reset_preserves_frozen_segment_moments(self) -> None:
+        import types
+        import torch
+
+        src = (SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py").read_text()
+        for cid in ("V0186", "V0196"):
+            model = types.ModuleType("tracked_rollout")
+            exec(_bind_skeleton_constants(src, self.catalog.get(cid)), model.__dict__)
+            dev = torch.device("cpu")
+            K = model.build_asymptotic_limiting_gram("G", "psi", dev)
+            env = model.build_env_model("E2", 0.9, 0.2, 0.85, 1.0, dev)
+            solver = model.ClosedGaussianMacroDMFT(env, K, K, 0.9, 0.2, 0.85, 1.0, 0.15, 0.08, 3)
+            # Each frozen node also admits an independent endpoint-conditioned
+            # calculation. Their mixture must include the beta/force cross term.
+            S, D = model.S, solver.D
+            center = torch.linspace(-0.003, 0.003, D, dtype=torch.float64)
+            spread = torch.zeros_like(center)
+            spread[2*S] = 0.12
+            p, mu, W = solver.p1_vec, solver.mu1_mat, solver.W1_ten
+            def moments(law, m, v, det):
+                _, m1, m2 = model.propagate_markov_bridge_runtime(
+                    env_gpu=law, K_phi=K, K_psi=K, P_pows=solver.P_pows,
+                    MZ_pows=solver.MZ_pows, Z_state=solver.Z_state, p_in=p,
+                    mu_in=m.expand_as(mu), W_in=v.expand_as(W), alpha_mu=1.0,
+                    alpha_pi_e0=0.0, gamma=0.9, delta_m=0.2, sigma_pi=0.85,
+                    sigma_mu=1.0, eta_w=0.15, eta_pi=0.08, eta_y=0.15,
+                    eta_f=0.08, batch_B=3, deterministic_c0=det,
+                )
+                return m1.sum(0), m2.sum(0)
+
+            conditional = dict(solver.env)
+            conditional.pop("_rollout_nodes")
+            mixed = dict(solver.env)
+            mixed["_rollout_nodes"] = torch.stack((spread, -spread)) / spread[2*S]
+            first, second = moments(mixed, center, torch.outer(spread, spread), False)
+            hi = moments(conditional, center + spread, W[0], True)
+            lo = moments(conditional, center - spread, W[0], True)
+            torch.testing.assert_close(first, (hi[0] + lo[0]) / 2, atol=1e-13, rtol=1e-11)
+            torch.testing.assert_close(second, (hi[1] + lo[1]) / 2, atol=1e-13, rtol=1e-11)
+            cross = second[2*S, :S] - first[2*S] * first[:S]
+            self.assertGreater(cross.norm().item(), 1e-8)
+
     def test_behavior_t_carries_only_old_actor_moments(self) -> None:
         import types
         import torch
