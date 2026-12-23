@@ -1,0 +1,14 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "etaw", "etapi"];
+LHS1 = (wR*phis + gamma*wn*phisp - wn*phis)/Sqrt[Ndim];
+RHS1 = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[LHS1 - RHS1]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+Fw = kcw*rho*Delta*phis;
+Fpi = kca*rho*Delta*Ract*psis/sigpi^2;
+WincBatch = Bbatch*cw*Fw;
+WincDirect = etaw*Fw/Sqrt[Ndim];
+PiIncBatch = Bbatch*cpi*Fpi;
+PiIncDirect = etapi*kca*rho*Delta*Ract*psis/(Sqrt[Mdim]*sigpi^2);
+AssertZero["step02_force_and_coupling_scaling", Simplify[(kw - Sqrt[Bbatch]*cw) + (WincBatch - WincDirect) + (PiIncBatch - PiIncDirect)]];

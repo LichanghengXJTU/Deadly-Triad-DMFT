@@ -1,0 +1,10 @@
+Fw = kc*feta*aw;
+Fpi = ka*Ftrace*api;
+Feta = kf*geta;
+Qww = kc^2*feta^2*aw^2;
+Qpp = ka^2*Ftrace^2*api^2;
+Qwp = kc*ka*feta*Ftrace*aw*api;
+Qetaeta = kf^2*geta^2;
+Qweta = kc*kf*feta*aw*geta;
+Qpieta = ka*kf*Ftrace*api*geta;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qww + Qpp + Qetaeta + 2*(Qwp + Qweta + Qpieta) - (Fw + Fpi + Feta)^2]];

@@ -1,0 +1,119 @@
+{
+  "config_id": "V0175",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "One-step TD residual for sample b in outer batch n."
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "Off-policy action importance sampling ratio between target and behavior Gaussian policies."
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "Behavior-target policy mean gap m_{mu,n}(s)-m_{pi,n}(s)."
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "Target action residual a_{n,b}-m_{pi,n}(s_{n,b})."
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "Target policy mean field at outer step n."
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "Tracked behavior policy mean field with decaying baseline offset."
+    },
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "Frozen actor state multiplier k_0(s)=1+0.5 x_s."
+    },
+    {
+      "symbol": "p_0(s)",
+      "base_root": "p",
+      "meaning": "Uniform deployment/initial-state law p_0(s)=1/S with S=128."
+    },
+    {
+      "symbol": "s'_{n,b}",
+      "base_root": "s",
+      "meaning": "One-step transition successor state sampled from P(.|s_{n,b},a_{n,b})."
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "eta",
+      "meaning": "Critic parameter learning rate."
+    },
+    {
+      "symbol": "\\eta_\\pi",
+      "base_root": "eta",
+      "meaning": "Target actor parameter learning rate."
+    },
+    {
+      "symbol": "\\eta_\\mu",
+      "base_root": "eta",
+      "meaning": "Behavior-tracking parameter learning rate."
+    },
+    {
+      "symbol": "b_\\mu",
+      "base_root": "b",
+      "meaning": "Behavior-policy baseline offset, canonical value 0.3."
+    },
+    {
+      "symbol": "\\sigma_\\pi",
+      "base_root": "sigma",
+      "meaning": "Target Gaussian policy standard deviation."
+    },
+    {
+      "symbol": "\\sigma_\\mu",
+      "base_root": "sigma",
+      "meaning": "Behavior Gaussian policy standard deviation."
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^{B}\\rho_{n,b}\\,\\Delta_{n,b}\\,\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^{B}k_0(s_{n,b})\\,\\rho_{n,b}\\,\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\,\\psi(s_{n,b}),\\quad k_0(s)=1+0.5x_s"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update tracking the pre-update actor",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu}+\\eta_\\mu(\\theta_n^{\\pi}-\\theta_n^{\\mu}),\\quad \\theta_0^{\\mu}=0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "One-step TD residual with episodic-reset sampling law and marginalized behavior transition",
+      "latex": "\\Delta_{n,b}=r_{n,b}+\\frac{\\gamma w_n^{\\top}\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^{\\top}\\phi(s_{n,b})}{\\sqrt{N}},\\quad a_{n,b}\\sim\\mu_n(\\cdot\\mid s_{n,b}),\\; s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b}),\\; P_{\\mu_n}(s'\\mid s)=\\sum_a\\mu_n(a\\mid s)P(s'\\mid s,a),\\quad s_{n,b+1}=s'_{n,b}\\;(b<B),\\quad s_{n,1}\\sim p_0(s)=1/S"
+    },
+    {
+      "eq_id": "M5",
+      "role": "Policy mean fields, unique behavior-target gap, target action residual, and baseline offset",
+      "latex": "m_{\\pi,n}(s)=\\frac{(\\theta_n^{\\pi})^{\\top}\\psi(s)}{\\sqrt{M}},\\quad m_{\\mu,n}(s)=(1-\\eta_\\mu)^n b_\\mu+\\frac{(\\theta_n^{\\mu})^{\\top}\\psi(s)}{\\sqrt{M}},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b}),\\quad b_\\mu=0.3"
+    },
+    {
+      "eq_id": "M6",
+      "role": "Off-policy Gaussian action importance sampling ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
+    }
+  ]
+}

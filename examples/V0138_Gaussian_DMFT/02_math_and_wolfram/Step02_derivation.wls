@@ -1,0 +1,15 @@
+DeclarePositive["Ndim", "gamma", "Bbatch", "Mdim", "etaw", "etapi", "etamu", "sigpi"];
+tdexpanded = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdgrouped = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdexpanded - tdgrouped]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+forceFacW = cw*kc*rho*Delta*phis;
+forceExpW = etaw*kc*rho*Delta*phis/(Bbatch*Sqrt[Ndim]);
+forceFacPi = cpi*ka*rho*Delta*Ract*psi/sigpi^2;
+forceExpPi = etapi*ka*rho*Delta*Ract*psi/(Bbatch*Sqrt[Mdim]*sigpi^2);
+forceFacMu = etamu*(thpin - thmun);
+forceExpMu = etamu*thpin - etamu*thmun;
+kwExpanded = etaw/Sqrt[Bbatch*Ndim];
+AssertZero["step02_force_and_coupling_scaling", Simplify[(forceFacW - forceExpW) + (forceFacPi - forceExpPi) + (forceFacMu - forceExpMu) + (kw - kwExpanded)]];

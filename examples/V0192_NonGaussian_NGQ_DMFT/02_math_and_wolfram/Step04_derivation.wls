@@ -1,0 +1,14 @@
+DeclarePositive["Ndim", "Mdim"];
+a1 = Dhat*wcur;
+a2 = -(etaw/Bbatch)*Fcur*What;
+a3 = -gamma*Dhat*wcur;
+c1 = That*thpi;
+c2 = -That*thmu;
+c3 = -(etapi/Bbatch)*Fcur*Thhat;
+AmplVec = {{a1}, {a2}, {a3}};
+Cvec = {{c1}, {c2}, {c3}};
+Kphi = {{1 + x1*x1 + d11, 1 + x1*x2 + d12, 1 + x1*x3 + d13}, {1 + x1*x2 + d12, 1 + x2*x2 + d22, 1 + x2*x3 + d23}, {1 + x1*x3 + d13, 1 + x2*x3 + d23, 1 + x3*x3 + d33}};
+Kpsi = {{1 + y1*y1 + e11, 1 + y1*y2 + e12, 1 + y1*y3 + e13}, {1 + y1*y2 + e12, 1 + y2*y2 + e22, 1 + y2*y3 + e23}, {1 + y1*y3 + e13, 1 + y2*y3 + e23, 1 + y3*y3 + e33}};
+ScompactNG = -(1/(2*Ndim))*Dot[Transpose[AmplVec], Kphi, AmplVec] - (1/(2*Mdim))*Dot[Transpose[Cvec], Kpsi, Cvec];
+SexplicitNG = -(1/(2*Ndim))*(a1^2 + x1*x1*a1^2 + d11*a1^2 + a2^2 + x2*x2*a2^2 + d22*a2^2 + a3^2 + x3*x3*a3^2 + d33*a3^2 + 2*a1*a2 + 2*x1*x2*a1*a2 + 2*d12*a1*a2 + 2*a1*a3 + 2*x1*x3*a1*a3 + 2*d13*a1*a3 + 2*a2*a3 + 2*x2*x3*a2*a3 + 2*d23*a2*a3) - (1/(2*Mdim))*(c1^2 + y1*y1*c1^2 + e11*c1^2 + c2^2 + y2*y2*c2^2 + e22*c2^2 + c3^2 + y3*y3*c3^2 + e33*c3^2 + 2*c1*c2 + 2*y1*y2*c1*c2 + 2*e12*c1*c2 + 2*c1*c3 + 2*y1*y3*c1*c3 + 2*e13*c1*c3 + 2*c2*c3 + 2*y2*y3*c2*c3 + 2*e23*c2*c3);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

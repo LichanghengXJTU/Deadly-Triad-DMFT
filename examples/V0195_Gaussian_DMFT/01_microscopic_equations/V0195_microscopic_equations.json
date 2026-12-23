@@ -1,0 +1,130 @@
+{
+  "config_id": "V0195",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu",
+    "eta"
+  ],
+  "equation_count": 7,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^{\\pi}",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^{\\mu}",
+      "base_root": "theta",
+      "meaning": "behavior policy parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\eta_n",
+      "base_root": "eta",
+      "meaning": "learned emphatic state-multiplier vector at outer step n"
+    },
+    {
+      "symbol": "f_{\\eta,n}(s)",
+      "base_root": "f",
+      "meaning": "learned state multiplier including baseline offset 1"
+    },
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "fixed actor multiplier 1 plus 0.5 x_s"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual at batch index b"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a minus target policy mean"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "behavior minus target policy mean gap"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target Gaussian policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior Gaussian policy mean field with tracked baseline offset"
+    },
+    {
+      "symbol": "b_\\mu",
+      "base_root": "b",
+      "meaning": "initial intercept baseline offset, canonical value 0.3"
+    },
+    {
+      "symbol": "p_0(s)",
+      "base_root": "p",
+      "meaning": "uniform deployment start law 1 over S states"
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "state occupancy under behavior policy at outer step n"
+    },
+    {
+      "symbol": "i_n(s)",
+      "base_root": "i",
+      "meaning": "state interest (1 minus gamma) p_0(s) over q_mu_n(s)"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic_update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^{B}f_{\\eta,n}(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{\\phi(s_{n,b})}{\\sqrt{N}}"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target_actor_update",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_{\\pi}}{B}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\frac{\\psi(s_{n,b})}{\\sqrt{M}}"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior_policy_update",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu}+\\eta_\\mu(\\theta_n^{\\pi}-\\theta_n^{\\mu}),\\theta_0^{\\mu}=0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "learned_emphatic_state_multiplier_update",
+      "latex": "\\eta_{n+1}=\\eta_n+\\frac{\\eta_f}{B\\sqrt{M}}\\sum_{b=1}^{B}[i_n(s'_{n,b})+\\gamma\\rho_{n,b}f_{\\eta,n}(s_{n,b})-f_{\\eta,n}(s'_{n,b})]\\psi(s'_{n,b}),f_{\\eta,n}(s)=1+\\eta_n^\\top\\psi(s)/\\sqrt{M}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "td_residual_and_sampling_law",
+      "latex": "\\Delta_{n,b}=r_{n,b}+\\gamma w_n^\\top\\phi(s'_{n,b})/\\sqrt{N}\n-w_n^\\top\\phi(s_{n,b})/\\sqrt{N},\\quad a_{n,b}\\sim\\mu_n(\\cdot|s_{n,b}),\\ s'_{n,b}\\sim P(s'|s_{n,b},a_{n,b}),\\ s_{n,b+1}=s'_{n,b},\\ s_{n,1}\\sim p_0,\\ p_0(s)=1/S"
+    },
+    {
+      "eq_id": "M6",
+      "role": "policy_fields_gap_and_action_residual",
+      "latex": "m_{\\pi,n}(s)=(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M},\\ m_{\\mu,n}(s)=(1-\\eta_\\mu)^n b_\\mu\n+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M},\\ \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\ R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "eq_id": "M7",
+      "role": "off_policy_action_importance_ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\pi_n(a_{n,b}|s_{n,b})}{\\mu_n(a_{n,b}|s_{n,b})}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp(-R_{n,b}^2/(2\\sigma_\\pi^2)+(R_{n,b}-\\tau_{n,b})^2/(2\\sigma_\\mu^2))"
+    }
+  ]
+}

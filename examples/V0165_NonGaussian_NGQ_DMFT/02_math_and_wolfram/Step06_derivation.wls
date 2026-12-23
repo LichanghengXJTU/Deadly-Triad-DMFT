@@ -1,0 +1,16 @@
+Bbatch = 2;
+Kmat = {{K11, K12}, {K12, K22}};
+qw = {{qw1}, {qw2}};
+qp = {{qp1}, {qp2}};
+qm = {{qm1}, {qm2}};
+lw = {{lw1}, {lw2}};
+lp = {{lp1}, {lp2}};
+lm = {{lm1}, {lm2}};
+qsum = qw + qp + qm;
+lsum = lw + lp + lm;
+Spair = (1/(2*Bbatch^2))*Dot[Transpose[lsum], Kmat, lsum][[1, 1]];
+SAC = -(1/Bbatch^2)*Dot[Transpose[qsum], Kmat, lsum][[1, 1]];
+Straj = (1/(2*Bbatch^2))*Dot[Transpose[qsum], Kmat, qsum][[1, 1]];
+qshift = qsum - lsum;
+SGA = (1/(2*Bbatch^2))*Dot[Transpose[qshift], Kmat, qshift][[1, 1]];
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[Spair + SAC + Straj - SGA]];

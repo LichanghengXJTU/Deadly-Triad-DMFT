@@ -1,0 +1,15 @@
+DeclarePositive["F1", "F2", "cw1", "cw2", "cp1", "cp2"];
+kc1 = F1;
+kc2 = F2;
+ka1 = F1;
+ka2 = F2;
+Wrow = {{kc1*cw1, kc2*cw2}};
+Prow = {{ka1*cp1, ka2*cp2}};
+QwwExplicit = kc1^2*cw1^2 + kc2^2*cw2^2;
+QppExplicit = ka1^2*cp1^2 + ka2^2*cp2^2;
+QwpExplicit = kc1*ka1*cw1*cp1 + kc2*ka2*cw2*cp2;
+QwwGram = Tr[Dot[Wrow, Transpose[Wrow]]];
+QppGram = Tr[Dot[Prow, Transpose[Prow]]];
+QwpGram = Tr[Dot[Wrow, Transpose[Prow]]];
+Qdiff = Simplify[(QwwGram - QwwExplicit) + (QppGram - QppExplicit) + (QwpGram - QwpExplicit)];
+AssertZero["ngq_step05_trace_Q_order_params", Qdiff];

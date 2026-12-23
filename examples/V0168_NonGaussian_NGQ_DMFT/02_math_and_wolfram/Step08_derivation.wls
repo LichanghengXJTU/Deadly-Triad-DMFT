@@ -1,0 +1,11 @@
+DeclarePositive["uD", "utau", "Hdd", "Htt", "Hdt"];
+uVec = {{uD}, {utau}};
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+invQform = (Transpose[uVec] . Inverse[Hmat] . uVec)[[1, 1]];
+cofactorQform = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[invQform - cofactorQform]];
+DeclarePositive["ps1", "ps2", "wq1", "wq2"];
+massMap = {{ps1*wq1, ps2*wq1}, {ps1*wq2, ps2*wq2}};
+rowPartitionMass = (massMap[[1, 1]] + massMap[[1, 2]]) + (massMap[[2, 1]] + massMap[[2, 2]]);
+colPartitionMass = (massMap[[1, 1]] + massMap[[2, 1]]) + (massMap[[1, 2]] + massMap[[2, 2]]);
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[rowPartitionMass - colPartitionMass]];

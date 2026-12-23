@@ -1,0 +1,13 @@
+StotLHS = Fhat*(Fnext - inext - gamma*rho*Fcur) + Dhat*(Delta - ract - gamma*wcur*phiSp/Sqrt[Ndim] + wcur*phiS/Sqrt[Ndim]) + That*(tau - mubias - thmu*psi/Sqrt[Mdim] + thpi*psi/Sqrt[Mdim]) + What*(wnext - wcur - etaW/(Bbatch*Sqrt[Ndim])*Fcur*rho*Delta*phiS) + ThPiHat*(thpiNext - thpi - etaPi/(Bbatch*Sqrt[Mdim])*k0*rho*Delta*Ract/sigpi2*psi) + ThMuHat*(thmuNext - thmu - etaMu*(thpi - thmu));
+KinF = Fhat*(Fnext - inext - gamma*rho*Fcur);
+KinDelta = Dhat*(Delta - ract);
+KinTau = That*(tau - mubias);
+KinW = What*(wnext - wcur);
+KinPi = ThPiHat*(thpiNext - thpi);
+KinMu = ThMuHat*(thmuNext - thmu - etaMu*(thpi - thmu));
+SkinNGQ = KinF + KinDelta + KinTau + KinW + KinPi + KinMu;
+Jphi = Dhat*wcur - (etaW/Bbatch)*Fcur*rho*Delta*What;
+Jphip = -gamma*Dhat*wcur;
+Jpsi = That*(thpi - thmu) - (etaPi/Bbatch)*k0*rho*Delta*Ract/sigpi2*ThPiHat;
+SfeatNGQ = Jphi*phiS/Sqrt[Ndim] + Jphip*phiSp/Sqrt[Ndim] + Jpsi*psi/Sqrt[Mdim];
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

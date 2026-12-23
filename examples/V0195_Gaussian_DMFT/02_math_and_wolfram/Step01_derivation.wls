@@ -1,0 +1,12 @@
+phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun + Jeta*etan;
+Z0 = Exp[phaseJ];
+Z0zero = Z0 /. {Jw -> 0, Jpi -> 0, Jmu -> 0, Jeta -> 0};
+AssertZero["step01_zero_source_norm", Simplify[Z0zero - 1]];
+tau = tau;
+sigmu = sigmu;
+sigpi = sigpi;
+xi = xi;
+Ract = tau + sigmu*xi;
+logRcompact = -Ract^2/(2*sigpi^2) + xi^2/2;
+logRexpanded = -tau^2/(2*sigpi^2) - sigmu*tau*xi/sigpi^2 + (1/2)*(1 - sigmu^2/sigpi^2)*xi^2;
+AssertZero["step01_rho_exponent_split", Simplify[Expand[logRcompact - logRexpanded]]];

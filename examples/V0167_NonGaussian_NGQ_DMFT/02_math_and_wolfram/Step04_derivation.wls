@@ -1,0 +1,12 @@
+jwc = dhat*wcur;
+jwt = -(etaw/Bbatch)*Fcur*rho*dres*hwcur;
+jwn = -gamma*dhat*wcur;
+jma = -tauhat*thmcur;
+jmp = tauhat*thpcur;
+jmt = -(etapi/Bbatch)*Fcur*rho*dres*(ract/sigpi2)*hthpcur;
+kstar = 1 + xtrace1*xtrace2 + diagterm;
+Lsum = jwc + jwt + jwn + jma + jmp + jmt;
+Rsum = kstar*jwc + kstar*jwt + kstar*jwn + kstar*jma + kstar*jmp + kstar*jmt;
+ScompactNG = Lsum*Rsum;
+SexplicitNG = jwc*kstar*jwc + jwc*kstar*jwt + jwc*kstar*jwn + jwc*kstar*jma + jwc*kstar*jmp + jwc*kstar*jmt + jwt*kstar*jwc + jwt*kstar*jwt + jwt*kstar*jwn + jwt*kstar*jma + jwt*kstar*jmp + jwt*kstar*jmt + jwn*kstar*jwc + jwn*kstar*jwt + jwn*kstar*jwn + jwn*kstar*jma + jwn*kstar*jmp + jwn*kstar*jmt + jma*kstar*jwc + jma*kstar*jwt + jma*kstar*jwn + jma*kstar*jma + jma*kstar*jmp + jma*kstar*jmt + jmp*kstar*jwc + jmp*kstar*jwt + jmp*kstar*jwn + jmp*kstar*jma + jmp*kstar*jmp + jmp*kstar*jmt + jmt*kstar*jwc + jmt*kstar*jwt + jmt*kstar*jwn + jmt*kstar*jma + jmt*kstar*jmp + jmt*kstar*jmt;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

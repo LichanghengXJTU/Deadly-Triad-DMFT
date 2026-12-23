@@ -1,0 +1,14 @@
+Bbatch = Bbatch;
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+cmu = kmu/Sqrt[Bbatch];
+ceta = keta/Sqrt[Bbatch];
+cHc = Hww*cw^2 + 2*Hwp*cw*cpi + 2*Hwm*cw*cmu + 2*Hwe*cw*ceta + Hpp*cpi^2 + 2*Hpm*cpi*cmu + 2*Hpe*cpi*ceta + Hmm*cmu^2 + 2*Hme*cmu*ceta + Hee*ceta^2;
+acUc = aw*(Uww*cw + Uwp*cpi + Uwm*cmu + Uwe*ceta) + ap*(Upw*cw + Upp*cpi + Upm*cmu + Upe*ceta) + ae*(Uew*cw + Uep*cpi + Uem*cmu + Uee*ceta);
+aQa = Qww*aw^2 + 2*Qwp*aw*ap + 2*Qwe*aw*ae + Qpp*ap^2 + 2*Qpe*ap*ae + Qee*ae^2;
+LamPair = LH + LU + LQ;
+Spair = -(1/2)*aQa + LamPair;
+SAC = -LamPair;
+StrajSum = -(1/2)*cHc - acUc;
+SGAsum = -(1/2)*(cHc + 2*acUc + aQa);
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

@@ -1,0 +1,14 @@
+dw1 = F1*rho1*Delta1;
+dw2 = F2*rho2*Delta2;
+dp1 = F1*rho1*Delta1*R1/sigpi^2;
+dp2 = F2*rho2*Delta2*R2/sigpi^2;
+V1 = {{kc*dw1}, {ka*dp1}};
+V2 = {{kc*dw2}, {ka*dp2}};
+Qblock = (Dot[V1, Transpose[V1]] + Dot[V2, Transpose[V2]])/Bbatch;
+Qww = (kc^2*dw1^2 + kc^2*dw2^2)/Bbatch;
+Qpp = (ka^2*dp1^2 + ka^2*dp2^2)/Bbatch;
+Qwp = (kc*ka*dw1*dp1 + kc*ka*dw2*dp2)/Bbatch;
+Qdirect = {{Qww, Qwp}, {Qwp, Qpp}};
+Qdiff = Qblock - Qdirect;
+residual = Tr[Dot[Transpose[Qdiff], Qdiff]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[residual]];

@@ -1,0 +1,11 @@
+c1 = chatD*wphi;
+c2 = -etaw/Bbatch*Ftr*rho*Dlt*chatw;
+c3 = -gamma*chatD*wphi;
+c4 = chattau*thpi;
+c5 = -chattau*thmu;
+c6 = -etapi/Bbatch*fstar*rho*Dlt*Ract/sigpi2*chatpi;
+Cvec = {{c1}, {c2}, {c3}, {c4}, {c5}, {c6}};
+Kmat = {{k11, k12, k13, k14, k15, k16}, {k21, k22, k23, k24, k25, k26}, {k31, k32, k33, k34, k35, k36}, {k41, k42, k43, k44, k45, k46}, {k51, k52, k53, k54, k55, k56}, {k61, k62, k63, k64, k65, k66}};
+ScompactNG = Dot[Transpose[Cvec], Kmat, Cvec][[1, 1]];
+SexplicitNG = c1*c1*k11 + c1*c2*k12 + c1*c3*k13 + c1*c4*k14 + c1*c5*k15 + c1*c6*k16 + c2*c1*k21 + c2*c2*k22 + c2*c3*k23 + c2*c4*k24 + c2*c5*k25 + c2*c6*k26 + c3*c1*k31 + c3*c2*k32 + c3*c3*k33 + c3*c4*k34 + c3*c5*k35 + c3*c6*k36 + c4*c1*k41 + c4*c2*k42 + c4*c3*k43 + c4*c4*k44 + c4*c5*k45 + c4*c6*k46 + c5*c1*k51 + c5*c2*k52 + c5*c3*k53 + c5*c4*k54 + c5*c5*k55 + c5*c6*k56 + c6*c1*k61 + c6*c2*k62 + c6*c3*k63 + c6*c4*k64 + c6*c5*k65 + c6*c6*k66;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

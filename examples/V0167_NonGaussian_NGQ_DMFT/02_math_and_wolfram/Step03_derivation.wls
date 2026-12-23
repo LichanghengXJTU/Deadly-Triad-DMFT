@@ -1,0 +1,10 @@
+wdrift = hwDotDw;
+thpdrift = hthpDotDthp;
+thmdrift = hthmDotDthm;
+StotLHS = wdrift + thpdrift + thmdrift + dhat*(dres - rr - gamma*wphip + wphi) + that*(taures - bmterm - psidiff) + fhat*(fnext - inext - gamma*rho*ftr) - (etaw/Bbatch)*ftr*rho*dres*hwphi - (etapi/Bbatch)*ftr*rho*dres*(ract/sigpi2)*hthpi;
+JphiContracted = dhat*wphi - (etaw/Bbatch)*ftr*rho*dres*hwphi;
+JphipContracted = -gamma*dhat*wphip;
+JpsiContracted = -that*psidiff - (etapi/Bbatch)*ftr*rho*dres*(ract/sigpi2)*hthpi;
+SkinNGQ = wdrift + thpdrift + thmdrift + dhat*(dres - rr) + that*(taures - bmterm) + fhat*(fnext - inext - gamma*rho*ftr);
+SfeatNGQ = JphiContracted + JphipContracted + JpsiContracted;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

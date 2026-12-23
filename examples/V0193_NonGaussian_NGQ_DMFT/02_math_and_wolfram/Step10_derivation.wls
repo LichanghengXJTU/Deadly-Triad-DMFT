@@ -1,0 +1,16 @@
+avgZ = (w1*sz1 + w2*sz2 + w3*sz3)/(w1 + w2 + w3);
+avgD = (w1*sd1 + w2*sd2 + w3*sd3)/(w1 + w2 + w3);
+meanLHS = (w1*(sz1 + sd1) + w2*(sz2 + sd2) + w3*(sz3 + sd3))/(w1 + w2 + w3);
+meanRHS = avgZ + avgD;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[meanLHS - meanRHS]];
+zv1 = {{a1}, {b1}};
+dv1 = {{u1}, {v1}};
+zv2 = -(p1/p2)*zv1;
+dv2 = -(p1/p2)*dv1;
+SigZZ = (p1*Dot[zv1, Transpose[zv1]] + p2*Dot[zv2, Transpose[zv2]])/(p1 + p2);
+Cng = (p1*Dot[zv1, Transpose[dv1]] + p2*Dot[zv2, Transpose[dv2]])/(p1 + p2);
+SigDD = (p1*Dot[dv1, Transpose[dv1]] + p2*Dot[dv2, Transpose[dv2]])/(p1 + p2);
+covLHS = (p1*Dot[zv1 + dv1, Transpose[zv1 + dv1]] + p2*Dot[zv2 + dv2, Transpose[zv2 + dv2]])/(p1 + p2);
+covRHS = SigZZ + Cng + Transpose[Cng] + SigDD;
+covDiff = covLHS - covRHS;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[Dot[covDiff, Transpose[covDiff]]]]];

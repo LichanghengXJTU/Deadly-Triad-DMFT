@@ -1,0 +1,10 @@
+vvec = {{JD}, {Jt}, {Jw}, {Jpi}, {Jmu}};
+Mmat = {{HDD, HDt, UwD, UpiD, UmuD}, {HDt, Htt, Uwt, Upit, Umut}, {UwD, Uwt, Qww, Qwpi, Qwmu}, {UpiD, Upit, Qwpi, Qpipi, Qpimu}, {UmuD, Umut, Qwmu, Qpimu, Qmumu}};
+Qcompact = Dot[Transpose[vvec], Mmat, vvec][[1, 1]];
+Scompact = -(1/2)*Qcompact;
+Sgrouped = -(1/2)*(HDD*JD^2 + 2*HDt*JD*Jt + Htt*Jt^2 + 2*UwD*JD*Jw + 2*Uwt*Jt*Jw + 2*UpiD*JD*Jpi + 2*Upit*Jt*Jpi + 2*UmuD*JD*Jmu + 2*Umut*Jt*Jmu + Qww*Jw^2 + 2*Qwpi*Jw*Jpi + 2*Qwmu*Jw*Jmu + Qpipi*Jpi^2 + 2*Qpimu*Jpi*Jmu + Qmumu*Jmu^2);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qnoise = cww*Fw^2 + 2*cwp*Fw*Fpi + 2*cwm*Fw*Fmu + cpp*Fpi^2 + 2*cpm*Fpi*Fmu + cmm*Fmu^2;
+Qsub = Qnoise /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Fmu -> Gmu};
+Qexplicit = cww*kc^2*Gw^2 + 2*cwp*kc*ka*Gw*Gpi + 2*cwm*kc*Gw*Gmu + cpp*ka^2*Gpi^2 + 2*cpm*ka*Gpi*Gmu + cmm*Gmu^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsub - Qexplicit]];

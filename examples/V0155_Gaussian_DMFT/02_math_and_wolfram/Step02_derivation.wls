@@ -1,0 +1,16 @@
+DeclarePositive["Bbatch", "Ndim", "Mdim", "sigpi", "etaw", "etapi", "etamu", "rho", "Delta", "kc", "ka"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cp = etapi/(Bbatch*Sqrt[Mdim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+tdLHS = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdRHS = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdLHS - tdRHS]];
+batchCouplingLHS = kw;
+batchCouplingRHS = Sqrt[Bbatch]*cw;
+criticForceLHS = (etaw/(Bbatch*Sqrt[Ndim]))*kc*rho*Delta*phis;
+criticForceRHS = etaw*kc*rho*Delta*phis/(Bbatch*Sqrt[Ndim]);
+actorForceLHS = (etapi/(Bbatch*Sqrt[Mdim]))*ka*rho*Delta*Ract*psis/sigpi^2;
+actorForceRHS = etapi*ka*rho*Delta*Ract*psis/(Bbatch*Sqrt[Mdim]*sigpi^2);
+muForceLHS = etamu*(thpip - thmup);
+muForceRHS = etamu*thpip - etamu*thmup;
+AssertZero["step02_force_and_coupling_scaling", Simplify[batchCouplingLHS - batchCouplingRHS + criticForceLHS - criticForceRHS + actorForceLHS - actorForceRHS + muForceLHS - muForceRHS]];

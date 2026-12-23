@@ -1,0 +1,11 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "gamma", "sigpi", "sigmu"];
+lhsTD = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[lhsTD - rhsTD]];
+cwDef = etaw/(Bbatch*Sqrt[Ndim]);
+cpiDef = etapi/(Bbatch*Sqrt[Mdim]);
+cetaDef = etaf/(Bbatch*Sqrt[Mdim]);
+lhsCouple = Sqrt[Bbatch]*cw*kc*rho*Deltab*phis + cpi*ka*rho*Deltab*Ract*psi*(1/sigpi^2) + ceta*(iNow + gamma*rho*feta - fetaNext)*psiNext;
+lhsCoupleSub = lhsCouple /. {cw -> cwDef, cpi -> cpiDef, ceta -> cetaDef};
+rhsCouple = (etaw*kc*rho*Deltab*phis)/(Sqrt[Bbatch]*Sqrt[Ndim]) + (etapi*ka*rho*Deltab*Ract*psi)/(Bbatch*Sqrt[Mdim]*sigpi^2) + (etaf*(iNow + gamma*rho*feta - fetaNext)*psiNext)/(Bbatch*Sqrt[Mdim]);
+AssertZero["step02_force_and_coupling_scaling", Simplify[lhsCoupleSub - rhsCouple]];

@@ -1,0 +1,16 @@
+Uvec = {{UwD}, {Uwt}, {UpD}, {UmuD}};
+Hmat = {{HDD, HDt, 0, 0}, {HDt, Htt, 0, 0}, {0, 0, HDD, 0}, {0, 0, 0, HDD}};
+Qmat = {{Qww, Qwp, Qwm}, {Qwp, Qpp, Qpm}, {Qwm, Qpm, Qmm}};
+ones = {{1}, {1}, {1}};
+Hquad = Dot[Transpose[Uvec], Hmat, Uvec][[1, 1]];
+Qquad = Dot[Transpose[ones], Qmat, ones][[1, 1]];
+Scompact = Hquad + Qquad;
+Sgrouped = HDD*UwD^2 + 2*HDt*UwD*Uwt + Htt*Uwt^2 + HDD*UpD^2 + HDD*UmuD^2 + Qww + Qpp + Qmm + 2*Qwp + 2*Qwm + 2*Qpm;
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Fw = kc*Gw;
+Fpi = ka*Gpi;
+Fvec = {{Fw}, {Fpi}};
+Qmat2 = {{Aww, Awp}, {Awp, App}};
+ScompactQ = Dot[Transpose[Fvec], Qmat2, Fvec][[1, 1]];
+SgroupedQ = Aww*kc^2*Gw^2 + 2*Awp*kc*ka*Gw*Gpi + App*ka^2*Gpi^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[ScompactQ - SgroupedQ]];

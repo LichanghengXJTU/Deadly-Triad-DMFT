@@ -1,0 +1,18 @@
+% V0141 Certified Microscopic RL Equation System (6 Equations)
+% M1: Critic parameter vector batch update with exact current-policy discounted-occupancy multiplier and 1/sqrt(N) feature scaling
+w_{n+1}=w_n+\frac{\eta_w}{B}\sum_{b=1}^B f_n^*(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{\phi(s_{n,b})}{\sqrt{N}},\quad f_n^*(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)}
+
+% M2: Target actor parameter vector batch update with unit actor multiplier, Gaussian score scaling 1/sigma_pi^2, and 1/sqrt(M) feature scaling
+\theta_{n+1}^\pi=\theta_n^\pi+\frac{\eta_\pi}{B}\sum_{b=1}^B\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\frac{\psi(s_{n,b})}{\sqrt{M}}
+
+% M3: Behavior-policy parameter vector update tracking the pre-update target actor once per outer step
+\theta_{n+1}^\mu=\theta_n^\mu+\eta_\mu(\theta_n^\pi-\theta_n^\mu),\quad \theta_0^\mu=0
+
+% M4: One-step TD residual projection with explicit critic normalization and i.i.d. behavior sampling law
+\Delta_{n,b}=r(s_{n,b},a_{n,b})+\gamma w_n^\top\phi(s'_{n,b})/\sqrt{N}-w_n^\top\phi(s_{n,b})/\sqrt{N},\quad s\stackrel{\mathrm{iid}}{\sim}q_{\mu_n},\,a\sim\mu_n(\cdot\mid s),\,s'\sim P(\cdot\mid s,a)
+
+% M5: Target and behavior policy mean fields, unique gap tau, and target action residual R
+m_{\pi,n}(s)=(\theta_n^\pi)^\top\psi(s)/\sqrt{M},\quad m_{\mu,n}(s)=(1-\eta_\mu)^n b_\mu+(\theta_n^\mu)^\top\psi(s)/\sqrt{M},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b}),\quad b_\mu=0.3
+
+% M6: Gaussian action importance sampling ratio for the tracking behavior policy
+\rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right)

@@ -1,0 +1,17 @@
+mzNext = w1*(z1 + dz1) + w2*(z2 + dz2);
+mzCur = w1*z1 + w2*z2;
+mdMean = w1*dz1 + w2*dz2;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[mzNext - (mzCur + mdMean)]];
+zVec1 = {{u1}, {u2}};
+zVec2 = {{v1}, {v2}};
+dVec1 = {{p1}, {p2}};
+dVec2 = {{q1}, {q2}};
+mz = w1*zVec1 + w2*zVec2;
+md = w1*dVec1 + w2*dVec2;
+mNextVec = w1*(zVec1 + dVec1) + w2*(zVec2 + dVec2);
+covNext = w1*Dot[zVec1 + dVec1 - mNextVec, Transpose[zVec1 + dVec1 - mNextVec]] + w2*Dot[zVec2 + dVec2 - mNextVec, Transpose[zVec2 + dVec2 - mNextVec]];
+covZZ = w1*Dot[zVec1 - mz, Transpose[zVec1 - mz]] + w2*Dot[zVec2 - mz, Transpose[zVec2 - mz]];
+covCross = w1*Dot[zVec1 - mz, Transpose[dVec1 - md]] + w2*Dot[zVec2 - mz, Transpose[dVec2 - md]];
+covDD = w1*Dot[dVec1 - md, Transpose[dVec1 - md]] + w2*Dot[dVec2 - md, Transpose[dVec2 - md]];
+probe = {{k1, k2}, {k3, k4}};
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[Dot[probe, covNext - (covZZ + covCross + Transpose[covCross] + covDD)]]]];

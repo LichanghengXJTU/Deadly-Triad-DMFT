@@ -1,0 +1,11 @@
+gam = gamma;
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etap/(Bbatch*Sqrt[Mdim]);
+fstar = dval/qval;
+Jphi = Dhat*wcur/Sqrt[Ndim] - cw*fstar*rhob*Deltab*Xhatw;
+Jphiprime = -gam*Dhat*wcur/Sqrt[Ndim];
+Jpsi = tauhat*(thpicur - thmucur)/Sqrt[Mdim] + Rhat*thpicur/Sqrt[Mdim] - cpi*Ftr*rhob*Deltab*Rcur*Xhatpi/Sigpi^2;
+Stot = Fhat*(Fnext - inext - gam*rhob*Ftr) + Dhat*(Deltab - rbase - gam*wcur*phiprime/Sqrt[Ndim] + wcur*phicur/Sqrt[Ndim]) + tauhat*(taucur - bias + (thpicur - thmucur)*psicur/Sqrt[Mdim]) + Rhat*(Rcur - actioncur + thpicur*psicur/Sqrt[Mdim]) + Xhatw*(wnext - wcur) + Xhatpi*(thpiNext - thpicur) + Xhatmu*(thmuNext - thmucur - etamu*(thpicur - thmucur)) - cw*fstar*rhob*Deltab*Xhatw*phicur - cpi*Ftr*rhob*Deltab*Rcur*Xhatpi*psicur/Sigpi^2;
+Skin = Fhat*(Fnext - inext - gam*rhob*Ftr) + Dhat*(Deltab - rbase) + tauhat*(taucur - bias) + Rhat*(Rcur - actioncur) + Xhatw*(wnext - wcur) + Xhatpi*(thpiNext - thpicur) + Xhatmu*(thmuNext - thmucur - etamu*(thpicur - thmucur));
+Sfeat = Jphi*phicur + Jphiprime*phiprime + Jpsi*psicur;
+AssertZero["ngq_step03_fourier_trace_split", Simplify[Stot - (Skin + Sfeat)]];

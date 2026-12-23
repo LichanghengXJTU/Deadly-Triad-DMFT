@@ -1,0 +1,10 @@
+Kmat = {{K11, K12}, {K12, K22}};
+vw = {{aw1*kc1}, {aw2*kc2}};
+vp = {{ap1*ka1}, {ap2*ka2}};
+QwwMat = Dot[Transpose[vw], Kmat, vw][[1, 1]];
+QppMat = Dot[Transpose[vp], Kmat, vp][[1, 1]];
+QwpMat = Dot[Transpose[vw], Kmat, vp][[1, 1]];
+QwwExp = aw1^2*kc1^2*K11 + aw1*kc1*aw2*kc2*K12 + aw2*kc2*aw1*kc1*K12 + aw2^2*kc2^2*K22;
+QppExp = ap1^2*ka1^2*K11 + ap1*ka1*ap2*ka2*K12 + ap2*ka2*ap1*ka1*K12 + ap2^2*ka2^2*K22;
+QwpExp = aw1*kc1*ap1*ka1*K11 + aw1*kc1*ap2*ka2*K12 + aw2*kc2*ap1*ka1*K12 + aw2*kc2*ap2*ka2*K22;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwMat - QwwExp) + (QppMat - QppExp) + (QwpMat - QwpExp)]];

@@ -1,0 +1,18 @@
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+cmu = kmu/Sqrt[Bbatch];
+Sdiag = {{1, 0, 0, 0, 0}, {0, 1, 0, 0, 0}, {0, 0, cw, 0, 0}, {0, 0, 0, cpi, 0}, {0, 0, 0, 0, cmu}};
+Kmat = {{K11, K12, K13, K14, K15}, {K12, K22, K23, K24, K25}, {K13, K23, K33, K34, K35}, {K14, K24, K34, K44, K45}, {K15, K25, K35, K45, K55}};
+Lsym = {{L11, L12, L13, L14, L15}, {L12, L22, L23, L24, L25}, {L13, L23, L33, L34, L35}, {L14, L24, L34, L44, L45}, {L15, L25, L35, L45, L55}};
+Lam = Dot[Transpose[Sdiag], Lsym, Sdiag];
+Zvec = {{hD}, {ht}, {fw}, {fp}, {fm}};
+Oseed = Dot[Zvec, Transpose[Zvec]];
+Oemp = Oseed/Bbatch;
+Ocoll = Oseed/Bbatch;
+Xhat = xhat;
+S0sum = s0sum;
+Spair = -(1/2)*Tr[Dot[Kmat, Ocoll]] + Tr[Dot[Transpose[Lam], Ocoll]];
+SAC = Xhat*Tr[Ocoll - Oemp] - (1/2)*Tr[Dot[Transpose[Lam], Oemp]];
+StrajSum = S0sum - (1/2)*Tr[Dot[Transpose[Lam], Oemp]];
+SGAsum = S0sum - (1/2)*Tr[Dot[Kmat, Oemp]];
+AssertZero["step06_macro_three_part_cancellation", Simplify[Spair + SAC + StrajSum - SGAsum]];

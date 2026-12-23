@@ -1,0 +1,16 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+quadInv = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+quadExplicit = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["step08_2x2_hst_completion", Simplify[quadInv - quadExplicit]];
+termLw = Xhatw*(Xnextw - Xw) - Xhatw*Driftw - Xhatw*zetaw;
+termLpi = Xhatpi*(Xnextpi - Xpi) - Xhatpi*Driftpi - Xhatpi*zetapi;
+termLmu = Xhatmu*(Xnextmu - Xmu) - Xhatmu*Driftmu - Xhatmu*zetamu;
+termLeta = Xhateta*(Xnexteta - Xeta) - Xhateta*Drifteta - Xhateta*zetaeta;
+termRw = Xhatw*(Xnextw - (Xw + Driftw + zetaw));
+termRpi = Xhatpi*(Xnextpi - (Xpi + Driftpi + zetapi));
+termRmu = Xhatmu*(Xnextmu - (Xmu + Driftmu + zetamu));
+termReta = Xhateta*(Xnexteta - (Xeta + Drifteta + zetaeta));
+LHSphase = termLw + termLpi + termLmu + termLeta;
+RHSphase = termRw + termRpi + termRmu + termReta;
+AssertZero["step08_langevin_phase_grouping", Expand[LHSphase - RHSphase]];

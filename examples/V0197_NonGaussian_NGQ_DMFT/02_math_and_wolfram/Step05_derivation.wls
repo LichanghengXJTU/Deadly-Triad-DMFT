@@ -1,0 +1,15 @@
+Fw = feta;
+Fpi = Ftr;
+Feta = inxt + gamma*rho*feta - fnexteta;
+Qww = Fw*Fw;
+Qpp = Fpi*Fpi;
+Qwp = Fw*Fpi;
+Qetaeta = Feta*Feta;
+Qweta = Fw*Feta;
+Qpieta = Fpi*Feta;
+Xw = Dcur;
+Xpi = Ract;
+Xeta = Eeta;
+Qcompact = Qww*Xw^2 + 2*Qwp*Xw*Xpi + Qpp*Xpi^2 + Qetaeta*Xeta^2 + 2*Qweta*Xw*Xeta + 2*Qpieta*Xpi*Xeta;
+Qexpanded = (feta*Xw + Ftr*Xpi + (inxt + gamma*rho*feta - fnexteta)*Xeta)^2;
+AssertZero["ngq_step05_trace_Q_order_params", Expand[Qcompact - Qexpanded]];

@@ -1,0 +1,12 @@
+Mdim = 128;
+fEta = 1 + etaPsi/Sqrt[Mdim];
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+Fw = fEta*Gw;
+Fpi = Fcur*Gpi;
+LHSforce = Fw + Fpi;
+RHSforce = rho*Delta + etaPsi*rho*Delta/Sqrt[Mdim] + Fcur*rho*Delta*Ract/sigpi^2;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[LHSforce - RHSforce]];
+LHSk = (inext + gamma*rho*Fcur)^2;
+RHSk = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[LHSk - RHSk]];

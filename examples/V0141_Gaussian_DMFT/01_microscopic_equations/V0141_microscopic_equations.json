@@ -1,0 +1,109 @@
+{
+  "config_id": "V0141",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "theta",
+      "meaning": "tracking behavior-policy parameter vector at outer step n"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "stationary behavior state sample in batch b at outer step n"
+    },
+    {
+      "symbol": "a_{n,b}",
+      "base_root": "a",
+      "meaning": "behavior action sample in batch b at outer step n"
+    },
+    {
+      "symbol": "s'_{n,b}",
+      "base_root": "s",
+      "meaning": "transitioned next-state sample in batch b at outer step n"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step off-policy TD residual projection"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "unique behavior-minus-target policy mean gap"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a_{n,b} minus m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "Gaussian off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "m_{\\pi,n}",
+      "base_root": "m",
+      "meaning": "target Gaussian policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}",
+      "base_root": "m",
+      "meaning": "tracking behavior Gaussian policy mean field with decayed baseline"
+    },
+    {
+      "symbol": "f_n^*",
+      "base_root": "f",
+      "meaning": "exact current-policy discounted-occupancy state multiplier d_{\\pi_n,\\gamma}/q_{\\mu_n}"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update with exact current-policy discounted-occupancy multiplier and 1/sqrt(N) feature scaling",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^B f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{\\phi(s_{n,b})}{\\sqrt{N}},\\quad f_n^*(s)=\\frac{d_{\\pi_n,\\gamma}(s)}{q_{\\mu_n}(s)}"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update with unit actor multiplier, Gaussian score scaling 1/sigma_pi^2, and 1/sqrt(M) feature scaling",
+      "latex": "\\theta_{n+1}^\\pi=\\theta_n^\\pi+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^B\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\frac{\\psi(s_{n,b})}{\\sqrt{M}}"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior-policy parameter vector update tracking the pre-update target actor once per outer step",
+      "latex": "\\theta_{n+1}^\\mu=\\theta_n^\\mu+\\eta_\\mu(\\theta_n^\\pi-\\theta_n^\\mu),\\quad \\theta_0^\\mu=0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "One-step TD residual projection with explicit critic normalization and i.i.d. behavior sampling law",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma w_n^\\top\\phi(s'_{n,b})/\\sqrt{N}-w_n^\\top\\phi(s_{n,b})/\\sqrt{N},\\quad s\\stackrel{\\mathrm{iid}}{\\sim}q_{\\mu_n},\\,a\\sim\\mu_n(\\cdot\\mid s),\\,s'\\sim P(\\cdot\\mid s,a)"
+    },
+    {
+      "eq_id": "M5",
+      "role": "Target and behavior policy mean fields, unique gap tau, and target action residual R",
+      "latex": "m_{\\pi,n}(s)=(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M},\\quad m_{\\mu,n}(s)=(1-\\eta_\\mu)^n b_\\mu+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b}),\\quad b_\\mu=0.3"
+    },
+    {
+      "eq_id": "M6",
+      "role": "Gaussian action importance sampling ratio for the tracking behavior policy",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
+    }
+  ]
+}

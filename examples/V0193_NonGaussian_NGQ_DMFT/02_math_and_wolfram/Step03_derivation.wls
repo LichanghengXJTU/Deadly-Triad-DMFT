@@ -1,0 +1,12 @@
+DeclarePositive["Ndim", "Mdim"];
+TraceConstraint = Fhat*(Fnext - inex - gamma*rho*Fcur);
+DeltaConstraint = Deltahat*(Delt - rfun - gamma*w*phiPrime/Sqrt[Ndim] + w*phiState/Sqrt[Ndim]);
+TauConstraint = tauhat*(tauval - cmu + (thetaPi - thetaMu)*psiState/Sqrt[Mdim]);
+EtaConstraint = Xhateta*(etaNext - etaCur - GetaN);
+StotLHS = TraceConstraint + DeltaConstraint + TauConstraint + EtaConstraint;
+SkinNGQ = Fhat*(Fnext - inex - gamma*rho*Fcur) + Deltahat*(Delt - rfun) + tauhat*(tauval - cmu) + Xhateta*(etaNext - etaCur - GetaN);
+Jphi = Deltahat*w/Sqrt[Ndim];
+JphiPrime = -gamma*Deltahat*w/Sqrt[Ndim];
+Jpsi = tauhat*(thetaPi - thetaMu)/Sqrt[Mdim];
+SfeatNGQ = Jphi*phiState + JphiPrime*phiPrime + Jpsi*psiState;
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

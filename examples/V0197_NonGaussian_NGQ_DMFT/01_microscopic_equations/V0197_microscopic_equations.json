@@ -1,0 +1,135 @@
+{
+  "config_id": "V0197",
+  "dmft_route": "NGQ_11_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu",
+    "eta"
+  ],
+  "equation_count": 9,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "Critic parameter vector in R^N at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "theta",
+      "meaning": "Target actor parameter vector in R^M"
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "theta",
+      "meaning": "Behavior actor parameter vector in R^M"
+    },
+    {
+      "symbol": "\\eta_n",
+      "base_root": "eta",
+      "meaning": "Learned emphatic state-multiplier parameter vector in R^M"
+    },
+    {
+      "symbol": "F_{n,b}",
+      "base_root": "F",
+      "meaning": "Emphatic followon scalar trace at batch step b"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "One-step off-policy TD residual"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "Off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "f_{\\eta,n}(s)",
+      "base_root": "f",
+      "meaning": "Learned critic multiplier with 1+ baseline offset"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "Target actor policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "Behavior policy mean field with baseline offset"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "Policy mean gap m_mu minus m_pi"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "Action residual a minus m_pi"
+    },
+    {
+      "symbol": "i_n(s)",
+      "base_root": "i",
+      "meaning": "Objective-induced state interest"
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "State occupancy under behavior policy mu_n"
+    },
+    {
+      "symbol": "P_{\\mu_n}(s'\\mid s)",
+      "base_root": "P",
+      "meaning": "Behavior-marginalized transition law"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic_parameter_batch_update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^{B}f_{\\eta,n}(s_{n,b})\\,\\rho_{n,b}\\,\\Delta_{n,b}\\,\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target_actor_parameter_batch_update",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^{B}F_{n,b}\\,\\rho_{n,b}\\,\\Delta_{n,b}\\,\\frac{R_{n,b}}{\\sigma_\\pi^{2}}\\,\\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior_policy_parameter_update",
+      "latex": "\\theta_{n+1}^{\\mu}=(1-\\eta_\\mu)\\theta_n^{\\mu}+\\eta_\\mu\\theta_n^{\\pi},\\quad \\theta_0^{\\mu}=0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "emphatic_followon_trace_recursion",
+      "latex": "F_{n,b+1}=i_n(s'_{n,b})+\\gamma\\rho_{n,b}F_{n,b}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "learned_emphatic_state_multiplier_update",
+      "latex": "f_{\\eta,n}(s)=1+\\frac{\\eta_n^{\\top}\\psi(s)}{\\sqrt{M}},\\quad \\eta_{n+1}=\\eta_n+\\frac{\\eta_f}{B\\sqrt{M}}\\sum_{b=1}^{B}\\left(i_n(s'_{n,b})+\\gamma\\rho_{n,b}f_{\\eta,n}(s_{n,b})-f_{\\eta,n}(s'_{n,b})\\right)\\psi(s'_{n,b})"
+    },
+    {
+      "eq_id": "M6",
+      "role": "one_step_high_dimensional_td_residual_projection",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma\\frac{w_n^{\\top}\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^{\\top}\\phi(s_{n,b})}{\\sqrt{N}},\\quad s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})\\ \\text{or}\\ P_{\\mu_n}(\\cdot\\mid s_{n,b})"
+    },
+    {
+      "eq_id": "M7",
+      "role": "policy_fields_gap_and_action_residual",
+      "latex": "m_{\\pi,n}(s)=\\frac{(\\theta_n^{\\pi})^{\\top}\\psi(s)}{\\sqrt{M}},\\quad m_{\\mu,n}(s)=(1-\\eta_\\mu)^n b_\\mu+\\frac{(\\theta_n^{\\mu})^{\\top}\\psi(s)}{\\sqrt{M}},\\quad b_\\mu=0.3,\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "eq_id": "M8",
+      "role": "off_policy_action_importance_sampling_ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^{2}}{2\\sigma_\\pi^{2}}+\\frac{(R_{n,b}-\\tau_{n,b})^{2}}{2\\sigma_\\mu^{2}}\\right)"
+    },
+    {
+      "eq_id": "M9",
+      "role": "objective_state_interest_and_trajectory_transition_law",
+      "latex": "p_0(s)=\\frac{1}{S}=\\frac{1}{128},\\quad i_n(s)=\\frac{(1-\\gamma)p_0(s)}{q_{\\mu_n}(s)},\\quad s_{n,1}\\sim p_0,\\quad s_{n,b+1}=s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})\\ \\text{or}\\ P_{\\mu_n}(\\cdot\\mid s_{n,b})"
+    }
+  ]
+}

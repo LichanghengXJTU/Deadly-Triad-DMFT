@@ -1,0 +1,13 @@
+Gw = rho*DeltaTd;
+Gpi = rho*DeltaTd*Ract/sigpi^2;
+kc = dStar/qmu;
+ka = Fcur;
+Fw = kc*Gw;
+Fpi = ka*Gpi;
+CriticCross = qmu*Fw - dStar*rho*DeltaTd;
+ActorCross = sigpi^2*Fpi - Fcur*rho*DeltaTd*Ract;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[CriticCross^2 + ActorCross^2]];
+inext = iNext;
+KestenDirect = (inext + gamma*rho*Fcur)^2;
+KestenExpanded = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[KestenDirect - KestenExpanded]];

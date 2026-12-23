@@ -1,0 +1,11 @@
+Jpair = {{Jd}, {Jt}};
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+Uvec = {{UwD}, {UpiD}};
+Gvec = {{Gw}, {Gpi}};
+Qmat = {{Qww, Qwp}, {Qwp, Qpp}};
+Scompact = -(1/2)*(Dot[Transpose[Jpair], Hmat, Jpair][[1,1]] + 2*Dot[Transpose[Uvec], Gvec][[1,1]] + Dot[Transpose[Gvec], Qmat, Gvec][[1,1]]);
+Sgrouped = -(1/2)*(Hdd*Jd^2 + Htt*Jt^2 + 2*Hdt*Jd*Jt + 2*UwD*Gw + 2*UpiD*Gpi + Qww*Gw^2 + Qpp*Gpi^2 + 2*Qwp*Gw*Gpi);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qsub3 = (Qww*Fw^2 + 2*Qwp*Fw*Fpi + Qpp*Fpi^2 + Qetaeta*Feta^2) /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> epsf*Geta};
+Qexpanded3 = Qww*kc^2*Gw^2 + 2*Qwp*kc*ka*Gw*Gpi + Qpp*ka^2*Gpi^2 + Qetaeta*epsf^2*Geta^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsub3 - Qexpanded3]];

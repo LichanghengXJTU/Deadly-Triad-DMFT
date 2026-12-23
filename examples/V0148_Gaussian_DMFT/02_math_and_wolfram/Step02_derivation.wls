@@ -1,0 +1,17 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi"];
+lhsTD = (wR*phis)/Sqrt[Ndim] + gammaTD*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gammaTD*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[Expand[lhsTD - rhsTD]]];
+cw = etaW/(Bbatch*Sqrt[Ndim]);
+cpi = etaPi/(Bbatch*Sqrt[Mdim]);
+ceta = etaF/(Bbatch*Sqrt[Mdim]);
+FwBatch = Bbatch*cw*kc*rhoVal*DeltaVal*phiVal;
+FwScaled = (etaW/Sqrt[Ndim])*kc*rhoVal*DeltaVal*phiVal;
+FpiBatch = Bbatch*cpi*ka*rhoVal*DeltaVal*RactVal*psiVal/sigpi^2;
+FpiScaled = (etaPi/Sqrt[Mdim])*ka*rhoVal*DeltaVal*RactVal*psiVal/sigpi^2;
+FetaBatch = Bbatch*ceta*(iVal + gammaTD*rhoVal*fCur - fPrime)*psiVal;
+FetaScaled = (etaF/Sqrt[Mdim])*(iVal + gammaTD*rhoVal*fCur - fPrime)*psiVal;
+kw = Sqrt[Bbatch]*cw;
+kwScaled = etaW/(Sqrt[Bbatch]*Sqrt[Ndim]);
+resForce = (FwBatch - FwScaled) + (FpiBatch - FpiScaled) + (FetaBatch - FetaScaled) + (kw - kwScaled)*phiVal;
+AssertZero["step02_force_and_coupling_scaling", Simplify[Expand[resForce]]];

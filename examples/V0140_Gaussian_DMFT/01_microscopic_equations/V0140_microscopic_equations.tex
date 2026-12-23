@@ -1,0 +1,23 @@
+% V0140 Certified Microscopic RL Equation System (7 Equations)
+% M1: Critic parameter vector batch update w_{n+1} with 1/sqrt(N) feature scaling and frozen state multiplier k_0.
+w_{n+1}=w_n+\frac{\eta_w}{B}\sum_{b=1}^{B}k_0(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{\phi(s_{n,b})}{\sqrt{N}},\quad k_0(s_{n,b})=1+0.5x_{s_{n,b}}
+
+% M2: Target actor parameter vector batch update theta_{n+1}^pi with Gaussian score 1/sigma_pi^2, learned multiplier f_{eta,n}, and 1/sqrt(M) feature scaling.
+\theta_{n+1}^{\pi}=\theta_{n}^{\pi}+\frac{\eta_{\pi}}{B}\sum_{b=1}^{B}f_{\eta,n}(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_{\pi}^{2}}\frac{\psi(s_{n,b})}{\sqrt{M}}
+
+% M3: Behavior policy parameter vector update theta_{n+1}^mu tracking the pre-update target actor, with canonical baseline intercept b_mu.
+\theta_{n+1}^{\mu}=\theta_{n}^{\mu}+\eta_{\mu}(\theta_{n}^{\pi}-\theta_{n}^{\mu}),\quad \theta_{0}^{\mu}=0,\quad b_{\mu}=0.3
+
+% M4: Learned emphatic state-multiplier update eta_{n+1} with explicit baseline-offset field f_{eta,n}(s)=1+eta_n^top psi(s)/sqrt(M).
+\eta_{n+1}=\eta_n+\frac{\eta_f}{B\sqrt{M}}\sum_{b=1}^{B}(i_n(s'_{n,b})+\gamma\rho_{n,b}f_{\eta,n}(s_{n,b})-f_{\eta,n}(s'_{n,b}))\psi(s'_{n,b}), f_{\eta,n}(s)=1+\eta_n^\top\psi(s)/\sqrt{M}
+
+% M5: One-step high-dimensional TD residual projection Delta_{n,b} with explicit w_n^top phi/\sqrt(N) and sampling law.
+\Delta_{n,b}=r(s_{n,b},a_{n,b})+\gamma\frac{w_n^\top\phi(s'_{n,b})}{\sqrt{N}}
+-\frac{w_n^\top\phi(s_{n,b})}{\sqrt{N}},\quad s_{n,b}\stackrel{\mathrm{iid}}{\sim}q_{\mu_n}, a_{n,b}\sim\mu_n(\cdot\mid s_{n,b}), s'_{n,b}\sim P(\cdot\mid s_{n,b},a_{n,b})
+
+% M6: Policy mean fields m_{pi,n}, m_{mu,n} with baseline b_mu and 1/sqrt(M), unique gap tau_{n,b}=m_{mu,n}-m_{pi,n}, and action residual R_{n,b}=a_{n,b}-m_{pi,n}.
+m_{\pi,n}(s)=(\theta_n^\pi)^\top\psi(s)/\sqrt{M},\quad m_{\mu,n}(s)=(1-\eta_\mu)^n b_\mu
++(\theta_n^\mu)^\top\psi(s)/\sqrt{M},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})
+
+% M7: Off-policy Gaussian action importance-sampling ratio rho_{n,b} for tracking behavior policy mu_n versus target policy pi_n.
+\rho_{n,b}=\frac{\pi_n(a_{n,b}\mid s_{n,b})}{\mu_n(a_{n,b}\mid s_{n,b})}=\frac{\sigma_{\mu}}{\sigma_{\pi}}\exp\left(-\frac{R_{n,b}^{2}}{2\sigma_{\pi}^{2}}+\frac{(R_{n,b}-\tau_{n,b})^{2}}{2\sigma_{\mu}^{2}}\right)

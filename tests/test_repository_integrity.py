@@ -124,11 +124,11 @@ class TestDeadlyTriadDMFTRepository(unittest.TestCase):
             ok_c, msg_c, _ = coq_val.static_audit(coq_mc, f"{cid}_CoqMaster")
             self.assertTrue(ok_c, msg_c)
 
-    def test_05_all_132_examples_complete_and_certified(self) -> None:
+    def test_05_all_198_examples_complete_and_certified(self) -> None:
         ex_dirs = sorted((REPO_ROOT / "examples").glob("V0*_*"))
         if not ex_dirs:
             self.skipTest("examples/ directory is temporarily empty during clean batch regeneration.")
-        self.assertEqual(len(ex_dirs), 132)
+        self.assertEqual([d.name.split("_", 1)[0] for d in ex_dirs], [f"V{i:04d}" for i in range(1, 199)])
         for d in ex_dirs:
             cid = d.name.split("_", 1)[0]
             mf = json.loads((d / "00_audit" / "workflow_run_manifest.json").read_text(encoding="utf-8"))

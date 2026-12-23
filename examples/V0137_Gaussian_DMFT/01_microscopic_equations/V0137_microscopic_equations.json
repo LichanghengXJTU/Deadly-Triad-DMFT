@@ -1,0 +1,109 @@
+{
+  "config_id": "V0137",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector after n outer updates"
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector after n outer updates"
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "theta",
+      "meaning": "behavior policy parameter vector after n outer updates"
+    },
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "frozen critic state multiplier k_0(s)=1+0.5 x_s"
+    },
+    {
+      "symbol": "x_s",
+      "base_root": "x",
+      "meaning": "scalar state feature entering the frozen critic multiplier"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target actor mean field at outer step n"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior policy mean field at outer step n including baseline offset b_\\mu"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "unique behavior-target mean gap m_{\\mu,n}(s)-m_{\\pi,n}(s)"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a_{n,b}-m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step off-policy TD residual projected through the high-dimensional critic"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "Gaussian off-policy action importance ratio"
+    },
+    {
+      "symbol": "q_{\\mu_n}",
+      "base_root": "q",
+      "meaning": "dynamic per-step stationary state distribution induced by behavior policy \\mu_n"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standard Gaussian action-noise variable"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update with frozen state multiplier and 1/sqrt(N) feature scaling",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^{B} k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{\\phi(s_{n,b})}{\\sqrt{N}},\\quad k_0(s)=1+\\frac{1}{2}x_s"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update with explicit 1/sigma_pi^2 score scaling and 1/sqrt(M) feature scaling",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\frac{\\psi(s_{n,b})}{\\sqrt{M}}"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update tracking the pre-update target actor once per outer step",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu}+\\eta_\\mu(\\theta_n^{\\pi}-\\theta_n^{\\mu}),\\quad \\theta_0^{\\mu}=0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "One-step high-dimensional TD residual projection with explicit critic 1/sqrt(N) scaling and stationary behavior sampling law",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma\\frac{w_n^\\top\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}},\\quad s_{n,b}\\sim q_{\\mu_n},\\ a_{n,b}\\sim\\mu_n(\\cdot\\mid s_{n,b}),\\ s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})"
+    },
+    {
+      "eq_id": "M5",
+      "role": "Policy mean fields, unique behavior-target gap, and target action residual",
+      "latex": "m_{\\pi,n}(s)=(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M},\\quad m_{\\mu,n}(s)=(1-\\eta_\\mu)^n b_\\mu+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})=\\tau_{n,b}+\\sigma_\\mu\\xi_{n,b}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "Off-policy Gaussian action importance sampling ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\pi_n(a_{n,b}\\mid s_{n,b})}{\\mu_n(a_{n,b}\\mid s_{n,b})}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
+    }
+  ]
+}

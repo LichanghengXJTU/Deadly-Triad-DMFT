@@ -1,0 +1,14 @@
+Kmat = {{k11, k12, 0}, {k12, k22, 0}, {0, 0, k33}};
+Kinv = Inverse[Kmat];
+L1 = {{l11}, {l12}, {l13}};
+L2 = {{l21}, {l22}, {l23}};
+X1 = {{x11}, {x12}, {x13}};
+X2 = {{x21}, {x22}, {x23}};
+Spair = -(1/2)*(Tr[Dot[Transpose[L1], Kinv, L1]] + Tr[Dot[Transpose[L2], Kinv, L2]]);
+SAC = Tr[Dot[Transpose[L1], X1]] + Tr[Dot[Transpose[L2], X2]];
+Y1 = Dot[Kmat, X1] - L1;
+Y2 = Dot[Kmat, X2] - L2;
+Straj = (1/2)*(Tr[Dot[Transpose[Y1], Kinv, Y1]] + Tr[Dot[Transpose[Y2], Kinv, Y2]]);
+SGA = (1/2)*(Tr[Dot[Transpose[X1], Kmat, X1]] + Tr[Dot[Transpose[X2], Kmat, X2]]);
+dsplit = Spair + SAC + Straj - SGA;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[dsplit]];

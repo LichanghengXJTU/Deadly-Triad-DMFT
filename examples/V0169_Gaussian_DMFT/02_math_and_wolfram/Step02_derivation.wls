@@ -1,0 +1,17 @@
+DeclarePositive["sigpi", "sigmu", "Bbatch", "Ndim", "Mdim"];
+step02res = (wR*phis)/Sqrt[Ndim] + gamma*wn*phisp/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim] - (((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim]);
+AssertZero["step02_td_residual_decomp", Simplify[step02res]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+feta = 1 + etan*psis/Sqrt[Mdim];
+fetaP = 1 + etan*psisP/Sqrt[Mdim];
+Fwsum = Bbatch*cw*feta*rho*Deltab*phis;
+Fwalt = Sqrt[Bbatch]*kw*feta*rho*Deltab*phis;
+Fpisum = Bbatch*cpi*rho*Deltab*Ract*psis/sigpi^2;
+Fpialt = etapi*rho*Deltab*Ract*psis/(Sqrt[Mdim]*sigpi^2);
+Fetasum = Bbatch*ceta*(iP + gamma*rho*feta - fetaP)*psisP;
+Fetaalt = etaf*(iP + gamma*rho*feta - fetaP)*psisP/Sqrt[Mdim];
+resforce = (Fwsum - Fwalt) + (Fpisum - Fpialt) + (Fetasum - Fetaalt) + (kw - Sqrt[Bbatch]*cw);
+AssertZero["step02_force_and_coupling_scaling", Simplify[Expand[resforce]]];

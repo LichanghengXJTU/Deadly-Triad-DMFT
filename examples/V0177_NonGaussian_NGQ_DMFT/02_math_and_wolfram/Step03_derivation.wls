@@ -1,0 +1,12 @@
+DeclarePositive["gamma", "rho"];
+DeclarePositive["sigpi", "Ndim"];
+DeclarePositive["Mdim", "Bbatch"];
+DeclarePositive["etaw", "etapi"];
+DeclarePositive["etamu", "bmuN"];
+StotLHS = hatw*(wnext - w - etaw*rho*Delta*phi/(Bbatch*Sqrt[Ndim])) + hatpi*(thetaPiNext - thetaPi - etapi*Ftr*rho*Delta*R*psi/(Bbatch*Sqrt[Mdim]*sigpi^2)) + hatmu*(thetaMuNext - thetaMu - etamu*(thetaPi - thetaMu)) + hatF*(Fnext - inext - gamma*rho*Ftr) + hatDelta*(Delta - r - gamma*w*phiprime/Sqrt[Ndim] + w*phi/Sqrt[Ndim]) + hatTau*(tau - bmuN + (thetaPi - thetaMu)*psi/Sqrt[Mdim]);
+SkinNGQ = hatw*(wnext - w) + hatpi*(thetaPiNext - thetaPi) + hatmu*(thetaMuNext - thetaMu - etamu*(thetaPi - thetaMu)) + hatF*(Fnext - inext - gamma*rho*Ftr) + hatDelta*(Delta - r) + hatTau*(tau - bmuN);
+Jphi = -etaw*rho*Delta*hatw/(Bbatch*Sqrt[Ndim]) + hatDelta*w/Sqrt[Ndim];
+Jphiprime = -gamma*hatDelta*w/Sqrt[Ndim];
+Jpsi = -etapi*Ftr*rho*Delta*R*hatpi/(Bbatch*Sqrt[Mdim]*sigpi^2) + hatTau*(thetaPi - thetaMu)/Sqrt[Mdim];
+SfeatNGQ = Jphi*phi + Jphiprime*phiprime + Jpsi*psi;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

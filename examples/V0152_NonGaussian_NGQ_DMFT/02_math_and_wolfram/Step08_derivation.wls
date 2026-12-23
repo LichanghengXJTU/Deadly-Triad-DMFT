@@ -1,0 +1,12 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+QuadFormDirect = Dot[Transpose[uVec], Inverse[Hmat], uVec][[1, 1]];
+QuadFormDet = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[QuadFormDirect - QuadFormDet]];
+Pmat = {{P11, 1 - P11}, {P21, 1 - P21}};
+wVec = {{w1}, {w2}};
+PushedMass = Dot[Transpose[Pmat], wVec];
+StateSum = PushedMass[[1, 1]] + PushedMass[[2, 1]];
+ConservedMass = StateSum /. {w2 -> 1 - w1};
+SourceMass = (w1 + w2) /. {w2 -> 1 - w1};
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[ConservedMass - SourceMass]];

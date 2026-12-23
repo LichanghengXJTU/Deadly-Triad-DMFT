@@ -1,0 +1,18 @@
+kc1 = kcfixed1;
+kc2 = kcfixed2;
+ka1 = ktrace1;
+ka2 = ktrace2;
+ac1 = rhodelta1;
+ac2 = rhodelta2;
+ap1 = rhodeltaR1;
+ap2 = rhodeltaR2;
+cwvec = {{kc1*ac1}, {kc2*ac2}};
+cpvec = {{ka1*ap1}, {ka2*ap2}};
+Kmat = {{k11, k12}, {k12, k22}};
+Qwwmat = (1/4)*(Dot[Transpose[cwvec], Kmat, cwvec])[[1,1]];
+Qwwsum = (1/4)*(kc1^2*ac1^2*k11 + kc1*kc2*ac1*ac2*k12 + kc2*kc1*ac2*ac1*k12 + kc2^2*ac2^2*k22);
+Qppmat = (1/4)*(Dot[Transpose[cpvec], Kmat, cpvec])[[1,1]];
+Qppsum = (1/4)*(ka1^2*ap1^2*k11 + ka1*ka2*ap1*ap2*k12 + ka2*ka1*ap2*ap1*k12 + ka2^2*ap2^2*k22);
+Qwpmat = (1/4)*(Dot[Transpose[cwvec], Kmat, cpvec])[[1,1]];
+Qwpsum = (1/4)*(kc1*ka1*ac1*ap1*k11 + kc1*ka2*ac1*ap2*k12 + kc2*ka1*ac2*ap1*k12 + kc2*ka2*ac2*ap2*k22);
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(Qwwmat - Qwwsum) + (Qppmat - Qppsum) + (Qwpmat - Qwpsum)]];

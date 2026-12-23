@@ -1,0 +1,12 @@
+DeclarePositive["kc","ka","f1","f2"];
+Aww = aww;
+App = app;
+Awp = awp;
+QwwGroup = kc^2 * f1^2 * Aww;
+QppGroup = ka^2 * f2^2 * App;
+QwpGroup = kc * ka * f1 * f2 * Awp;
+Kmat = {{Aww, Awp}, {Awp, App}};
+vcol = {{kc*f1}, {ka*f2}};
+Qcompact = Dot[Transpose[vcol], Kmat, vcol][[1,1]];
+Qexpanded = Expand[QwwGroup + QppGroup + 2*QwpGroup];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Qcompact - Qexpanded]];

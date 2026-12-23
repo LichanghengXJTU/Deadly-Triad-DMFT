@@ -1,0 +1,11 @@
+Mdim = 128;
+Ndim = 128;
+feta = 1 + etacur*psi/Sqrt[Mdim];
+StotLHS = Xhatw*(wnext - wcur - kc*feta*rho*Dcur*phi) + Xhatpi*(thpinext - thpicur - ka*Ftr*rho*Dcur*Ract/sigpi^2*psi) + Xhatmu*(thmunext - (1 - etamu)*thmucur - etamu*thpicur) + Xhateta*(etanext - etacur - kappaeta*(inext + gamma*rho*feta - (1 + etacur*psip/Sqrt[Mdim]))*psip) + Fhat*(Fnext - inext - gamma*rho*Ftr) + XhatD*(Dcur - reward - gamma*wcur*phip/Sqrt[Ndim] + wcur*phi/Sqrt[Ndim]) + Xhattau*(taucur - biasn - (thmucur - thpicur)*psi/Sqrt[Mdim]);
+SkinNGQ = Xhatw*(wnext - wcur) + Xhatpi*(thpinext - thpicur) + Xhatmu*(thmunext - (1 - etamu)*thmucur - etamu*thpicur) + Xhateta*(etanext - etacur) + Fhat*(Fnext - inext - gamma*rho*Ftr) + XhatD*(Dcur - reward) + Xhattau*(taucur - biasn);
+Jphi = -kc*feta*rho*Dcur*Xhatw + XhatD*wcur/Sqrt[Ndim];
+Jphip = -gamma*XhatD*wcur/Sqrt[Ndim];
+Jpsi = -ka*Ftr*rho*Dcur*Ract/sigpi^2*Xhatpi - Xhattau*(thmucur - thpicur)/Sqrt[Mdim] - kappaeta*gamma*rho/Sqrt[Mdim]*Xhateta*psip*etacur;
+Jpsip = -kappaeta*(inext + gamma*rho - 1)*Xhateta + kappaeta/Sqrt[Mdim]*(etacur*psip)*Xhateta;
+SfeatNGQ = Jphi*phi + Jphip*phip + Jpsi*psi + Jpsip*psip;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

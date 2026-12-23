@@ -1,0 +1,14 @@
+DeclarePositive["sigpi", "Mdim", "rho"];
+feta = 1 + eta*psi/Sqrt[Mdim];
+Gwbase = rho*Deltaval;
+Gpibase = rho*Deltaval*Ract/sigpi^2;
+Fcrit = Fcur*Gwbase;
+Fact = feta*Gpibase;
+crossResidual = feta*Fcrit*Gpibase - Fcur*Fact*Gwbase;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[crossResidual]];
+Mtot = {{inext + gamma*rho*Fcur}};
+Mone = {{inext}};
+Mtwo = {{gamma*rho*Fcur}};
+lhsMat = Tr[Dot[Mtot, Transpose[Mtot]]];
+rhsMat = Tr[Dot[Mone, Transpose[Mone]]] + 2*Tr[Dot[Mone, Transpose[Mtwo]]] + Tr[Dot[Mtwo, Transpose[Mtwo]]];
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[lhsMat - rhsMat]];

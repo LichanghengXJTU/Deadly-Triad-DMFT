@@ -1,0 +1,14 @@
+DeclarePositive["Hdd"];
+DeclarePositive["Htt"];
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {uTau}};
+quadLHS = Dot[Transpose[uVec], Inverse[Hmat], uVec][[1, 1]];
+detH = Det[Hmat];
+quadRHS = (Htt*uD^2 - 2*Hdt*uD*uTau + Hdd*uTau^2)/detH;
+AssertZero["ngq_step08_conditional_hst", Simplify[quadLHS - quadRHS]];
+stateMass1 = w11 + w12;
+stateMass2 = w21 + w22;
+particleMass = (w11 + w21) + (w12 + w22);
+pushedMass = stateMass1*(p11 + p12) + stateMass2*(p21 + p22);
+pushedMassConserved = pushedMass /. {p12 -> 1 - p11, p22 -> 1 - p21};
+AssertZero["ngq_step08_functional_pushforward_mass", Expand[pushedMassConserved - particleMass]];

@@ -1,0 +1,134 @@
+{
+  "config_id": "V0150",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "Critic parameter vector at outer step n."
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "\\theta",
+      "meaning": "Target actor parameter vector at outer step n."
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "\\theta",
+      "meaning": "Tracked behavior parameter vector at outer step n."
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "\\Delta",
+      "meaning": "Off-policy one-step TD(0) residual at outer step n and batch index b."
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "\\rho",
+      "meaning": "Off-policy action importance sampling ratio."
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "\\tau",
+      "meaning": "Behavior-target policy mean gap m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})."
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "Target action residual a_{n,b} - m_{\\pi,n}(s_{n,b})."
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Gaussian likelihood-ratio component for action importance sampling."
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "Target actor policy mean field."
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "Tracked behavior policy mean field including baseline offset b_\\mu."
+    },
+    {
+      "symbol": "k_0(s_{n,b})",
+      "base_root": "k",
+      "meaning": "Frozen state multiplier k_0(s)=1+0.5 x_s."
+    },
+    {
+      "symbol": "b_\\mu",
+      "base_root": "b",
+      "meaning": "Behavior initial intercept baseline, canonical value b_\\mu=0.3."
+    },
+    {
+      "symbol": "\\sigma_\\pi",
+      "base_root": "\\sigma",
+      "meaning": "Actor action-distribution standard deviation."
+    },
+    {
+      "symbol": "\\sigma_\\mu",
+      "base_root": "\\sigma",
+      "meaning": "Behavior action-distribution standard deviation."
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "\\eta",
+      "meaning": "Critic learning rate."
+    },
+    {
+      "symbol": "\\eta_\\pi",
+      "base_root": "\\eta",
+      "meaning": "Target actor learning rate."
+    },
+    {
+      "symbol": "\\eta_\\mu",
+      "base_root": "\\eta",
+      "meaning": "Behavior tracking learning rate."
+    },
+    {
+      "symbol": "P_{\\mu_n}",
+      "base_root": "P",
+      "meaning": "Induced continuing Markov kernel after marginalizing the tracked behavior action distribution."
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic_parameter_update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target_actor_parameter_update",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}\n+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\psi(s_{n,b}),\\quad k_0(s_{n,b})=1+0.5x_{s_{n,b}}"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior_policy_parameter_update",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu}+\\eta_\\mu(\\theta_n^{\\pi}-\\theta_n^{\\mu})"
+    },
+    {
+      "eq_id": "M4",
+      "role": "td_residual_projection",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})\n+\\gamma\\frac{w_n^\\top\\phi(s_{n,b+1})}{\\sqrt{N}}-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}},\\quad s_{n,b+1}\\sim P_{\\mu_n}(\\cdot\\mid s_{n,b}),\\quad s_{n+1,1}=s_{n,B+1}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "policy_fields_and_action_residuals",
+      "latex": "m_{\\pi,n}(s)=\\frac{(\\theta_n^\\pi)^\\top\\psi(s)}{\\sqrt{M}},\\quad m_{\\mu,n}(s)=(1-\\eta_\\mu)^n b_\\mu,\\quad b_\\mu=0.3\n+\\frac{(\\theta_n^\\mu)^\\top\\psi(s)}{\\sqrt{M}},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "eq_id": "M6",
+      "role": "off_policy_action_importance_ratio",
+      "latex": "\\rho_{n,b}=\\frac{L_{n,b}}{(1-\\varepsilon)L_{n,b}+\\varepsilon},\\quad L_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}\n+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right),\\quad \\rho_{n,b}\\in\\left(0,\\frac{1}{1-\\varepsilon}\\right]=\\left(0,\\frac{4}{3}\\right],\\quad \\varepsilon=0.25"
+    }
+  ]
+}

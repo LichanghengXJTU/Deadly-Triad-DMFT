@@ -1,0 +1,13 @@
+LHt = LH + t*dLH;
+LUt = LU + t*dLU;
+LQt = LQ + t*dLQ;
+SpairLt = Bbatch*(LHt*H/2 + LUt*U + LQt*Q/2);
+SACLt = imag*QGA/2 - Bbatch*(LHt*hval/2 + LUt*rval + LQt*Fsq/2);
+StrajLt = Skinsum*(1 + t^2);
+AssertZero["step07_variational_gateaux_diff", Simplify[(D[SpairLt + SACLt + StrajLt, t] /. {t -> 0}) - ((Bbatch/2)*dLH*(H - hval) + Bbatch*dLU*(U - rval) + (Bbatch/2)*dLQ*(Q - Fsq))]];
+PhiM = {{phi11, phi12}, {phi21, phi22}};
+cwVec = {{cw1}, {cw2}};
+wVec = (1/Sqrt[Ndim])*Dot[Transpose[PhiM], cwVec];
+VwLHS = (1/Sqrt[Ndim])*Dot[PhiM, wVec];
+Kphi = (1/Ndim)*Dot[PhiM, Transpose[PhiM]];
+AssertZero["step07_causal_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];

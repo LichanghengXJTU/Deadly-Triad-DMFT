@@ -1,0 +1,13 @@
+tauV = tauVal;
+xiV = xiVal;
+sigpiV = sigpiVal;
+sigmuV = sigmuVal;
+gapV = sigmuV^2 - sigpiV^2;
+lhsGeneral = xiV^2/2 - (tauV + sigmuV*xiV)^2/(2*sigpiV^2);
+rhsGeneral = -(gapV/(2*sigpiV^2))*(xiV + (sigmuV/gapV)*tauV)^2 + tauV^2/(2*gapV);
+AssertZero["ngq_step09_general_log_rho_square", Simplify[lhsGeneral - rhsGeneral]];
+xiC = xiCanonVal;
+tauC = tauCanonVal;
+lhsCanon = xiC^2/2 - 25*(xiC + tauC)^2/32;
+rhsCanon = -9*(xiC + 25*tauC/9)^2/32 + 25*tauC^2/18;
+AssertZero["ngq_step09_canonical_9_32_identity", Simplify[lhsCanon - rhsCanon]];

@@ -1,0 +1,11 @@
+DeclarePositive["rho", "sigpi", "gam", "kc", "ka", "kf", "Fcur", "Ndim", "Mdim"];
+fetas = 1 + etapsi/Sqrt[Mdim];
+fetap = 1 + etapsip/Sqrt[Mdim];
+Heta = inext + gam*rho*fetas - fetap;
+StotLHS = Xhatw*(wnext - wcur) - kc*fetas*rho*delCur*Xhatwphi + Xhatpi*(thetapiNext - thetapiCur) - ka*Fcur*rho*delCur*Ract/sigpi^2*XhatpiPsi + Xhatmu*(thetamuNext - thetamuCur - etamu*(thetapiCur - thetamuCur)) + Xhateta*(etanext - etacur) - kf*Heta*XhatetaPsip + Fhat*(Fnext - inext - gam*rho*Fcur) + XhatDelta*(delCur - rCur - gam*wphip/Sqrt[Ndim] + wphi/Sqrt[Ndim]) + XhatTau*(tauCur - baseMu + thetadiffPsi/Sqrt[Mdim]);
+SkinNGQ = Xhatw*(wnext - wcur) + Xhatpi*(thetapiNext - thetapiCur) + Xhatmu*(thetamuNext - thetamuCur - etamu*(thetapiCur - thetamuCur)) + Xhateta*(etanext - etacur) + Fhat*(Fnext - inext - gam*rho*Fcur) + XhatDelta*(delCur - rCur) + XhatTau*(tauCur - baseMu);
+JphiTerm = XhatDelta*wphi/Sqrt[Ndim] - kc*fetas*rho*delCur*Xhatwphi;
+JphipTerm = -gam*XhatDelta*wphip/Sqrt[Ndim];
+JpsiTerm = -ka*Fcur*rho*delCur*Ract/sigpi^2*XhatpiPsi + XhatTau*thetadiffPsi/Sqrt[Mdim] - kf*Heta*XhatetaPsip;
+SfeatNGQ = JphiTerm + JphipTerm + JpsiTerm;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

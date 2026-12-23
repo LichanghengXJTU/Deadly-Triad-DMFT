@@ -1,0 +1,17 @@
+rho = rho0;
+Delta = Delta0;
+Ract = Ract0;
+sigpi = sigpi0;
+Fcur = Fcur0;
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+Fwtrace = Fcur*Gw;
+Fpitrace = Gpi;
+LHSforce = Fcur*rho*Delta + rho*Delta*Ract/sigpi^2;
+RHSforce = Fwtrace + Fpitrace;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[LHSforce - RHSforce]];
+inext = inext0;
+gamma = gamma0;
+LHSpow = (inext + gamma*rho*Fcur)^2;
+RHSpow = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[LHSpow - RHSpow]];

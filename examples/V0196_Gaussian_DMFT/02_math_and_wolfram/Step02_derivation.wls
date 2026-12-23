@@ -1,0 +1,18 @@
+tdLeft = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdRight = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdLeft - tdRight]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kwCheck = kw*Sqrt[Bbatch]*Sqrt[Ndim] - etaw;
+fcur = 1 + etan*psival/Sqrt[Mdim];
+FwLeft = cw*fcur*rho*Delt*phi;
+FwRight = (etaw*phi/(Bbatch*Sqrt[Ndim]))*(fcur*rho*Delt);
+FpiLeft = cpi*ka*rho*Delt*Ract*psi/sigpi^2;
+FpiRight = (etapi*Ract/(Bbatch*Sqrt[Mdim]*sigpi^2))*(ka*rho*Delt*psi);
+bracketEta = iNext + gamma*rho*fcur - fnext;
+FetaLeft = ceta*bracketEta*psiNext;
+FetaRight = (etaf/(Bbatch*Sqrt[Mdim]))*(iNext*psiNext + gamma*rho*fcur*psiNext - fnext*psiNext);
+forceResidual = Expand[kwCheck] + Expand[FwLeft - FwRight] + Expand[FpiLeft - FpiRight] + Expand[FetaLeft - FetaRight];
+AssertZero["step02_force_and_coupling_scaling", Simplify[forceResidual]];

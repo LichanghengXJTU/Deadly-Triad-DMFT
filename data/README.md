@@ -1,13 +1,15 @@
 # Deadly Triad - DMFT Data & Configuration Taxonomy
 
-This directory holds the canonical operator taxonomy of **1,584 linear-value off-policy reinforcement learning configurations** (`V0001`--`V1584`) under Sutton's **Deadly Triad** (off-policy learning, linear function approximation, and bootstrapping), together with empirical benchmark results for the first 132 finished configurations (`V0001`--`V0132`).
+This directory holds the canonical operator taxonomy of **1,584 linear-value off-policy reinforcement learning configurations** (`V0001`--`V1584`) under Sutton's **Deadly Triad** (off-policy learning, linear function approximation, and bootstrapping), together with empirical benchmark results for the first 198 finished configurations (`V0001`--`V0198`).
 
 ## Files
 
 | File | Description |
 | --- | --- |
 | `linear_v_1584_configurations.tsv` | Complete 22-column specification for all 1,584 RL configurations (`V0001`--`V1584`), detailing objective, Critic/Actor state multipliers, Critic solver, sampling protocol, behavior policy mechanism, active parameter blocks, microscopic operator forces ($H_w, H_\theta, H_y, H_\eta, H_\beta$), followon trace recursion, and update clock. |
-| `v0001_v0132_certified_benchmark.csv` | Consolidated benchmark metrics across the first 132 end-to-end certified configurations (`V0001`--`V0132`: 96 Gaussian 10-step configurations and 36 Non-Gaussian NGQ 11-step emphatic-trace configurations, completing both the 66-configuration `(J, TD, A, *, *, *)` block and the 66-configuration `(J, TD, B, *, *, *)` block across `I`, `M`, and `T` sampling), evaluated across 104 orthogonal conditions (baseline $N = 10{,}000$ features and $R = 10{,}000$ Monte Carlo trajectories). |
+| `v0001_v0198_certified_benchmark.csv` | Benchmark metrics for the first 198 certified configurations (`V0001`–`V0198`), including 144 Gaussian DMFT and 54 Non-Gaussian Quenched DMFT configurations. Behaviors `A`, `B` and `T` each cover 66 configurations with the `J` objective and `TD` critic. |
+| `v0001_v0198_suite_summary.csv` | Error medians and shading counts for all seven suites in each configuration (1,386 rows). |
+| `v0001_v0132_certified_benchmark.csv` and `v0001_v0132_suite_summary.csv` | Earlier milestone covering `V0001`–`V0132` (behaviors `A` and `B`). |
 | `v0001_v0066_certified_benchmark.csv` | Earlier milestone snapshot covering `V0001`--`V0066` (`(J, TD, A, *, *, *)`). |
 | `v0001_v0040_certified_benchmark.csv` | Earlier milestone snapshot covering `V0001`--`V0040`. |
 

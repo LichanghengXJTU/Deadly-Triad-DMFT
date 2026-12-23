@@ -1,0 +1,14 @@
+Hmat = {{Htt, Hdt}, {Hdt, Hdd}};
+uVec = {{utau}, {uD}};
+quadLHS = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+quadRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[quadLHS - quadRHS]];
+nuMat = {{nu11, nu12}, {nu21, nu22}};
+transMat = {{1 - alpha, beta}, {alpha, 1 - beta}};
+nuNextMat = Dot[transMat, nuMat];
+onesRow = {{1, 1}};
+partBefore = Dot[onesRow, nuMat];
+partAfter = Dot[onesRow, nuNextMat];
+partDiff = partAfter - partBefore;
+massConservation = Simplify[(Dot[partDiff, Transpose[partDiff]])[[1, 1]]];
+AssertZero["ngq_step08_functional_pushforward_mass", massConservation];

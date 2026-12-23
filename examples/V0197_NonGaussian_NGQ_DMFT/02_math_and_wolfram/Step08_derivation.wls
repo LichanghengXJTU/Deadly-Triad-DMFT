@@ -1,0 +1,13 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+HSTLHS = Dot[Transpose[uVec], Inverse[Hmat], uVec][[1, 1]];
+HSTRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[HSTLHS - HSTRHS]];
+Pmat = {{1 - p, p}, {r, 1 - r}};
+NuMat = {{nu11, nu12}, {nu21, nu22}};
+NuNext = Dot[Transpose[Pmat], NuMat];
+onesRow = {{1, 1}};
+partWeights = {{c1}, {c2}};
+MassBeforeW = Dot[onesRow, NuMat, partWeights][[1, 1]];
+MassAfterW = Dot[onesRow, NuNext, partWeights][[1, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[MassAfterW - MassBeforeW]];

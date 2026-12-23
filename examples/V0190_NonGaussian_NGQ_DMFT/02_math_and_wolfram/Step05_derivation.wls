@@ -1,0 +1,14 @@
+uw1 = rho1*Delta1;
+uw2 = rho2*Delta2;
+upi1 = rho1*Delta1*R1/sigpi2;
+upi2 = rho2*Delta2*R2/sigpi2;
+cw = {{Fcur1*uw1}, {Fcur2*uw2}};
+cp = {{k01*upi1}, {k02*upi2}};
+Kmat = {{K11, K12}, {K12, K22}};
+QwwCompact = Dot[Transpose[cw], Kmat, cw][[1, 1]];
+QppCompact = Dot[Transpose[cp], Kmat, cp][[1, 1]];
+QwpCompact = Dot[Transpose[cw], Kmat, cp][[1, 1]];
+QwwGrouped = Fcur1^2*uw1^2*K11 + Fcur1*Fcur2*uw1*uw2*K12 + Fcur2*Fcur1*uw2*uw1*K12 + Fcur2^2*uw2^2*K22;
+QppGrouped = k01^2*upi1^2*K11 + k01*k02*upi1*upi2*K12 + k02*k01*upi2*upi1*K12 + k02^2*upi2^2*K22;
+QwpGrouped = Fcur1*k01*uw1*upi1*K11 + Fcur1*k02*uw1*upi2*K12 + Fcur2*k01*uw2*upi1*K12 + Fcur2*k02*uw2*upi2*K22;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwCompact - QwwGrouped)^2 + (QppCompact - QppGrouped)^2 + (QwpCompact - QwpGrouped)^2]];

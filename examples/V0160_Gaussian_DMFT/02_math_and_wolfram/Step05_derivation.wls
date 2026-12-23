@@ -1,0 +1,18 @@
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Umat = {{UwD, Uwt}, {UpiD, Upit}, {UmuD, Umut}};
+Qmat = {{Qww, Qwpi, Qwmu}, {Qwpi, Qpipi, Qpimu}, {Qwmu, Qpimu, Qmumu}};
+hvec = {{hD}, {ht}};
+Fvec = {{Fw}, {Fpi}, {Fmu}};
+Scompact = -(1/2)*(Dot[Transpose[hvec], Hmat, hvec][[1, 1]] + 2*Dot[Transpose[Fvec], Umat, hvec][[1, 1]] + Dot[Transpose[Fvec], Qmat, Fvec][[1, 1]]);
+Sgrouped = -(1/2)*(HDD*hD^2 + 2*HDt*hD*ht + Htt*ht^2 + 2*(UwD*Fw*hD + Uwt*Fw*ht + UpiD*Fpi*hD + Upit*Fpi*ht + UmuD*Fmu*hD + Umut*Fmu*ht) + Qww*Fw^2 + Qpipi*Fpi^2 + Qmumu*Fmu^2 + 2*Qwpi*Fw*Fpi + 2*Qwmu*Fw*Fmu + 2*Qpimu*Fpi*Fmu);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Qquadsub = Qww*Fw^2 + 2*Qwpi*Fw*Fpi + Qpipi*Fpi^2 + 2*Qwmu*Fw*Fmu + 2*Qpimu*Fpi*Fmu + Qmumu*Fmu^2;
+QwwScaled = kc^2*Gw^2;
+QwpiScaled = kc*ka*Gw*Gpi;
+QpipiScaled = ka^2*Gpi^2;
+QwmuScaled = kc*Gw*Gmu;
+QpimuScaled = ka*Gpi*Gmu;
+QmumuScaled = Gmu^2;
+Qscaled = Qww*QwwScaled + 2*Qwpi*QwpiScaled + Qpipi*QpipiScaled + 2*Qwmu*QwmuScaled + 2*Qpimu*QpimuScaled + Qmumu*QmumuScaled;
+Qsubstituted = Qquadsub /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Fmu -> Gmu};
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qsubstituted - Qscaled]];

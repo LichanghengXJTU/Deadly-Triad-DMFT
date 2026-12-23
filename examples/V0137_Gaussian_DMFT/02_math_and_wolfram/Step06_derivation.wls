@@ -1,0 +1,15 @@
+Bbatch = Bbatch;
+Osum = {{QwwS, QwpS, QwmS, UwdS, UwtS}, {QwpS, QppS, QpmS, UpidS, UpitS}, {QwmS, QpmS, QmmS, UmudS, UmutS}, {UwdS, UpidS, UmudS, HddS, HdtS}, {UwtS, UpitS, UmutS, HdtS, HttS}};
+Oavg = Osum/Bbatch;
+Lmat = {{Lqww, Lqwp, Lqwm, Luwd, Luwt}, {Lqwp, Lqpp, Lqpm, Lupid, Lupit}, {Lqwm, Lqpm, Lqmm, Lumud, Lumut}, {Luwd, Lupid, Lumud, Lhdd, Lhdt}, {Luwt, Lupit, Lumut, Lhdt, Lhtt}};
+Xvec = {{xw}, {xpi}, {xmu}, {xd}, {xt}};
+Xhatvec = {{hW}, {hPi}, {hMu}, {huD}, {huT}};
+LOSumExplicit = Lqww*QwwS + Lqpp*QppS + Lqmm*QmmS + Lhdd*HddS + Lhtt*HttS + 2*(Lqwp*QwpS + Lqwm*QwmS + Lqpm*QpmS + Lhdt*HdtS + Luwd*UwdS + Luwt*UwtS + Lupid*UpidS + Lupit*UpitS + Lumud*UmudS + Lumut*UmutS);
+quadLocalExplicit = QwwS*hW^2 + QppS*hPi^2 + QmmS*hMu^2 + HddS*huD^2 + HttS*huT^2 + 2*(QwpS*hW*hPi + QwmS*hW*hMu + QpmS*hPi*hMu + HdtS*huD*huT + UwdS*hW*huD + UwtS*hW*huT + UpidS*hPi*huD + UpitS*hPi*huT + UmudS*hMu*huD + UmutS*hMu*huT);
+Xcouple = Dot[Transpose[Xvec], Lmat, Xhatvec][[1, 1]];
+Xquad = (1/2)*Dot[Transpose[Xvec], Oavg, Xvec][[1, 1]];
+SGAsum = -(1/(2*Bbatch))*Dot[Transpose[Xhatvec], Osum, Xhatvec][[1, 1]];
+Spair = (1/Bbatch)*LOSumExplicit;
+SAC = Xcouple + Xquad;
+StrajSum = -(1/(2*Bbatch))*quadLocalExplicit - (1/Bbatch)*LOSumExplicit - Xcouple - Xquad;
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

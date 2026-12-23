@@ -1,0 +1,15 @@
+tdLHS = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdRHS = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdLHS - tdRHS]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+fetas = 1 + etapsi/Sqrt[Mdim];
+fetasprime = 1 + etapsip/Sqrt[Mdim];
+Ueta = iprime + gamma*rho*fetas - fetasprime;
+forceA = rho*Deltab*((kw/Sqrt[Bbatch])*fetas*phis + cpi*Ract*psis/sigpi^2) + ceta*Ueta*psiprime;
+forceB = etaw*fetas*rho*Deltab*phis/(Bbatch*Sqrt[Ndim]) + etapi*rho*Deltab*Ract*psis/(Bbatch*Sqrt[Mdim]*sigpi^2) + etaf*Ueta*psiprime/(Bbatch*Sqrt[Mdim]);
+couplingRes = kw - Sqrt[Bbatch]*cw;
+forceRes = forceA - forceB + couplingRes;
+AssertZero["step02_force_and_coupling_scaling", Simplify[forceRes]];

@@ -1,0 +1,11 @@
+Kmat = {{Fcur, 0}, {0, k0}};
+Gmat = {{rho*Delta, 0}, {0, rho*Delta*Ract/sigpi^2}};
+Fmodmat = Dot[Kmat, Gmat];
+Fdirmat = {{(Fcur*rho)*Delta, 0}, {0, k0*(rho*Delta)*(Ract/sigpi^2)}};
+AssertZero["ngq_step02_trace_force_factorization", Simplify[Tr[Fmodmat] - Tr[Fdirmat]]];
+inextVec = {{inext}, {gamma*rho*Fcur}};
+quadMat = {{1, 1}, {1, 1}};
+rhsKestenMat = Dot[Transpose[inextVec], quadMat, inextVec];
+rhsKestenScalar = rhsKestenMat[[1, 1]];
+lhsKesten = (inext + gamma*rho*Fcur)^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[lhsKesten - rhsKestenScalar]];

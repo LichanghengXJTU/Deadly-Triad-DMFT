@@ -1,0 +1,13 @@
+Bbatch = 2;
+Cmat = {{cww, cwp, 0}, {cwp, cpp, 0}, {0, 0, cmm}};
+Cinv = Inverse[Cmat];
+Lvec = {{Lw}, {Lpi}, {Lmu}};
+z1vec = {{z1w}, {z1pi}, {z1mu}};
+z2vec = {{z2w}, {z2pi}, {z2mu}};
+Shift1vec = z1vec - Dot[Cinv, Lvec];
+Shift2vec = z2vec - Dot[Cinv, Lvec];
+Spair = -(Bbatch/2)*Dot[Transpose[Lvec], Cinv, Lvec][[1,1]];
+SAC = Dot[Transpose[Lvec], z1vec + z2vec][[1,1]];
+Straj = (1/2)*(Dot[Transpose[Shift1vec], Cmat, Shift1vec][[1,1]] + Dot[Transpose[Shift2vec], Cmat, Shift2vec][[1,1]]);
+SGA = (1/2)*(Dot[Transpose[z1vec], Cmat, z1vec][[1,1]] + Dot[Transpose[z2vec], Cmat, z2vec][[1,1]]);
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + Straj) - SGA]];

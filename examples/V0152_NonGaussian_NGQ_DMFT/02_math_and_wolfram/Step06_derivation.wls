@@ -1,0 +1,17 @@
+DeclarePositive["F1", "F2", "gw1", "gw2", "gpi1", "gpi2", "K11", "K22", "K12", "etamu", "tau1", "tau2"];
+cw1 = gw1;
+cw2 = gw2;
+cp1 = F1*gpi1;
+cp2 = F2*gpi2;
+j1 = cw1 + cp1;
+j2 = cw2 + cp2;
+Kmat = {{K11, K12}, {K12, K22}};
+jvec = {{j1}, {j2}};
+lamvec = Dot[Kmat, jvec];
+pairAll = Dot[Transpose[lamvec], jvec] - (1/2)*Dot[Transpose[lamvec], Inverse[Kmat], lamvec];
+diagD = (1/2)*(j1^2*K11 + j2^2*K22);
+Spair = FullSimplify[pairAll - diagD];
+SAC = -(1/2)*(j1*j2*K12 + j2*j1*K12);
+Straj = (1/2)*(j1^2*K11 + j2^2*K22 + etamu^2*tau1^2 + etamu^2*tau2^2);
+SGA = (1/2)*(cw1^2 + cp1^2 + 2*cw1*cp1)*K11 + (1/2)*(cw2^2 + cp2^2 + 2*cw2*cp2)*K22 + (1/2)*etamu^2*(tau1^2 + tau2^2);
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + Straj) - SGA]];

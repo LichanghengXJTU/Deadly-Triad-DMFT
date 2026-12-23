@@ -1,0 +1,18 @@
+wgtq = 1 - wgtp;
+MeanLhs = wgtp*(x1 + dx1) + wgtq*(x2 + dx2);
+MeanRhs = wgtp*x1 + wgtq*x2 + wgtp*dx1 + wgtq*dx2;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[MeanLhs - MeanRhs]];
+z1 = {{z11}, {z12}};
+z2 = {{z21}, {z22}};
+d1 = {{d11}, {d12}};
+d2 = {{d21}, {d22}};
+mz = wgtp*z1 + wgtq*z2;
+md = wgtp*d1 + wgtq*d2;
+mnext = wgtp*(z1 + d1) + wgtq*(z2 + d2);
+SigZZ = wgtp*Dot[z1 - mz, Transpose[z1 - mz]] + wgtq*Dot[z2 - mz, Transpose[z2 - mz]];
+SigDD = wgtp*Dot[d1 - md, Transpose[d1 - md]] + wgtq*Dot[d2 - md, Transpose[d2 - md]];
+Cng = wgtp*Dot[z1 - mz, Transpose[d1 - md]] + wgtq*Dot[z2 - mz, Transpose[d2 - md]];
+CngT = Transpose[Cng];
+CovNext = wgtp*Dot[(z1 + d1) - mnext, Transpose[(z1 + d1) - mnext]] + wgtq*Dot[(z2 + d2) - mnext, Transpose[(z2 + d2) - mnext]];
+CovRhs = SigZZ + Cng + CngT + SigDD;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[CovNext - CovRhs]];

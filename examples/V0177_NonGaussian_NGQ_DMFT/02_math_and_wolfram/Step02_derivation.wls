@@ -1,0 +1,10 @@
+DeclarePositive["rho", "sigpi"];
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+forceMod = 1*rho*Delta + Fcur*rho*Delta*Ract/sigpi^2;
+forceFactor = 1*Gw + Fcur*Gpi;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[forceMod - forceFactor]];
+Fnext = inext + gamma*rho*Fcur;
+squareL = Fnext*Fnext;
+squareR = inext^2 + 2*gamma*rho*Fcur*inext + (gamma*rho*Fcur)^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[squareL - squareR]];

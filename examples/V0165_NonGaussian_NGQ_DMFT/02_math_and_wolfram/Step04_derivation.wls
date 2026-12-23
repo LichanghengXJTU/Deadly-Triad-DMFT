@@ -1,0 +1,17 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi2"];
+Kss = 2 + xcur^2;
+Ksp = 1 + xcur*xnext + deltaSP;
+Kps = 1 + xnext*xcur + deltaPS;
+Kpp = 2 + xnext^2;
+c1 = Deltahat*wcur;
+c2 = -(etaW/Bbatch)*Fcur*rho*Delta*What;
+c3 = -gamma*Deltahat*wcur;
+c4 = That*thpi;
+c5 = -That*thmu;
+c6 = -(etaPi/Bbatch)*k0*rho*Delta*Ract*ThPiHat/sigpi2;
+cvec = {{c1}, {c2}, {c3}, {c4}, {c5}, {c6}};
+Kmat = {{Kss/Ndim, Kss/Ndim, Ksp/Ndim, 0, 0, 0}, {Kss/Ndim, Kss/Ndim, Ksp/Ndim, 0, 0, 0}, {Kps/Ndim, Kps/Ndim, Kpp/Ndim, 0, 0, 0}, {0, 0, 0, Kss/Mdim, Kss/Mdim, Kss/Mdim}, {0, 0, 0, Kss/Mdim, Kss/Mdim, Kss/Mdim}, {0, 0, 0, Kss/Mdim, Kss/Mdim, Kss/Mdim}};
+ScompactMat = Dot[Transpose[cvec], Kmat, cvec];
+ScompactNG = ScompactMat[[1, 1]];
+SexplicitNG = c1*Kmat[[1, 1]]*c1 + c1*Kmat[[1, 2]]*c2 + c1*Kmat[[1, 3]]*c3 + c1*Kmat[[1, 4]]*c4 + c1*Kmat[[1, 5]]*c5 + c1*Kmat[[1, 6]]*c6 + c2*Kmat[[2, 1]]*c1 + c2*Kmat[[2, 2]]*c2 + c2*Kmat[[2, 3]]*c3 + c2*Kmat[[2, 4]]*c4 + c2*Kmat[[2, 5]]*c5 + c2*Kmat[[2, 6]]*c6 + c3*Kmat[[3, 1]]*c1 + c3*Kmat[[3, 2]]*c2 + c3*Kmat[[3, 3]]*c3 + c3*Kmat[[3, 4]]*c4 + c3*Kmat[[3, 5]]*c5 + c3*Kmat[[3, 6]]*c6 + c4*Kmat[[4, 1]]*c1 + c4*Kmat[[4, 2]]*c2 + c4*Kmat[[4, 3]]*c3 + c4*Kmat[[4, 4]]*c4 + c4*Kmat[[4, 5]]*c5 + c4*Kmat[[4, 6]]*c6 + c5*Kmat[[5, 1]]*c1 + c5*Kmat[[5, 2]]*c2 + c5*Kmat[[5, 3]]*c3 + c5*Kmat[[5, 4]]*c4 + c5*Kmat[[5, 5]]*c5 + c5*Kmat[[5, 6]]*c6 + c6*Kmat[[6, 1]]*c1 + c6*Kmat[[6, 2]]*c2 + c6*Kmat[[6, 3]]*c3 + c6*Kmat[[6, 4]]*c4 + c6*Kmat[[6, 5]]*c5 + c6*Kmat[[6, 6]]*c6;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

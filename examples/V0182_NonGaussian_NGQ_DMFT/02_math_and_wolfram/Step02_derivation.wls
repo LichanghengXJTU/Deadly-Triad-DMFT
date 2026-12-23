@@ -1,0 +1,18 @@
+rho = rhosym;
+Dval = Deltasym;
+Ract = Ractsym;
+sigpi = sigpisym;
+k0 = k0sym;
+Fcur = Fcursym;
+Gw = rho*Dval;
+Gpi = rho*Dval*Ract/(sigpi*sigpi);
+Fw = k0*Gw;
+Fpi = Fcur*Gpi;
+FwAlt = (k0*rho*Dval)*(sigpi/sigpi);
+FpiAlt = (Fcur*rho*Dval*Ract)*(1/sigpi)*(1/sigpi);
+AssertZero["ngq_step02_trace_force_factorization", Together[(Fw - FwAlt) + (Fpi - FpiAlt)]];
+gamma = gammasym;
+inext = inextsym;
+kLHS = (inext + gamma*rho*Fcur)^2;
+kRHS = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[kLHS - kRHS]];

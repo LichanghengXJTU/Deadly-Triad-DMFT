@@ -1,0 +1,15 @@
+DeclarePositive["Hdd", "Htt"];
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+LHSquad = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+RHSquad = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[LHSquad - RHSquad]];
+Pmat = {{1 - pstep, pstep}, {qstep, 1 - qstep}};
+onesVec = {{1}, {1}};
+Wmat = {{w11, w12}, {w21, w22}};
+wQVec = Dot[Wmat, onesVec];
+mSvec = Dot[Transpose[Wmat], onesVec];
+mNext = Dot[Transpose[Pmat], mSvec];
+massNext = (Dot[Transpose[onesVec], mNext])[[1, 1]];
+massParticles = (Dot[Transpose[onesVec], wQVec])[[1, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massNext - massParticles]];

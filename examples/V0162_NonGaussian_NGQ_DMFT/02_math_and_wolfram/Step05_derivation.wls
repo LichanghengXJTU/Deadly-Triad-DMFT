@@ -1,0 +1,10 @@
+fstar = dcur/qmu;
+kc = fstar*rhob*Deltab;
+ka = Ftr*rhob*Deltab*Rcur/Sigpi^2;
+Kstar = 1 + xs*xsp + dss;
+Qww = Expand[Kstar*kc^2];
+Qpp = Expand[Kstar*ka^2];
+Qwp = Expand[Kstar*kc*ka];
+LHSgroup = Expand[Qww + 2*Qwp + Qpp];
+RHSsquare = Expand[Kstar*(kc + ka)^2];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[LHSgroup - RHSsquare]];

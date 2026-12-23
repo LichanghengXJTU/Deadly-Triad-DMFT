@@ -1,0 +1,14 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "gamma", "rho"];
+Fterm = Iu*Fhat*(Fnext - inext - gamma*rho*Fcur);
+DeltaFull = Iu*Dhat*(DeltaC - rr - (gamma*wcur*phip - wcur*phi)/Sqrt[Ndim]);
+TauFull = Iu*That*(tauval - mubase - thmu*psi/Sqrt[Mdim] + thpi*psi/Sqrt[Mdim]);
+CritUpdFull = Iu*What*(wnext - wcur - (etaw/Bbatch)*Fgw*phi/Sqrt[Ndim]);
+ActUpdFull = Iu*Thhat*(thpinext - thpi - (etapi/Bbatch)*Fgpi*psi/Sqrt[Mdim]);
+BehUpdFull = Iu*Mhat*(thmunext - thmu - etamu*(thpi - thmu));
+StotLHS = Fterm + DeltaFull + TauFull + CritUpdFull + ActUpdFull + BehUpdFull;
+SkinNGQ = Fterm + Iu*Dhat*(DeltaC - rr) + Iu*That*(tauval - mubase) + Iu*What*(wnext - wcur) + Iu*Thhat*(thpinext - thpi) + Iu*Mhat*(thmunext - thmu - etamu*(thpi - thmu));
+Jphi = Iu/Sqrt[Ndim]*(Dhat*wcur - (etaw/Bbatch)*Fgw*What);
+Jphip = -Iu*gamma*Dhat*wcur/Sqrt[Ndim];
+Jpsi = Iu/Sqrt[Mdim]*(That*(thpi - thmu) - (etapi/Bbatch)*Fgpi*Thhat);
+SfeatNGQ = Jphi*phi + Jphip*phip + Jpsi*psi;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

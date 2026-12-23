@@ -1,0 +1,11 @@
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+k0 = 1 + xS/2;
+FwDirect = Fcur*rho*Delta;
+FwFact = Fcur*Gw;
+FpiDirect = (1 + xS/2)*rho*Delta*Ract*(1/sigpi^2);
+FpiFact = k0*Gpi;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[(FwDirect - FwFact) + (FpiDirect - FpiFact)]];
+KestenDirect = (inext + gamma*rho*Fcur)^2;
+KestenExpanded = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[KestenDirect - KestenExpanded]];

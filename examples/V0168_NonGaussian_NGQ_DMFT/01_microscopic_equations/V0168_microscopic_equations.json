@@ -1,0 +1,175 @@
+{
+  "config_id": "V0168",
+  "dmft_route": "NGQ_11_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu",
+    "eta"
+  ],
+  "equation_count": 9,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_{n+1}",
+      "base_root": "w",
+      "meaning": "critic parameter vector after outer step n"
+    },
+    {
+      "symbol": "\\theta_{n+1}^{\\pi}",
+      "base_root": "theta",
+      "meaning": "target actor parameter vector after outer step n"
+    },
+    {
+      "symbol": "\\theta_{n+1}^{\\mu}",
+      "base_root": "theta",
+      "meaning": "behavior policy parameter vector after outer step n"
+    },
+    {
+      "symbol": "F_{n,b}",
+      "base_root": "F",
+      "meaning": "emphatic followon scalar trace at outer step n and batch index b"
+    },
+    {
+      "symbol": "\\eta_n",
+      "base_root": "eta",
+      "meaning": "learned emphatic state-weight parameter vector at outer step n"
+    },
+    {
+      "symbol": "f_{\\eta,n}(s)",
+      "base_root": "f",
+      "meaning": "learned state multiplier with baseline offset 1 and 1/sqrt(M) scaling"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step off-policy TD residual at sample (n,b)"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior policy mean field including baseline offset b_mu=0.3"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "unique mean gap m_mu,n(s)-m_pi,n(s)"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a_{n,b}-m_pi,n(s_{n,b})"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "i_n(s)",
+      "base_root": "i",
+      "meaning": "objective-induced state interest"
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "dynamic per-step state occupancy under behavior mu_n"
+    },
+    {
+      "symbol": "P_{\\mu_n}",
+      "base_root": "P",
+      "meaning": "dynamic per-step induced Markov transition kernel under mu_n"
+    },
+    {
+      "symbol": "b_\\mu",
+      "base_root": "b",
+      "meaning": "behavior mean baseline offset b_mu=0.3"
+    },
+    {
+      "symbol": "\\eta_f",
+      "base_root": "eta",
+      "meaning": "learning rate for learned state-weight eta update"
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "eta",
+      "meaning": "critic learning rate"
+    },
+    {
+      "symbol": "\\eta_\\pi",
+      "base_root": "eta",
+      "meaning": "target actor learning rate"
+    },
+    {
+      "symbol": "\\eta_\\mu",
+      "base_root": "eta",
+      "meaning": "behavior tracking learning rate"
+    },
+    {
+      "symbol": "\\sigma_\\pi",
+      "base_root": "sigma",
+      "meaning": "target policy action standard deviation"
+    },
+    {
+      "symbol": "\\sigma_\\mu",
+      "base_root": "sigma",
+      "meaning": "behavior policy action standard deviation"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standard Gaussian action noise sample"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^B F_{n,b} \\rho_{n,b} \\Delta_{n,b} \\frac{1}{\\sqrt{N}}\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update",
+      "latex": "\\theta_{n+1}^\\pi=\\theta_n^\\pi+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^B f_{\\eta,n}(s_{n,b}) \\rho_{n,b} \\Delta_{n,b} \\frac{R_{n,b}}{\\sigma_\\pi^2} \\frac{1}{\\sqrt{M}}\\psi(s_{n,b})"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update",
+      "latex": "\\theta_{n+1}^\\mu=\\theta_n^\\mu+\\eta_\\mu(\\theta_n^\\pi-\\theta_n^\\mu),\\quad \\theta_0^\\mu=0"
+    },
+    {
+      "eq_id": "M4",
+      "role": "Emphatic followon trace scalar recursion",
+      "latex": "F_{n,b+1}=i_n(s'_{n,b})+\\gamma\\rho_{n,b}F_{n,b}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "Learned emphatic state-multiplier update",
+      "latex": "\\eta_{n+1}=\\eta_n+\\frac{\\eta_f}{B\\sqrt{M}}\\sum_{b=1}^B\\left(i_n(s'_{n,b})+\\gamma\\rho_{n,b}f_{\\eta,n}(s_{n,b})-f_{\\eta,n}(s'_{n,b})\\right)\\psi(s'_{n,b}),\\quad f_{\\eta,n}(s)=1+\\frac{\\eta_n^\\top\\psi(s)}{\\sqrt{M}}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "One-step high-dimensional TD residual projection",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma\\frac{w_n^\\top\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}},\\quad s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b}),\\quad a_{n,b}\\sim\\mu_n(\\cdot\\mid s_{n,b})"
+    },
+    {
+      "eq_id": "M7",
+      "role": "Policy fields, unique gap, and target action residual",
+      "latex": "m_{\\pi,n}(s)=\\frac{(\\theta_n^\\pi)^\\top\\psi(s)}{\\sqrt{M}},\\quad m_{\\mu,n}(s)=(1-\\eta_\\mu)^n b_\\mu+\\frac{(\\theta_n^\\mu)^\\top\\psi(s)}{\\sqrt{M}},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})=\\tau_{n,b}+\\sigma_\\mu\\xi_{n,b}"
+    },
+    {
+      "eq_id": "M8",
+      "role": "Off-policy action importance sampling ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
+    },
+    {
+      "eq_id": "M9",
+      "role": "Objective-induced state interest and trajectory transition law",
+      "latex": "i_n(s)=\\frac{(1-\\gamma)p_0(s)}{q_{\\mu_n}(s)},\\quad p_0(s)=\\frac{1}{S},\\quad S=128,\\quad P_{\\mu_n}(s'\\mid s)=\\sum_a\\mu_n(a\\mid s)P(s'\\mid s,a),\\quad s_{n,b+1}=s'_{n,b}\\sim P_{\\mu_n}(\\cdot\\mid s_{n,b}),\\quad s_{n+1,1}=s_{n,B+1}"
+    }
+  ]
+}

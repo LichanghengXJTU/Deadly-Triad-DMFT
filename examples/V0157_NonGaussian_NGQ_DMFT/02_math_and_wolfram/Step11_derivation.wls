@@ -1,0 +1,15 @@
+DeclarePositive["rF1", "rF2"];
+DeclarePositive["rc1", "rc2"];
+om1 = 1/(1 + rF1^2 + rc1^2);
+om2 = 1/(1 + rF2^2 + rc2^2);
+Zom = om1 + om2;
+w1q = om1/Zom;
+w2q = om2/Zom;
+AssertZero["ngq_step11_cramer_weight_norm", Simplify[(w1q + w2q) - 1]];
+PhiM = {{p11, p12}, {p21, p22}};
+PsiM = {{s11, s12}, {s21, s22}};
+M1m = {{m111, m112}, {m121, m122}};
+M2m = {{m211, m212}, {m221, m222}};
+P1m = Dot[Transpose[PhiM], M1m, PsiM];
+P2m = Dot[Transpose[PhiM], M2m, PsiM];
+AssertZero["ngq_step11_rect_gram_frobenius_isometry", Simplify[Tr[Dot[P1m, Transpose[P2m]]] - Tr[Dot[Dot[PhiM, Transpose[PhiM]], M1m, Dot[PsiM, Transpose[PsiM]], Transpose[M2m]]]]];

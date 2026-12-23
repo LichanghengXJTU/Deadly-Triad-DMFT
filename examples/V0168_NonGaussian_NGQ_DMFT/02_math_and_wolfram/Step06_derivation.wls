@@ -1,0 +1,14 @@
+DeclarePositive["lamw","lamp","lameta","lammu","cw1","cw2","cp1","cp2","ce1","ce2","cm1","cm2","k11","k12","k21","k22","p1","p2"];
+Alpha1 = lamw*cw1 + lamp*cp1 + lameta*ce1;
+Alpha2 = lamw*cw2 + lamp*cp2 + lameta*ce2;
+ell1 = Alpha1 + lammu*cm1;
+ell2 = Alpha2 + lammu*cm2;
+Spair = -(1/2)*(Alpha1*Alpha2*k12 + Alpha2*Alpha1*k21);
+SAC = -(ell1 + ell2);
+Straj1 = -Log[p1] - (1/2)*Alpha1^2*k11;
+Straj2 = -Log[p2] - (1/2)*Alpha2^2*k22;
+SGA1 = -ell1 - Log[p1] - (1/2)*Alpha1*(Alpha1*k11 + Alpha2*k12);
+SGA2 = -ell2 - Log[p2] - (1/2)*Alpha2*(Alpha1*k21 + Alpha2*k22);
+SplitSum = Spair + SAC + Straj1 + Straj2;
+GASum = SGA1 + SGA2;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[SplitSum - GASum]];

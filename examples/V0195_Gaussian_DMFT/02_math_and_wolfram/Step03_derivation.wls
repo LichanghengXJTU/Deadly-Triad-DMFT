@@ -1,0 +1,14 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "gamma", "sigpi"];
+invSM = 1/Sqrt[Mdim];
+invSN = 1/Sqrt[Ndim];
+paramBlock = hatw*(wnext - wn) + hatthpi*(thpinext - thpi) + hatthmu*(thmunext - thmu - etamu*(thpi - thmu)) + hateta*(etanext - eta);
+localBlock = Deltahat*(Delta - r - gamma*wn*phisp*invSN + wn*phis*invSN) + tauhat*(tau - (1 - etamu)^nstep*bmu + (thpi - thmu)*psis*invSM) + fhat*(fval - 1 - eta*psis*invSM) + fphat*(fprime - 1 - eta*psisp*invSM);
+forceBlock = -cw*fval*rho*Delta*hatw*phis - cpi*ka*rho*Delta*Ract*hatthpi*psis/sigpi^2 - ceta*(isrc + gamma*rho*fval - fprime)*hateta*psisp;
+SfourierLHS = paramBlock/Bbatch + localBlock + forceBlock;
+Skin = paramBlock/Bbatch + Deltahat*(Delta - r) + tauhat*(tau - (1 - etamu)^nstep*bmu) + fhat*(fval - 1) + fphat*(fprime - 1);
+Jphi = -cw*fval*rho*Delta*hatw + Deltahat*wn*invSN;
+Jphip = -gamma*Deltahat*wn*invSN;
+Jpsi = -cpi*ka*rho*Delta*Ract*hatthpi/sigpi^2 + tauhat*(thpi - thmu)*invSM - fhat*eta*invSM;
+Jpsip = -ceta*(isrc + gamma*rho*fval - fprime)*hateta - fphat*eta*invSM;
+Sfactorized = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis + Jpsip*psisp;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - Sfactorized]];

@@ -1,0 +1,13 @@
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+QGA = HDD*JD^2 + 2*HDt*JD*Jt + Htt*Jt^2 + 2*UwD*Jw*JD + 2*Uwt*Jw*Jt + 2*UpiD*Jpi*JD + 2*Upit*Jpi*Jt + 2*UmuD*Jmu*JD + 2*Umut*Jmu*Jt + Qww*Jw^2 + 2*Qwpi*Jw*Jpi + 2*Qwmu*Jw*Jmu + Qpipi*Jpi^2 + 2*Qpimu*Jpi*Jmu + Qmumu*Jmu^2;
+LamO = LamHDD*HDD + 2*LamHDt*HDt + LamHtt*Htt + LamUwD*UwD + LamUwt*Uwt + LamUpiD*UpiD + LamUpit*Upit + LamUmuD*UmuD + LamUmut*Umut + LamQww*Qww + 2*LamQwpi*Qwpi + 2*LamQwmu*Qwmu + LamQpipi*Qpipi + 2*LamQpimu*Qpimu + LamQmumu*Qmumu;
+LamHatsum = LamHDD*HhatDD + 2*LamHDt*HhatDt + LamHtt*Hhattt + LamUwD*UhatwD + LamUwt*Uhatwt + LamUpiD*UhatpiD + LamUpit*Uhatpit + LamUmuD*UhatmuD + LamUmut*Uhatmut + LamQww*Qhatww + 2*LamQwpi*Qhatwpi + 2*LamQwmu*Qhatwmu + LamQpipi*Qhatpipi + 2*LamQpimu*Qhatpimu + LamQmumu*Qhatmumu;
+Spair = LamO;
+SAC = (imag/2)*QGA + LamHatsum - LamO;
+StrajSum = Skinsum - LamHatsum;
+Mscaled = {{HDD, HDt, UwD/cw, UpiD/cpi, UmuD}, {HDt, Htt, Uwt/cw, Upit/cpi, Umut}, {UwD/cw, Uwt/cw, Qww/cw^2, Qwpi/(cw*cpi), Qwmu/cw}, {UpiD/cpi, Upit/cpi, Qwpi/(cw*cpi), Qpipi/cpi^2, Qpimu/cpi}, {UmuD, Umut, Qwmu/cw, Qpimu/cpi, Qmumu}};
+vscaled = {{JD}, {Jt}, {Wsrc}, {Pisrc}, {Jmu}};
+Qscaled = Dot[Transpose[vscaled], Mscaled, vscaled][[1, 1]];
+SGAsum = Skinsum + (imag/2)*Qscaled;
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - (SGAsum /. {Wsrc -> cw*Jw, Pisrc -> cpi*Jpi})]];

@@ -1,0 +1,10 @@
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+cmu = etamu;
+SFourier = what*(wnext - wcur - cw*kc*rho*Delta*phis) + thpihat*(thpinext - thpicur - cpi*ka*rho*Delta*Rres*psis/sigpi^2) + thmuhat*(thmunext - thmucur - cmu*(thpicur - thmucur)) + dhat*(Delta - rreward - gamma*wcur*phisp/Sqrt[Ndim] + wcur*phis/Sqrt[Ndim]) + thhat*(tau - (npow*bmu + thmucur*psis/Sqrt[Mdim]) + thpicur*psis/Sqrt[Mdim]);
+Jphi = dhat*wcur/Sqrt[Ndim] - cw*kc*rho*Delta*what;
+Jphip = -gamma*dhat*wcur/Sqrt[Ndim];
+Jpsi = thhat*(thpicur - thmucur)/Sqrt[Mdim] - cpi*ka*rho*Delta*Rres*thpihat/sigpi^2;
+Skin = what*(wnext - wcur) + thpihat*(thpinext - thpicur) + thmuhat*(thmunext - thmucur) - cmu*thmuhat*(thpicur - thmucur) + dhat*(Delta - rreward) + thhat*(tau - npow*bmu);
+Grouped = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis;
+AssertZero["step03_fourier_current_split", Expand[SFourier - Grouped]];

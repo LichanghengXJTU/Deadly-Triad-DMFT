@@ -1,0 +1,10 @@
+DeclarePositive["k11", "k22", "k12", "jw1", "jw2", "jp1", "jp2", "Lmu1", "Lmu2"];
+Qmat = {{k11/4, k12/4, k11/4, k12/4}, {k12/4, k22/4, k12/4, k22/4}, {k11/4, k12/4, k11/4, k12/4}, {k12/4, k22/4, k12/4, k22/4}};
+Jvec = {{jw1}, {jw2}, {jp1}, {jp2}};
+Lamvec = {{lamw1}, {lamw2}, {lamp1}, {lamp2}};
+Rvec = {{jw1 - lamw1}, {jw2 - lamw2}, {jp1 - lamp1}, {jp2 - lamp2}};
+Spair = -(1/2)*(Dot[Transpose[Lamvec], Qmat, Lamvec])[[1,1]];
+SAC = (Dot[Transpose[Lamvec], Qmat, Jvec])[[1,1]] + lamMu1*Lmu1 + lamMu2*Lmu2;
+Straj = (1/2)*(Dot[Transpose[Rvec], Qmat, Rvec])[[1,1]] + (1 - lamMu1)*Lmu1 + (1 - lamMu2)*Lmu2;
+SGA = (1/2)*(Dot[Transpose[Jvec], Qmat, Jvec])[[1,1]] + Lmu1 + Lmu2;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + Straj) - SGA]];

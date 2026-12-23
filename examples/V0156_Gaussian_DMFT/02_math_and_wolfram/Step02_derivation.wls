@@ -1,0 +1,17 @@
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+lhsres = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsres = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[lhsres - rhsres]];
+Fw = kc*rho*Delta*phi;
+Fpi = ka*rho*Delta*Rres*psi/sigpi^2;
+Fmu = thpin - thmun;
+Gwdirect = (etaw/Bbatch)*kc*rho*Delta*phi/Sqrt[Ndim];
+Gwfactor = cw*Fw;
+Gwk = kw*Fw/Sqrt[Bbatch];
+Gpidirect = (etapi/Bbatch)*ka*rho*Delta*Rres*psi/(Sqrt[Mdim]*sigpi^2);
+Gpifactor = cpi*Fpi;
+Gmudirect = etamu*(thpin - thmun);
+Gmufactor = etamu*Fmu;
+AssertZero["step02_force_and_coupling_scaling", Simplify[(Gwdirect - Gwfactor) + (Gwdirect - Gwk) + (Gpidirect - Gpifactor) + (Gmudirect - Gmufactor)]];

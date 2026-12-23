@@ -1,0 +1,17 @@
+DeclarePositive["F1","F2","gw1","gw2","gpi1","gpi2","K11","K22"];
+kc = 1;
+ka1 = F1;
+ka2 = F2;
+cw1 = kc*gw1;
+cw2 = kc*gw2;
+cp1 = ka1*gpi1;
+cp2 = ka2*gpi2;
+QwwDirect = cw1*cw1*K11 + 2*cw1*cw2*K12 + cw2*cw2*K22;
+QppDirect = cp1*cp1*K11 + 2*cp1*cp2*K12 + cp2*cp2*K22;
+QwpDirect = cw1*cp1*K11 + cw1*cp2*K12 + cw2*cp1*K12 + cw2*cp2*K22;
+QwwGrouped = kc^2*(gw1^2*K11 + 2*gw1*gw2*K12 + gw2^2*K22);
+QppGrouped = (ka1*gpi1)^2*K11 + 2*(ka1*gpi1)*(ka2*gpi2)*K12 + (ka2*gpi2)^2*K22;
+QwpGrouped = kc*(ka1*gw1*gpi1*K11 + ka2*gw1*gpi2*K12 + ka1*gw2*gpi1*K12 + ka2*gw2*gpi2*K22);
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QwwDirect - QwwGrouped]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QppDirect - QppGrouped]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QwpDirect - QwpGrouped]];

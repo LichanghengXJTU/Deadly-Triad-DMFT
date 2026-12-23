@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Aggregate every certified experimental condition (132 configurations x 104 conditions) into the
+Aggregate every certified experimental condition (198 configurations x 104 conditions) into the
 statistics reported in the top-level README.
 
 Reads   examples/<Vxxxx>_*/04_compute_and_curves/results/<Vxxxx>_macro_micro_averaged_curves.json.gz
-Writes  data/v0001_v0132_suite_summary.csv   (one row per configuration x suite)
+Writes  data/v0001_v0198_suite_summary.csv   (one row per configuration x suite)
 Prints  the README tables: valid-window accuracy by route and by suite, and the
         predictability-horizon comparison (t <= T_max versus t > T_max).
 
@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = REPO_ROOT / "examples"
-OUT_CSV = REPO_ROOT / "data" / "v0001_v0132_suite_summary.csv"
+OUT_CSV = REPO_ROOT / "data" / "v0001_v0198_suite_summary.csv"
 SUITES = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
 
 
@@ -75,7 +75,8 @@ def collect() -> List[Dict[str, Any]]:
         with gzip.open(gz, "rt", encoding="utf-8") as fh:
             payload = json.load(fh)
         route = "NGQ_11_STEP" if "NonGaussian" in d.name else "GAUSSIAN_10_STEP"
-        behavior = "A" if int(cid[1:]) <= 66 else "B"
+        manifest = d / "00_audit" / "workflow_run_manifest.json"
+        behavior = json.loads(manifest.read_text(encoding="utf-8"))["config_spec"]["behavior"]
         for entry in payload.values():
             m = entry["meta"]
             mic = entry.get("micro_averaged_curve") or []

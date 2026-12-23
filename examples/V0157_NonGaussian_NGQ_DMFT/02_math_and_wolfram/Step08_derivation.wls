@@ -1,0 +1,15 @@
+DeclarePositive["Hdd", "Htt", "uD", "utau"];
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+quadLHS = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
+quadRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[quadLHS - quadRHS]];
+DeclarePositive["m11", "m12", "m21", "m22", "a", "b", "r1", "r2"];
+Mmass = {{m11, m12}, {m21, m22}};
+Pmat = {{1 - a, a}, {b, 1 - b}};
+Mnext = Dot[Mmass, Pmat];
+coeffRow = {{r1, r2}};
+oneCol = {{1}, {1}};
+massLHS = Dot[coeffRow, Mnext, oneCol][[1, 1]];
+massRHS = Dot[coeffRow, Mmass, oneCol][[1, 1]];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massLHS - massRHS]];
