@@ -31,6 +31,39 @@ def _has_any(text: str, patterns: List[str]) -> bool:
     return any(re.search(p, text) is not None for p in patterns)
 
 
+def _check_d_coupling(m2: str, m3: str, all_tex: str) -> Tuple[bool, str]:
+    """Check the simultaneous policy updates in the split-offset convention."""
+    def compact(tex: str) -> str:
+        tex = re.sub(r"\\(?:left|right|[bB]igg?[lr]?|cdot|[,;! ])|\s+|&", "", tex)
+        tex = re.sub(r"([_^])\{(\\pi|\\mu|n|0)\}", r"\1\2", tex)
+        tex = tex.replace("[", "(").replace("]", ")").replace("0.05", r"\lambda")
+        return tex.replace(r"\lambda\eta_\pi", r"\eta_\pi\lambda")
+
+    actor, tracker, fields = map(compact, (m2, m3, all_tex))
+    for update in (actor, tracker):
+        if re.search(r"\\(?:theta|beta)(?:\^\\(?:pi|mu))?_\{?n\+1", update.partition("=")[2]):
+            return False, "D must read both pre-update parameters on each RHS, never a newly updated policy."
+
+    def has_difference(update: str, rate: str, dest: str, source: str, prefix: str = "") -> bool:
+        terms = (f"{prefix}+{rate}({source}-{dest})", f"{prefix}-{rate}({dest}-{source})")
+        return sum(update.count(term) for term in terms) == 1
+
+    pi, mu = r"\theta_n^\pi", r"\theta_n^\mu"
+    pull, track = r"\eta_\pi\lambda", r"\eta_\mu"
+    if rf"\theta_{{n+1}}^\pi={pi}" not in actor or not has_difference(actor, pull, pi, mu):
+        return False, r"D M2 must add +\eta_\pi\lambda(\theta_n^\mu-\theta_n^\pi) once outside the sum."
+    if r"\sum" in tracker or not has_difference(tracker, track, mu, pi, rf"\theta_{{n+1}}^\mu={mu}"):
+        return False, r"D M3 must add +\eta_\mu(\theta_n^\pi-\theta_n^\mu) to the old behavior."
+    for tag, other, rate, initial in ((r"\pi", r"\mu", pull, "0"), (r"\mu", r"\pi", track, r"b_\mu")):
+        offset, source = rf"b_{{{tag},n}}", rf"b_{{{other},n}}"
+        lhs = rf"b_{{{tag},n+1}}={offset}"
+        if rf"b_{{{tag},0}}={initial}" not in fields or not has_difference(fields, rate, offset, source, lhs):
+            return False, f"D must state {lhs}+{rate}({source}-{offset}) and b_{{{tag},0}}={initial}."
+        if rf"m_{{{tag},n}}(s)={offset}+" not in fields:
+            return False, rf"D policy field m_{{{tag},n}}(s) must start with its evolving offset {offset} + projection."
+    return True, "OK"
+
+
 def _quad_mult_patterns(mode: str, role_sym: str) -> List[str]:
     lpar = r"(?:\\left|\\bigl|\\Bigl)?"
     rpar = r"(?:\\right|\\bigr|\\Bigr)?"
@@ -203,8 +236,10 @@ class DMFTStructuralValidator:
         else:
             if not _has_any(m3, [r"\\eta_\{?\\mu\}?"]):
                 return False, f"Behavior {spec.behavior} must include active behavior tracking rate `\\eta_\\mu` in M3!"
-        if spec.behavior == "D" and "\\lambda" not in m2 and "0.05" not in m2:
-            return False, "Behavior D must include coupled actor pull-back term (`\\lambda` or `0.05`) in M2!"
+        if spec.behavior == "D":
+            ok_d, message = _check_d_coupling(m2, m3, all_tex)
+            if not ok_d:
+                return False, message
 
         # 4. Multiplier fidelity (kc, ka), unit=1 simplification, and learned `1 +` offset
         for role_lbl, mode, target_eq in (("kc", spec.kc, m1), ("ka", spec.ka, m2)):
@@ -482,6 +517,10 @@ class DMFTStructuralValidator:
         elif step_index == 7:
             if "0" not in ltx or ("pair" not in ltx and "\\Lambda" not in ltx):
                 return False, f"[{step_code}] Step 7 must prove causal MSRJD vanishing (`\\mathcal{{S}}_{{\\mathrm{{pair}}}}^* = 0` / `\\Lambda_H^* = \\Lambda_Q^* = 0`)!"
+            if spec.behavior == "D" and not all(
+                re.search(rf"b_\{{\\{tag},\s*n\}}", ltx) for tag in ("pi", "mu")
+            ):
+                return False, r"Step 7 must include both D offsets b_{\pi,n}, b_{\mu,n} in the projected policy fields."
 
         # Step 8: Dual HST Langevin equation (Route A) or Single-Site Functional Measure Pushforward (Route B)
         elif step_index == 8:

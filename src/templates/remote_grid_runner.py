@@ -505,7 +505,7 @@ def _compute_dynamic_m2_crossing(
     cross_t: Optional[int] = 0 if max_m2 >= 1.0 else None
 
     for pt in mac_res.get("curve", []):
-        if beh == "T":
+        if beh in ("T", "D"):
             log_m2 = float(pt["tracked_log_m2"])
             max_m2 = max(max_m2, math.exp(min(log_m2, 80.0)))
             if cross_t is None and log_m2 >= 0.0:

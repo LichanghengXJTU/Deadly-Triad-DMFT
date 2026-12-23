@@ -690,6 +690,49 @@ class TestFalsificationGatekeepers(unittest.TestCase):
             cross = second[2*S, :S] - first[2*S] * first[:S]
             self.assertGreater(cross.norm().item(), 1e-8)
 
+    def test_behavior_d_uses_one_pre_batch_pair(self) -> None:
+        import types
+        import torch
+
+        src = (SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py").read_text()
+        device = torch.device("cpu")
+        delta, rate, eta_pi = -0.2, 0.23, 0.08
+        for cid in ("V0199", "V0215", "V0240"):
+            with self.subTest(config=cid):
+                model = types.ModuleType("coupled_gaussian")
+                exec(_bind_skeleton_constants(src, self.catalog.get(cid)), model.__dict__)
+                K = model.build_asymptotic_limiting_gram("G", "psi", device)
+
+                def make_solver(step_size):
+                    env = model.build_env_model("E2", 0.9, delta, 0.85, 1.0, device)
+                    return model.ClosedGaussianMacroDMFT(
+                        env, K, K, 0.9, delta, 0.85, 1.0, 0.15, step_size, 2,
+                        eta_mu_track=rate, Q_particles=256,
+                    )
+
+                solver = make_solver(eta_pi)
+                S = model.S
+                actor, beta = slice(S, 2*S), slice(2*S, 3*S)
+                I = torch.eye(solver.D, dtype=torch.float64)
+                carry = rate * I[actor] + (1 - rate) * I[beta]
+                pi, mu = 0.0, delta
+                for n in range(3):
+                    mean = carry @ solver.cbar
+                    cov = carry @ solver.Vc @ carry.T
+                    pi, mu = pi + eta_pi * 0.05 * (mu - pi), mu + rate * (pi - mu)
+                    self.assertTrue(solver.step())
+                    self.assertAlmostEqual(solver.alpha_pi_e0, pi)
+                    self.assertAlmostEqual(solver.alpha_mu * delta, mu)
+                    torch.testing.assert_close(solver.cbar[beta], mean, atol=1e-12, rtol=0)
+                    torch.testing.assert_close(solver.Vc[beta, beta], cov, atol=1e-12, rtol=0)
+                    if n == 0:
+                        self.assertLess(solver.Vc[beta].abs().max().item(), 1e-12)
+                        self.assertGreater(solver.Vc[actor, actor].trace().item(), 0)
+                        half = make_solver(eta_pi / 2)
+                        self.assertTrue(half.step())
+                        torch.testing.assert_close(solver.cbar[actor], 2 * half.cbar[actor], atol=1e-12, rtol=1e-9)
+                        torch.testing.assert_close(solver.Vc[actor, actor], 4 * half.Vc[actor, actor], atol=1e-12, rtol=1e-9)
+
     def test_behavior_t_carries_only_old_actor_moments(self) -> None:
         import types
         import torch

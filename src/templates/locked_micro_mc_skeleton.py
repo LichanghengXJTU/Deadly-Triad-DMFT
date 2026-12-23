@@ -816,6 +816,8 @@ def run_micro_mc_condition(
                 "sector_names": sec_names,
                 "sector_gram_roles": sec_roles,
             }
+            if BEHAVIOR_MODE == "D":
+                checkpoints[n].update(alpha_pi_e0=float(alpha_pi_e0), alpha_mu=float(alpha_mu))
 
         if n < L_steps:
             dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_cur, F_cur = microscopic_batch_step_gpu(
@@ -839,21 +841,24 @@ def run_micro_mc_condition(
                 eta_mu_track=eta_mu_track,
                 gen=gen,
             )
-            C_pi_old = C_pi.clone() if has_beta else C_pi
-            C_mu_old = C_mu.clone() if has_beta else C_mu
+            # Both deterministic updates read the same pre-batch pair.
+            C_pi_old = C_pi
+            C_mu_old = C_mu
             alpha_pi_old = alpha_pi_e0
             alpha_mu_old = alpha_mu
 
             C_w.add_(dC_w)
-            C_pi.add_(dC_pi)
+            C_pi = C_pi_old + dC_pi
             if BEHAVIOR_MODE == "D":
                 pull_rate = eta_pi * 0.05
                 C_pi.add_(pull_rate * (C_mu_old - C_pi_old))
                 alpha_pi_e0 = alpha_pi_old + pull_rate * (alpha_mu_old * delta_m - alpha_pi_old)
 
             if has_beta:
-                C_mu = (1.0 - eta_mu_track) * C_mu_old + eta_mu_track * C_pi_old + dC_mu
-                alpha_mu = (1.0 - eta_mu_track) * alpha_mu_old + (eta_mu_track * alpha_pi_old / max(abs(delta_m), 1e-30) if abs(delta_m) > 1e-30 else 0.0)
+                C_mu = (1.0 - eta_mu_track) * C_mu_old + eta_mu_track * C_pi_old
+                alpha_mu = (1.0 - eta_mu_track) * alpha_mu_old + (
+                    eta_mu_track * alpha_pi_old / delta_m if abs(delta_m) > 1e-30 else 0.0
+                )
             else:
                 C_mu.add_(dC_mu)
 

@@ -90,6 +90,35 @@ def movable_charge_sector_latex_list(spec: RLConfigSpec) -> str:
     return ", ".join(items)
 
 
+def policy_fields_latex(spec: RLConfigSpec) -> str:
+    target = r"b_{\pi,n} + " if spec.behavior == "D" else ""
+    behavior = {"T": r"(1-\eta_\mu)^n b_\mu", "D": r"b_{\mu,n}"}.get(spec.behavior, r"b_\mu")
+    return (
+        rf"m_{{\pi,n}}(s) = {target}(\theta_n^\pi)^\top\psi(s)/\sqrt{{M}}, "
+        rf"m_{{\mu,n}}(s) = {behavior} + (\theta_n^\mu)^\top\psi(s)/\sqrt{{M}}"
+    )
+
+
+def _policy_charge_projection(spec: RLConfigSpec) -> str:
+    if spec.behavior == "D":
+        return (
+            r"m_{\pi,n} = b_{\pi,n}\mathbf{1} + K_\psi c_{\pi,n}, "
+            r"m_{\mu,n} = b_{\mu,n}\mathbf{1} + K_\psi c_{\mu,n}, "
+            r"c_{\pi,n}, c_{\mu,n} \in \mathbb{R}^S"
+        )
+    return r"m_{\pi,n} = K_\psi c_{\pi,n}"
+
+
+_D_COUPLING = (
+    r"Behavior D uses the same pre-update pair for both policies throughout batch n. "
+    r"Apply the deterministic map with rows (1-\eta_\pi\lambda, \eta_\pi\lambda) and "
+    r"(\eta_\mu, 1-\eta_\mu) once per outer step to both the policy parameter pair and "
+    r"the offsets (b_{\pi,n}, b_{\mu,n}) starting from (0,b_\mu). Add the batch score increment "
+    r"to the target only, outside this map. The behavior has no per-sample stochastic force. "
+    r"Preserve this timing in the charge dynamics and covariance propagation."
+)
+
+
 def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
     """
     Provides exact algorithmic operator semantics (matching `catalog.py`, `model.cuh`, & `train_kernels.cu`)
@@ -160,10 +189,13 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
             "R_{n,b} = a_{n,b} - m_{pi,n}(s_{n,b}) = tau_{n,b} + sigma_mu * xi_{n,b}, Gaussian ratio rho_{n,b}, and dynamic per-step P_{mu_n}, q_{mu_n}."
         ),
         "D": (
-            "Behavior D (Doubly-coupled tracked Gaussian behavior): m_{mu,n}(s) = b_mu + (theta_n^mu)^T psi(s) / sqrt(M), "
-            "theta_{n+1}^mu = theta_n^mu + eta_mu * (theta_n^pi - theta_n^mu) AND actor M2 includes pull-back penalty "
-            "-eta_pi * lambda * (theta_n^pi - theta_n^mu), unique gap tau_{n,b} = m_{mu,n}(s_{n,b}) - m_{pi,n}(s_{n,b}), "
-            "Gaussian ratio rho_{n,b}, and dynamic per-step P_{mu_n}, q_{mu_n}."
+            "Behavior D uses the PRE-update actor and behavior throughout batch n, with lambda=0.05 and eta_mu=0.10. "
+            "Separate deterministic offsets from the zero-initialized residual vectors theta_0^pi = theta_0^mu = 0. "
+            "M2 adds +eta_pi * lambda * (theta_n^mu - theta_n^pi) once OUTSIDE the batch sum. "
+            "M3 is theta_{n+1}^mu = theta_n^mu + eta_mu * (theta_n^pi - theta_n^mu). "
+            "Both offsets obey the same synchronous coupling, with no score increment. "
+            "Use tau_{n,b} = m_{mu,n}(s_{n,b}) - m_{pi,n}(s_{n,b}), R_{n,b} = tau_{n,b} + sigma_mu * xi_{n,b}, "
+            "Gaussian ratio rho_{n,b}, and dynamic per-step P_{mu_n}, q_{mu_n} from the current behavior field."
         ),
     }[spec.behavior]
     samp_desc = {
@@ -195,6 +227,9 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
         "M2: Target actor parameter vector batch update (\\theta_{n+1}^\\pi, MUST include 1/\\sigma_\\pi^2 and 1/\\sqrt{M} scaling)",
         "M3: Behavior policy parameter vector update (\\theta_{n+1}^\\mu)",
     ]
+    if spec.behavior == "D":
+        eq_order[1] += r", also state b_{\pi,n+1} = b_{\pi,n} + \eta_\pi\lambda (b_{\mu,n} - b_{\pi,n}), b_{\pi,0}=0"
+        eq_order[2] += r", also state b_{\mu,n+1} = b_{\mu,n} + \eta_\mu (b_{\pi,n} - b_{\mu,n}), b_{\mu,0}=b_\mu"
     idx = 4
     if spec.has_emphatic_trace:
         eq_order.append(f"M{idx}: Emphatic followon trace scalar recursion (F_{{n,b+1}})")
@@ -211,9 +246,8 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
         f"M{idx}: One-step high-dimensional TD residual projection (\\Delta_{{n,b}} with explicit w_n^\\top\\phi(s)/\\sqrt{{N}})"
     )
     idx += 1
-    offset = r"(1-\eta_\mu)^n b_\mu" if spec.behavior == "T" else r"b_\mu"
     eq_order.append(
-        f"M{idx}: Policy fields m_{{\\pi,n}}(s) = (\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{{M}}, m_{{\\mu,n}}(s) = {offset} + (\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{{M}}, unique gap \\tau_{{n,b}} = m_{{\\mu,n}}(s_{{n,b}}) - m_{{\\pi,n}}(s_{{n,b}}), and target action residual R_{{n,b}} = a_{{n,b}} - m_{{\\pi,n}}(s_{{n,b}})"
+        f"M{idx}: Policy fields {policy_fields_latex(spec)}, unique gap \\tau_{{n,b}} = m_{{\\mu,n}}(s_{{n,b}}) - m_{{\\pi,n}}(s_{{n,b}}), and target action residual R_{{n,b}} = a_{{n,b}} - m_{{\\pi,n}}(s_{{n,b}})"
     )
     idx += 1
     eq_order.append(f"M{idx}: Off-policy action importance sampling ratio (\\rho_{{n,b}})")
@@ -231,7 +265,8 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
         "dimensional_and_sign_locks": (
             "MANDATORY LOCKS: (1) M2 MUST contain 1/\\sigma_\\pi^2; (2) M1 & TD residual MUST carry 1/\\sqrt{N} on \\phi, "
             "while M2 & policy means m_\\pi, m_\\mu MUST carry 1/\\sqrt{M} on \\psi; (3) m_{\\mu,n}(s) MUST explicitly include "
-            "baseline offset b_\\mu; (4) \\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b}) sign MUST be unique and "
+            + ("b_{\\mu,n} with b_{\\mu,0}=b_\\mu" if spec.behavior == "D" else "baseline offset b_\\mu")
+            + "; (4) \\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b}) sign MUST be unique and "
             "consistent with R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b}); (5) unit multiplier MUST simplify to 1; (6) learned "
             "f_{\\eta,n}(s) MUST include `1 +` offset; (7) Behavior B MUST enforce 0 < \\rho_{n,b} <= 1/(1-\\varepsilon) = 4/3."
         ),
@@ -489,6 +524,8 @@ def _build_gaussian_10_step_contracts(spec: RLConfigSpec) -> List[StepContract]:
             f"Sampling mode is `{spec.sampling}` (Markov trajectory transitions `s_{{n,b+1}} = s'_{{n,b}} \\sim P(\\cdot\\mid s_{{n,b}}, a_{{n,b}})` under `{dyn_P_tag}`); "
             "MUST account for Markov marginal conservation and intra-batch B-step state-conditional forward-backward bridge coupling!"
         )
+    if spec.behavior == "D":
+        extra_sector_note.append(_D_COUPLING)
     extra_oblig = tuple(extra_sector_note)
 
     fgf_lean_h, fgf_coq_h, fgf_goal_tag = _fgf_sector_headers(spec)
@@ -876,6 +913,7 @@ theorem eq25_wick_2d_gaussian_moments_1_to_4 {Omega : Type*} (B2 : BiStdNormal O
         )
     if spec.behavior in ("B", "T", "D"):
         beh_field_var = "m_{\\pi,n}" if spec.behavior == "B" else "m_{\\mu,n}"
+        kernel_policy = r"\mu" if spec.behavior == "D" else r"\pi"
         beh_kern_deriv = (
             "\\frac{\\partial P_{\\mu_n}}{\\partial m_{\\pi,n}} = (1-\\varepsilon)\\frac{\\partial P_{\\pi_n}}{\\partial m_{\\pi,n}}"
             if spec.behavior == "B"
@@ -888,7 +926,7 @@ theorem eq25_wick_2d_gaussian_moments_1_to_4 {Omega : Type*} (B2 : BiStdNormal O
         )
         step10_extra.append(
             f"DYNAMIC BEHAVIOR KERNEL & STEIN JACOBIAN OBLIGATION: Explicitly include BOTH (a) the per-step update of `({dyn_P_tag}, {dyn_q_tag})` "
-            "from the current macroscopic policy field `(\\bar{m}_{\\pi,n}^{\\mathrm{macro}}, v_{\\pi,n}^{\\mathrm{macro}})`, AND "
+            f"from the current macroscopic policy field `(\\bar{{m}}_{{{kernel_policy},n}}^{{\\mathrm{{macro}}}}, v_{{{kernel_policy},n}}^{{\\mathrm{{macro}}}})`, AND "
             f"(b) the dynamic behavior Stein linear-response Jacobian terms `{beh_kern_deriv}` and stationary distribution derivative "
             f"`\\frac{{\\partial {dyn_q_tag}}}{{\\partial {beh_field_var}}}` (from differentiating `(I - {dyn_P_tag}^\\top + \\frac{{1}}{{S}}\\mathbf{{1}}\\mathbf{{1}}^\\top){dyn_q_tag} = p_0`)"
             f"{interest_deriv_note} inside the Jacobian matrix `A_n`!"
@@ -1208,7 +1246,7 @@ theorem eq12_macro_action_three_part_split (N M B : ℕ) (KB : KernelBlocks) (in
             ),
             structural_obligations=(
                 "Prove `U_{a,u,n}^* = 0`, `\\Lambda_{H,n}^* = 0`, `\\Lambda_{Q,n}^* = 0`, and `\\mathcal{S}_{\\mathrm{pair}}^* = 0`.",
-                f"State the lossless kernel-span charge projection (`V_{{w,n}} = K_\\phi c_{{w,n}}`, `m_{{\\pi,n}} = K_\\psi c_{{\\pi,n}}`"
+                f"State the lossless kernel-span charge projection (`V_{{w,n}} = K_\\phi c_{{w,n}}`, `{_policy_charge_projection(spec)}`"
                 + (", `f_{\\eta,n} = 1 + K_\\psi c_{\\eta,n}`" if spec.has_learned_eta else "")
                 + f") spanning `{n_mov}S` movable charge coordinates.",
             ),
@@ -1445,6 +1483,8 @@ def _build_ngq_11_step_contracts(spec: RLConfigSpec) -> List[StepContract]:
         extra_ngq_oblig.append(f"MUST preserve current-policy analytical occupancy ratio `f_n^*(s) = d_{{\\pi_n,\\gamma}}(s)/{dyn_q_tag}(s)`.")
     if spec.behavior in ("B", "T", "D"):
         extra_ngq_oblig.append(f"MUST update dynamic `{dyn_P_tag}`, `{dyn_q_tag}`, and `{dyn_i_tag}(s)` at every outer step `n`.")
+    if spec.behavior == "D":
+        extra_ngq_oblig.append(_D_COUPLING)
     extra_oblig = tuple(extra_ngq_oblig)
 
     # Step 1 (NGQ Behavior B vs A/T/D)
@@ -1898,7 +1938,7 @@ theorem eq12_macro_action_three_part_split (N M B : ℕ) (KB : KernelBlocks) (in
             slot_key="SLOT_STEP_07",
             title=f"Step 7: Causal MSRJD Stationarity & Kernel-Span Charge-Trace Subspace Projection ({cid})",
             math_objective=f"Prove \\mathcal{{S}}_{{\\mathrm{{pair}}}}^* = 0 and exact projection onto augmented charge-trace coordinates z_n = (c_{{a,n}} : a \\in \\{{{mov_str}\\}}; F_{{n,1}}).",
-            structural_obligations=("Prove `\\mathcal{S}_{\\mathrm{pair}}^* = 0` and `V_{w,n} = K_\\phi c_{w,n}, m_{\\pi,n} = K_\\psi c_{\\pi,n}`.",),
+            structural_obligations=("Prove `\\mathcal{S}_{\\mathrm{pair}}^* = 0` and `V_{w,n} = K_\\phi c_{w,n}, " + _policy_charge_projection(spec) + "`.",),
             required_wls_assertions=("ngq_step07_kernel_span_projection",),
             wls_assertion_specs={"ngq_step07_kernel_span_projection": "Verify 2x2 matrix kernel-span projection `VwLHS - Dot[Kphi, cwVec] == 0`."},
             required_lean_theorem=f"{clow}_ngq_step07_kernel_span_projection",

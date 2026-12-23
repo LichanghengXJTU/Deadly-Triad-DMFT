@@ -161,8 +161,9 @@ def _build_micro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
             "DIRECTLY — NEVER add `1.0 +` to `Feta_cur`!"
         ),
         "return_tuple_contract": (
-            "(dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_work, F_work) where dC_w, dC_pi, dC_mu have shape (R_cnt, S) float64 "
-            "(dC_mu is zeros because deterministic Behavior T/D tracking runs in outer loop); "
+            "(dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_work, F_work) where dC_w, dC_pi, dC_mu have shape (R_cnt, S) float64. "
+            "dC_pi contains only the batch score increment. Leave dC_mu zero. The outer loop applies "
+            "Behavior D actor pull and T/D behavior tracking once using the pre-batch policies. "
             "dC_y is (R_cnt, S) if SOLVER_MODE in ('G2', 'TC') else None; "
             "dC_eta is (R_cnt, S) if 'learned' in (KC_MODE, KA_MODE) else None; "
             "s_work is int64 (R_cnt,); F_work is float64 (R_cnt,)."
@@ -337,7 +338,7 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
 
     micro_ref = _build_micro_runtime_contract(spec)
     physics = micro_ref["mdp_transition_and_sampling_physics"]
-    if spec.behavior == "T":
+    if spec.behavior in ("T", "D"):
         physics["outer_batch_init"] = physics["outer_batch_init"].replace("Mmu_cur=Mmu_cur", "M_mu=Mmu_cur")
     return {
         "module_globals_and_helpers_available": {
@@ -390,8 +391,13 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                 "sigma_pi: float, sigma_mu: float, batch_B: int, eta_w: float, eta_pi: float, eta_y: float, eta_f: float, "
                 "eta_mu_track: float, gen: torch.Generator) -> Tuple[torch.Tensor, torch.Tensor, float, float]:\n"
                 "  Pushes forward all `Q` functional measure particles across `batch_B` inner transitions (accumulating `dC_w, dC_pi` [+ `dC_y`, `dC_eta`] via `scatter_add_` "
-                "with `1/batch_B` scaling and updating `cw_next = cw + dC_w`, `cpi_next = cpi + dC_pi`, Behavior D pull-back `pull_r = eta_pi * 0.05` on `cpi_next` and `alpha_pi_next`, "
-                "ONLY when `has_beta` (`BEHAVIOR_MODE in ('T', 'D')`) Behavior T/D tracking `cmu_next = (1 - eta_mu_track)*cmu + eta_mu_track*cpi` and `alpha_mu_next = (1 - eta_mu_track)*alpha_mu + eta_mu_track*(alpha_pi_e0 / max(abs(delta_m), 1e-12))` — whereas when `not has_beta` (`BEHAVIOR_MODE in ('A', 'B')`) keep `cmu_next = None` and `alpha_mu_next = float(alpha_mu)` UNCHANGED!, plus `cy + dC_y`, `ceta + dC_eta`, `F_work.unsqueeze(1)`).\n"
+                "with `1/batch_B` scaling). After the batch use `cw_next = cw + dC_w`, plus active `cy + dC_y`, `ceta + dC_eta`, `F_work.unsqueeze(1)`. "
+                "Use pre-batch cpi, cmu and intercepts throughout. For D only, `pull_r = eta_pi * 0.05`, "
+                "`cpi_next = cpi + dC_pi + pull_r * (cmu - cpi)`, `alpha_pi_next = alpha_pi_e0 + pull_r * (alpha_mu * delta_m - alpha_pi_e0)`. "
+                "Otherwise `cpi_next = cpi + dC_pi`, `alpha_pi_next = alpha_pi_e0`. "
+                "For T/D (`has_beta`), `cmu_next = (1 - eta_mu_track)*cmu + eta_mu_track*cpi` and "
+                "`alpha_mu_next = (1 - eta_mu_track)*alpha_mu + (eta_mu_track * alpha_pi_e0 / delta_m if abs(delta_m) > 1e-30 else 0.0)`. "
+                "For A/B keep `cmu_next = None` and `alpha_mu_next = float(alpha_mu)`.\n"
                 "  CRITICAL RETURN TUPLE ORDER & SHAPES: MUST return `(s_work, z_next, alpha_mu_next, alpha_pi_next)` where FIRST element `s_work` is 1D `int64 (Q,)` "
                 "and SECOND element `z_next` is 2D `float64 (Q, D_tot)` (`torch.cat(blocks_next, dim=1)`), THIRD is `float(alpha_mu_next)`, FOURTH is `float(alpha_pi_next)`!"
             ),
@@ -517,6 +523,18 @@ def run_isolated_macro_dmft_code_agent(
             if is_gaussian_route else
             "\nBehavior T tracks cpi from the start of the batch. Keep cpi unchanged through "
             "the inner loop and never use cpi_next or dC_pi in cmu_next."
+        )
+    elif spec.behavior == "D":
+        macro_sys_prompt += (
+            "\nBehavior D uses the pre-batch actor and beta for both deterministic updates. "
+            "The locked propagators already incorporate actor pull and beta tracking into all "
+            "charge moments. Pass the current intercepts unchanged to every propagation call. "
+            "Call self._apply_linear_behavior_coupling_on_moments() exactly once after propagation "
+            "to advance the intercepts. Do not reapply the coupling to the propagated moments."
+            if is_gaussian_route else
+            "\nBehavior D uses the same pre-batch cpi, cmu and intercepts for actor pull and "
+            "beta tracking. Preserve them until both updates are computed. Add the full dC_pi "
+            "to the actor only. Never use cpi_next or dC_pi in cmu_next."
         )
 
     final_steps = [

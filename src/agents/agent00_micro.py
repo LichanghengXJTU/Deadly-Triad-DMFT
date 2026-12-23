@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from core.config_catalog import RLConfigSpec
 from core.stateless_agent import StatelessAgentEngine
-from schemas.step_contracts import build_micro_operator_specification
+from schemas.step_contracts import build_micro_operator_specification, policy_fields_latex
 from validators.dmft_structural_validator import DMFTStructuralValidator
 from validators.symbol_validator import SymbolRegistryValidator
 
@@ -46,7 +46,7 @@ HARD GATEKEEPER CONSTRAINTS (ANY VIOLATION TRIGGERS IMMEDIATE REJECTION):
    - MANDATORY COEFFICIENT & DIMENSIONAL LOCKS:
      * `M1` (Critic) AND the TD residual equation `\\Delta_{n,b}` MUST explicitly carry `1/\\sqrt{N}` on `\\phi(s) \\in \\mathbb{R}^N`.
      * `M2` (Target Actor) MUST explicitly carry BOTH `1/\\sigma_\\pi^2` Gaussian score scaling AND `1/\\sqrt{M}` on `\\psi(s) \\in \\mathbb{R}^M`.
-     * Policy mean fields MUST explicitly carry `1/\\sqrt{M}` AND baseline offset `b_\\mu` (`= 0.3` canonical): `m_{\\pi,n}(s) = (\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M}`, `m_{\\mu,n}(s) = b_\\mu + (\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M}`.
+     * Policy mean fields MUST explicitly carry `1/\\sqrt{M}` and the initial offset `b_\\mu` (`= 0.3` canonical), evolved as specified in the operator rule. Use `{policy_fields}`.
      * UNIQUE SIGN CONVENTION: `\\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})` and `R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b})` (NEVER reverse to `m_\\pi - m_\\mu`!).
      * MULTIPLIERS `(k_c, k_a)`: simplify `unit` directly to `1` (do NOT leave abstract `k_c` or `k_a` in `M1`/`M2`!); write `k_0(s_{n,b})` for `fixed`; `f_n^*(s_{n,b})` for `exact`; `F_{n,b}` for `trace`; and for `learned` MUST explicitly include the `1 +` baseline offset: `f_{\\eta,n}(s) = 1 + \\eta_n^\\top\\psi(s)/\\sqrt{M}`. State interest `i(s)` / `i_n(s)` enters ONLY `F_{n,b+1}` (`trace`) and `\\eta_{n+1}` (`learned`) — NEVER multiply `1`, `k_0`, or `f_n^*` by `i(s)` in `M1`/`M2`!
      * Include the sampling law in the TD residual equation. Use P(s'|s,a) given the action and P_mu(s'|s) after marginalizing it. For M carry the final state to the next batch. For T explicitly reset the first state uniformly at each outer step.
@@ -128,10 +128,7 @@ def run_agent00_micro_equations(
         agent_id=f"Agent00_MicroRLSystem_{spec.config_id}",
         stage="Stage1_MicroscopicEquations",
         role="Initial Microscopic RL Equation System Formulator",
-        system_prompt=(
-            SYSTEM_PROMPT_AGENT00.replace(r"b_\\mu +", r"(1-\\eta_\\mu)^n b_\\mu +")
-            if spec.behavior == "T" else SYSTEM_PROMPT_AGENT00
-        ),
+        system_prompt=SYSTEM_PROMPT_AGENT00.replace("{policy_fields}", policy_fields_latex(spec).replace("\\", "\\\\")),
         input_payload=input_payload,
         validator_fn=_validate,
         model=model,
