@@ -1,0 +1,11 @@
+DeclarePositive["gamma", "rho", "etaW", "etaPi", "Bbatch", "sigpi", "Ftr"];
+a1 = DeltaHat*w;
+a2 = -(etaW/Bbatch)*rho*Delta*wHat;
+a3 = -gamma*DeltaHat*w;
+c1 = TauHat*thetaPi;
+c2 = -TauHat*thetaMu;
+c3 = -(etaPi/Bbatch)*Ftr*rho*Delta*Ract*piHat/sigpi^2;
+kstar = 1 + xs*xsp + delss;
+ScompactNG = (1/2)*kstar*((a1 + a2 + a3)^2 + (c1 + c2 + c3)^2);
+SexplicitNG = (1/2)*a1^2 + (1/2)*a1^2*xs*xsp + (1/2)*a1^2*delss + a1*a2 + a1*a2*xs*xsp + a1*a2*delss + a1*a3 + a1*a3*xs*xsp + a1*a3*delss + (1/2)*a2^2 + (1/2)*a2^2*xs*xsp + (1/2)*a2^2*delss + a2*a3 + a2*a3*xs*xsp + a2*a3*delss + (1/2)*a3^2 + (1/2)*a3^2*xs*xsp + (1/2)*a3^2*delss + (1/2)*c1^2 + (1/2)*c1^2*xs*xsp + (1/2)*c1^2*delss + c1*c2 + c1*c2*xs*xsp + c1*c2*delss + c1*c3 + c1*c3*xs*xsp + c1*c3*delss + (1/2)*c2^2 + (1/2)*c2^2*xs*xsp + (1/2)*c2^2*delss + c2*c3 + c2*c3*xs*xsp + c2*c3*delss + (1/2)*c3^2 + (1/2)*c3^2*xs*xsp + (1/2)*c3^2*delss;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

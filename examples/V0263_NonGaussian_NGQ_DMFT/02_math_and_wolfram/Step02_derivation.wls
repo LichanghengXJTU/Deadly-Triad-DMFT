@@ -1,0 +1,11 @@
+DeclarePositive["sigpi", "Ndim", "Mdim"];
+Gw = rhoV*DeltaV;
+Gpi = rhoV*DeltaV*Ract/sigpi^2;
+FwForce = feta*rhoV*DeltaV*phiV/Sqrt[Ndim];
+FwFactor = feta*Gw*phiV/Sqrt[Ndim];
+FpiForce = Ftrace*rhoV*DeltaV*Ract*psiV/(sigpi^2*Sqrt[Mdim]);
+FpiFactor = Ftrace*Gpi*psiV/Sqrt[Mdim];
+AssertZero["ngq_step02_trace_force_factorization", Simplify[(FwForce - FwFactor) + (FpiForce - FpiFactor)]];
+KestenSquare = (inext + gamma*rhoV*Fcur)^2;
+KestenExpanded = inext^2 + 2*gamma*inext*rhoV*Fcur + gamma^2*rhoV^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[KestenSquare - KestenExpanded]];

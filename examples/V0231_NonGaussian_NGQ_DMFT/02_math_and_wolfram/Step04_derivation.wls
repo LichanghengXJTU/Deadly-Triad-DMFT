@@ -1,0 +1,12 @@
+j1 = Deltahat*Wcur;
+j2 = -etaw/Bbatch*What*Ftr*rhotr*Deltaval;
+j3 = -gamma*Deltahat*Wcur;
+j4 = -tauhat*(thetamup - thetapi);
+j5 = -etapi/Bbatch*Vhatpi*rhotr*Deltaval*Ract/sigpi^2;
+j6 = -etapi/(2*Bbatch)*Vhatpi*xs*rhotr*Deltaval*Ract/sigpi^2;
+Kss = 1 + xs*xs + 1;
+Kcross = 1 + xs*xsp + Dcross;
+Kspsp = 1 + xsp*xsp + 1;
+ScompactNG = (1/2)*((j1 + j2)^2*Kss + 2*(j1 + j2)*j3*Kcross + j3^2*Kspsp) + (1/2)*(j4 + j5 + j6)^2*Kss;
+SexplicitNG = (1/2)*j1^2 + (1/2)*j1^2*xs^2 + (1/2)*j1^2 + j1*j2 + j1*j2*xs^2 + j1*j2 + (1/2)*j2^2 + (1/2)*j2^2*xs^2 + (1/2)*j2^2 + j1*j3 + j1*j3*xs*xsp + j1*j3*Dcross + j2*j3 + j2*j3*xs*xsp + j2*j3*Dcross + (1/2)*j3^2 + (1/2)*j3^2*xsp^2 + (1/2)*j3^2 + (1/2)*j4^2 + (1/2)*j4^2*xs^2 + (1/2)*j4^2 + j4*j5 + j4*j5*xs^2 + j4*j5 + (1/2)*j5^2 + (1/2)*j5^2*xs^2 + (1/2)*j5^2 + j4*j6 + j4*j6*xs^2 + j4*j6 + j5*j6 + j5*j6*xs^2 + j5*j6 + (1/2)*j6^2 + (1/2)*j6^2*xs^2 + (1/2)*j6^2;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

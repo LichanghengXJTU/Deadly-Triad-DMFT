@@ -1,0 +1,10 @@
+lhsTD = wR*phis/Sqrt[Ndim] + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[lhsTD - rhsTD]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+Fpi = k0*rho*Delt*psis*Ract/sigpi^2;
+FpiFactorized = k0*rho*Delt*psis*(Ract/sigpi^2);
+scalingResidual = (kw^2*Bbatch*Ndim - etaw^2) + (cpi^2*Bbatch^2*Mdim - etapi^2) + sigpi^2*(Fpi - FpiFactorized);
+AssertZero["step02_force_and_coupling_scaling", Simplify[scalingResidual]];

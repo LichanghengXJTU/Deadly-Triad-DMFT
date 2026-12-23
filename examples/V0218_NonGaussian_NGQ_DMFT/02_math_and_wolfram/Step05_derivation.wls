@@ -1,0 +1,10 @@
+DeclarePositive["rho", "Ftr", "sigpi", "kc", "ka", "Bbatch"];
+ellw = kc*rho*Delta;
+ellp = ka*Ftr*rho*Delta*Ract/sigpi^2;
+QwwL = (1/Bbatch)*ellw^2;
+QwwR = (kc^2/Bbatch)*rho^2*Delta^2;
+QppL = (1/Bbatch)*ellp^2;
+QppR = (ka^2/Bbatch)*Ftr^2*rho^2*Delta^2*Ract^2/sigpi^4;
+QwpL = (1/Bbatch)*ellw*ellp;
+QwpR = (kc*ka/Bbatch)*Ftr*rho^2*Delta^2*Ract/sigpi^2;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QwwL + QppL + QwpL - QwwR - QppR - QwpR]];

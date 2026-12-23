@@ -1,0 +1,13 @@
+Cw = wnext - wcur - etaw*k0*rho*Delta*phi/(Bbatch*Sqrt[Ndim]);
+Cpi = thnextpi - (1 - etapi*lambda)*thcurpi - etapi*lambda*thcurmu - etapi*Fcur*rho*Delta*Ract*psi/(Bbatch*Sqrt[Mdim]*sigpi^2);
+Cmu = thnextmu - etamu*thcurpi - (1 - etamu)*thcurmu;
+CF = Fnext - inext - gamma*rho*Fcur;
+CDelta = Delta - rstep - gamma*wcur*phip/Sqrt[Ndim] + wcur*phi/Sqrt[Ndim];
+Ctau = taucur - bcurmu - thcurmu*psi/Sqrt[Mdim] + bcurpi + thcurpi*psi/Sqrt[Mdim];
+StotLHS = -imag*(Xhatw*Cw + Xhatpi*Cpi + Xhatmu*Cmu + XhatF*CF + XhatDelta*CDelta + Xhattau*Ctau);
+Jphi = etaw*k0*rho*Delta*Xhatw/(Bbatch*Sqrt[Ndim]) - XhatDelta*wcur/Sqrt[Ndim];
+Jphip = gamma*XhatDelta*wcur/Sqrt[Ndim];
+Jpsi = etapi*Fcur*rho*Delta*Ract*Xhatpi/(Bbatch*Sqrt[Mdim]*sigpi^2) - Xhattau*(thcurpi - thcurmu)/Sqrt[Mdim];
+SfeatNGQ = imag*(Jphi*phi + Jphip*phip + Jpsi*psi);
+SkinNGQ = -imag*(Xhatw*(wnext - wcur) + Xhatpi*(thnextpi - (1 - etapi*lambda)*thcurpi - etapi*lambda*thcurmu) + Xhatmu*(thnextmu - etamu*thcurpi - (1 - etamu)*thcurmu) + XhatF*(Fnext - inext - gamma*rho*Fcur) + XhatDelta*(Delta - rstep) + Xhattau*(taucur - bcurmu + bcurpi));
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

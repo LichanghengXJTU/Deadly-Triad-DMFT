@@ -1,0 +1,16 @@
+Jvec = {{J1}, {J2}};
+Zvec = {{Zw}, {Zp}, {Zm}};
+Hmat = {{H11, H12}, {H12, H22}};
+Umat = {{Uw1, Uw2}, {Up1, Up2}, {Um1, Um2}};
+Qmat = {{Qww, Qwp, 0}, {Qwp, Qpp, 0}, {0, 0, 0}};
+SgroupedMat = -(1/2)*Dot[Transpose[Jvec], Hmat, Jvec] - Dot[Transpose[Zvec], Umat, Jvec] - (1/2)*Dot[Transpose[Zvec], Qmat, Zvec];
+Sgrouped = SgroupedMat[[1, 1]];
+Sexplicit = -(1/2)*(H11*J1^2 + 2*H12*J1*J2 + H22*J2^2) - (Zw*(Uw1*J1 + Uw2*J2) + Zp*(Up1*J1 + Up2*J2) + Zm*(Um1*J1 + Um2*J2)) - (1/2)*(Qww*Zw^2 + 2*Qwp*Zw*Zp + Qpp*Zp^2);
+AssertZero["step05_op_grouping_identity", Simplify[Sgrouped - Sexplicit]];
+Fvec = {{Fw}, {Fpi}};
+Nmat = {{Qww, Qwp}, {Qwp, Qpp}};
+NoiseMat = Dot[Transpose[Fvec], Nmat, Fvec];
+NoiseQuad = (1/2)*NoiseMat[[1, 1]];
+NoiseSub = NoiseQuad /. {Fw -> kc*Gw, Fpi -> ka*Gpi};
+NoiseExpanded = (1/2)*(Qww*kc^2*Gw^2 + 2*Qwp*kc*ka*Gw*Gpi + Qpp*ka^2*Gpi^2);
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[NoiseSub - NoiseExpanded]];

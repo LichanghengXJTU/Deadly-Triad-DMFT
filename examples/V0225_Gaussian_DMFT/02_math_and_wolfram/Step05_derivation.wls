@@ -1,0 +1,18 @@
+DeclarePositive["kc", "ka"];
+Ggram = {{G11, G12, G13}, {G12, G22, G23}, {G13, G23, G33}};
+localVec = {{l1}, {l2}, {l3}};
+forceVec = {{f1}, {f2}, {f3}};
+curVec = {{l1 - f1}, {l2 - f2}, {l3 - f3}};
+Scompact = -(1/2)*Dot[Transpose[curVec], Ggram, curVec][[1, 1]];
+Hgroup = Dot[Transpose[localVec], Ggram, localVec][[1, 1]];
+Ugroup = Dot[Transpose[forceVec], Ggram, localVec][[1, 1]];
+Qgroup = Dot[Transpose[forceVec], Ggram, forceVec][[1, 1]];
+Sgrouped = -(1/2)*(Hgroup - 2*Ugroup + Qgroup);
+AssertZero["step05_op_grouping_identity", Expand[Scompact - Sgrouped]];
+Qww = Fwsym^2;
+Qwp = Fwsym*Fpisym;
+Qpp = Fpisym^2;
+NoiseBase = Qww + 2*Qwp + Qpp;
+NoiseSub = NoiseBase /. {Fwsym -> kc*Gw, Fpisym -> ka*Gpi};
+NoiseExpanded = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[NoiseSub - NoiseExpanded]];

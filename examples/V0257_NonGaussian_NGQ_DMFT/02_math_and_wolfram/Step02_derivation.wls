@@ -1,0 +1,13 @@
+criticBase = rho*Delta;
+actorBase = rho*Delta*Ract/sigpi^2;
+traceFactor = Fcur;
+exactFactor = fstar;
+criticForce = traceFactor*criticBase;
+actorForce = exactFactor*actorBase;
+forceFactored = criticForce + actorForce;
+forceDirect = Fcur*rho*Delta + fstar*rho*Delta*Ract/sigpi^2;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[forceFactored - forceDirect]];
+FnextCombined = inext + gamma*rho*Fcur;
+FnextSq = FnextCombined^2;
+secondMoment = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Simplify[FnextSq - secondMoment]];

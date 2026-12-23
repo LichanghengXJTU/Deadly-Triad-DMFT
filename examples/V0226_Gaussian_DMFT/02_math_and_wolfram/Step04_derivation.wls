@@ -1,0 +1,10 @@
+DeclarePositive["Kvar"];
+mgfIntegral = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[mgfIntegral - Exp[(1/2)*Kvar*Jcurr^2]]];
+Jvec = {{J1}, {J2}, {J3}};
+Kmat = {{k11, k12, k13}, {k12, k22, k23}, {k13, k23, k33}};
+quadmat = Dot[Transpose[Jvec], Kmat, Jvec];
+quadform = quadmat[[1, 1]];
+Scompact = -(1/2)*quadform;
+Sexplicit = -(1/2)*(k11*J1^2 + k22*J2^2 + k33*J3^2 + 2*k12*J1*J2 + 2*k13*J1*J3 + 2*k23*J2*J3);
+AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

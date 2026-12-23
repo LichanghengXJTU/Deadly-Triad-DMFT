@@ -1,0 +1,18 @@
+% V0205 Certified Microscopic RL Equation System (6 Equations)
+% M1: critic parameter vector batch update with frozen state weight and 1/sqrt(N) feature scaling
+w_{n+1} = w_n + \frac{\eta_w}{B\sqrt{N}} \sum_{b=1}^{B} k_0(s_{n,b}) \rho_{n,b} \Delta_{n,b} \phi(s_{n,b})
+
+% M2: target actor parameter vector batch update with exact multiplier, 1/sigma_pi^2 score scaling and 1/sqrt(M) feature scaling; plus deterministic offset update
+\theta_{n+1}^{\pi} = \theta_n^{\pi} + \frac{\eta_\pi}{B\sqrt{M}} \sum_{b=1}^{B} f_n^*(s_{n,b}) \rho_{n,b} \Delta_{n,b} \frac{R_{n,b}}{\sigma_\pi^2} \psi(s_{n,b}) + \eta_\pi \lambda (\theta_n^\mu - \theta_n^\pi), \quad b_{\pi,n+1} = b_{\pi,n} + \eta_\pi \lambda (b_{\mu,n} - b_{\pi,n}),\; b_{\pi,0}=0,\; \lambda=0.05
+
+% M3: behavior actor parameter vector update and deterministic offset update with initial conditions
+\theta_{n+1}^{\mu} = \theta_n^{\mu} + \eta_\mu (\theta_n^\pi - \theta_n^\mu), \quad b_{\mu,n+1} = b_{\mu,n} + \eta_\mu (b_{\pi,n} - b_{\mu,n}),\; \theta_0^\pi=\theta_0^\mu=0,\; b_{\mu,0}=b_\mu=0.3,\; \eta_\mu=0.10
+
+% M4: one-step high-dimensional TD residual projection with explicit 1/sqrt(N) critic scaling and stationary behavior sampling law
+\Delta_{n,b} = r(s_{n,b},a_{n,b}) + \gamma \frac{w_n^\top \phi(s'_{n,b})}{\sqrt{N}} - \frac{w_n^\top \phi(s_{n,b})}{\sqrt{N}}, \quad s_{n,b}\sim q_{\mu_n},\; a_{n,b}\sim \mu_n(a\mid s_{n,b}),\; s'_{n,b}\sim P(s'\mid s_{n,b},a_{n,b}),\; q_{\mu_n},P_{\mu_n}\text{ dynamic per step}
+
+% M5: policy mean fields, unique behavior-minus-target gap and target action residual
+m_{\pi,n}(s) = b_{\pi,n} + \frac{(\theta_n^\pi)^\top \psi(s)}{\sqrt{M}}, \quad m_{\mu,n}(s) = b_{\mu,n} + \frac{(\theta_n^\mu)^\top \psi(s)}{\sqrt{M}}, \quad \tau_{n,b} = m_{\mu,n}(s_{n,b}) - m_{\pi,n}(s_{n,b}), \quad R_{n,b} = a_{n,b} - m_{\pi,n}(s_{n,b})
+
+% M6: off-policy behavior mixture and action importance sampling ratio with Gaussian variance prefactor and 4/3 cap
+\mu_n(a\mid s) = (1-\varepsilon)\pi_n(a\mid s) + \varepsilon\mu_0(a\mid s), \quad \varepsilon=0.25, \quad L_{n,b} = \frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2} + \frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right), \quad \rho_{n,b} = \frac{L_{n,b}}{(1-\varepsilon)L_{n,b} + \varepsilon}\in\left(0,\frac{1}{1-\varepsilon}\right] = \left(0,\frac{4}{3}\right]

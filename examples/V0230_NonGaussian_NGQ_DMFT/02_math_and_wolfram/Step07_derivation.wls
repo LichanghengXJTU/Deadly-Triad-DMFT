@@ -1,0 +1,17 @@
+Ndim = 2;
+Pmat = {{p11, p12}, {p21, p22}};
+cwVec = {{cw1}, {cw2}};
+w1 = (p11*cw1 + p12*cw2)/Sqrt[Ndim];
+w2 = (p21*cw1 + p22*cw2)/Sqrt[Ndim];
+VwLHS11 = (p11*w1 + p21*w2)/Sqrt[Ndim];
+VwLHS21 = (p12*w1 + p22*w2)/Sqrt[Ndim];
+Kphi11 = (p11^2 + p21^2)/Ndim;
+Kphi12 = (p11*p12 + p21*p22)/Ndim;
+Kphi21 = (p12*p11 + p22*p21)/Ndim;
+Kphi22 = (p12^2 + p22^2)/Ndim;
+RHS11 = Kphi11*cw1 + Kphi12*cw2;
+RHS21 = Kphi21*cw1 + Kphi22*cw2;
+Diff11 = VwLHS11 - RHS11;
+Diff21 = VwLHS21 - RHS21;
+Verr = Diff11^2 + Diff21^2;
+AssertZero["ngq_step07_kernel_span_projection", Simplify[Verr]];

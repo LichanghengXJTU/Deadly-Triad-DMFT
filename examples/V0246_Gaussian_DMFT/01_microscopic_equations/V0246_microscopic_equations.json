@@ -1,0 +1,109 @@
+{
+  "config_id": "V0246",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_{n+1}",
+      "base_root": "w",
+      "meaning": "critic parameter vector after batch n"
+    },
+    {
+      "symbol": "\\theta_{n+1}^\\pi",
+      "base_root": "theta",
+      "meaning": "target actor residual parameter vector after batch n"
+    },
+    {
+      "symbol": "\\theta_{n+1}^\\mu",
+      "base_root": "theta",
+      "meaning": "behavior actor residual parameter vector after batch n"
+    },
+    {
+      "symbol": "b_{\\pi,n}",
+      "base_root": "b",
+      "meaning": "target actor deterministic offset at batch n"
+    },
+    {
+      "symbol": "b_{\\mu,n}",
+      "base_root": "b",
+      "meaning": "behavior actor deterministic offset at batch n"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step high-dimensional TD residual projection"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target actor policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior policy mean field"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "mean gap m_mu - m_pi"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a - m_pi"
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Gaussian likelihood ratio pi/mu before behavior mixing"
+    },
+    {
+      "symbol": "k_0(s_{n,b})",
+      "base_root": "k",
+      "meaning": "frozen state weight multiplier"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic batch update with 1/sqrt(N) scaling on phi(s)",
+      "latex": "w_{n+1} = w_n + \\frac{\\eta_w}{B} \\sum_{b=1}^{B} k_0(s_{n,b}) \\rho_{n,b} \\Delta_{n,b} \\frac{\\phi(s_{n,b})}{\\sqrt{N}}"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target actor batch update with 1/sigma_pi^2 score scaling and 1/sqrt(M) scaling, plus tracked target offset",
+      "latex": "\\theta_{n+1}^\\pi = \\theta_n^\\pi + \\eta_\\pi\\lambda(\\theta_n^\\mu-\\theta_n^\\pi) + \\frac{\\eta_\\pi}{B} \\sum_{b=1}^{B} k_0(s_{n,b}) \\rho_{n,b} \\Delta_{n,b} \\frac{R_{n,b}}{\\sigma_\\pi^2} \\frac{\\psi(s_{n,b})}{\\sqrt{M}}, \\quad b_{\\pi,n+1} = b_{\\pi,n} + \\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}), \\quad b_{\\pi,0}=0"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior policy residual parameter and tracked behavior offset update",
+      "latex": "\\theta_{n+1}^\\mu = \\theta_n^\\mu + \\eta_\\mu(\\theta_n^\\pi-\\theta_n^\\mu), \\quad b_{\\mu,n+1} = b_{\\mu,n} + \\eta_\\mu(b_{\\pi,n}-b_{\\mu,n}), \\quad b_{\\mu,0}=b_\\mu"
+    },
+    {
+      "eq_id": "M4",
+      "role": "one-step TD residual projection with episodic reset and sampling laws",
+      "latex": "\\Delta_{n,b} = r_{n,b} + \\gamma \\frac{w_n^\\top \\phi(s^{\\prime}_{n,b})}{\\sqrt{N}} - \\frac{w_n^\\top \\phi(s_{n,b})}{\\sqrt{N}}, \\quad s_{n,1}\\sim p_0(s)=\\frac{1}{S}, \\quad a_{n,b}\\sim\\mu_n(\\cdot\\mid s_{n,b}), \\quad s_{n,b+1}=s^{\\prime}_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b}), \\quad P_{\\mu_n}(s^{\\prime}\\mid s)=\\sum_a P(s^{\\prime}\\mid s,a)\\mu_n(a\\mid s)"
+    },
+    {
+      "eq_id": "M5",
+      "role": "policy mean fields, unique mean gap, and target action residual",
+      "latex": "m_{\\pi,n}(s) = b_{\\pi,n} + \\frac{(\\theta_n^\\pi)^\\top\\psi(s)}{\\sqrt{M}}, \\quad m_{\\mu,n}(s) = b_{\\mu,n} + \\frac{(\\theta_n^\\mu)^\\top\\psi(s)}{\\sqrt{M}}, \\quad \\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b}), \\quad R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b}) = \\tau_{n,b} + \\sigma_\\mu\\xi_{n,b}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "off-policy Gaussian action importance sampling ratio for behavior D",
+      "latex": "\\rho_{n,b} = L_{n,b}, \\quad L_{n,b} = \\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+Fconstraint = Fhat*(Fnext - inext - gamma*rho*Ftr);
+Dconstraint = Dhat*(Deltaval - rval - gamma*wcur*phiprime/Sqrt[Ndim] + wcur*phicur/Sqrt[Ndim]);
+Tconstraint = tauhat*(tauval - bmu + bpi - (thetamu - thetapi)*psicur/Sqrt[Mdim]);
+Wconstraint = what*(wnext - wcur - etaw*fstar*rho*Deltaval*phicur/(Bbatch*Sqrt[Ndim]));
+Piconstraint = thhatpi*(thetapinext - TthetaPi - etap*Ftr*rho*Deltaval*Ract*psicur/(Bbatch*Sqrt[Mdim]*sigpi^2));
+Muconstraint = thhatmu*(thetamunext - TthetaMu);
+StotLHS = Fconstraint + Dconstraint + Tconstraint + Wconstraint + Piconstraint + Muconstraint;
+SkinNGQ = Fconstraint + Dhat*(Deltaval - rval) + tauhat*(tauval - bmu + bpi) + what*(wnext - wcur) + thhatpi*(thetapinext - TthetaPi) + thhatmu*(thetamunext - TthetaMu);
+SfeatNGQ = Dhat*(-gamma*wcur*phiprime + wcur*phicur)/Sqrt[Ndim] + tauhat*(-(thetamu - thetapi)*psicur)/Sqrt[Mdim] + what*(-etaw*fstar*rho*Deltaval*phicur/(Bbatch*Sqrt[Ndim])) + thhatpi*(-etap*Ftr*rho*Deltaval*Ract*psicur/(Bbatch*Sqrt[Mdim]*sigpi^2));
+AssertZero["ngq_step03_fourier_trace_split", Simplify[Expand[StotLHS - (SkinNGQ + SfeatNGQ)]]];

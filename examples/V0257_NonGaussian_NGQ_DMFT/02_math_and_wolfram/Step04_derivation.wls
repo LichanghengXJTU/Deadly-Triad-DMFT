@@ -1,0 +1,12 @@
+y1 = c1 + F1*e1;
+y2 = c2 + F2*e2;
+y3 = c3 + F3*e3;
+y4 = c4 + F4*e4;
+y5 = c5 + F5*e5;
+y6 = c6 + F6*e6;
+Kmat = {{2 + x1*x1, 1 + x1*x2, 1 + x1*x3, 1 + x1*x4, 1 + x1*x5, 1 + x1*x6}, {1 + x2*x1, 2 + x2*x2, 1 + x2*x3, 1 + x2*x4, 1 + x2*x5, 1 + x2*x6}, {1 + x3*x1, 1 + x3*x2, 2 + x3*x3, 1 + x3*x4, 1 + x3*x5, 1 + x3*x6}, {1 + x4*x1, 1 + x4*x2, 1 + x4*x3, 2 + x4*x4, 1 + x4*x5, 1 + x4*x6}, {1 + x5*x1, 1 + x5*x2, 1 + x5*x3, 1 + x5*x4, 2 + x5*x5, 1 + x5*x6}, {1 + x6*x1, 1 + x6*x2, 1 + x6*x3, 1 + x6*x4, 1 + x6*x5, 2 + x6*x6}};
+yvec = {{y1}, {y2}, {y3}, {y4}, {y5}, {y6}};
+quadMat = Dot[Transpose[yvec], Kmat, yvec];
+ScompactNG = quadMat[[1, 1]];
+SexplicitNG = y1*(2 + x1*x1)*y1 + y1*(1 + x1*x2)*y2 + y1*(1 + x1*x3)*y3 + y1*(1 + x1*x4)*y4 + y1*(1 + x1*x5)*y5 + y1*(1 + x1*x6)*y6 + y2*(1 + x2*x1)*y1 + y2*(2 + x2*x2)*y2 + y2*(1 + x2*x3)*y3 + y2*(1 + x2*x4)*y4 + y2*(1 + x2*x5)*y5 + y2*(1 + x2*x6)*y6 + y3*(1 + x3*x1)*y1 + y3*(1 + x3*x2)*y2 + y3*(2 + x3*x3)*y3 + y3*(1 + x3*x4)*y4 + y3*(1 + x3*x5)*y5 + y3*(1 + x3*x6)*y6 + y4*(1 + x4*x1)*y1 + y4*(1 + x4*x2)*y2 + y4*(1 + x4*x3)*y3 + y4*(2 + x4*x4)*y4 + y4*(1 + x4*x5)*y5 + y4*(1 + x4*x6)*y6 + y5*(1 + x5*x1)*y1 + y5*(1 + x5*x2)*y2 + y5*(1 + x5*x3)*y3 + y5*(1 + x5*x4)*y4 + y5*(2 + x5*x5)*y5 + y5*(1 + x5*x6)*y6 + y6*(1 + x6*x1)*y1 + y6*(1 + x6*x2)*y2 + y6*(1 + x6*x3)*y3 + y6*(1 + x6*x4)*y4 + y6*(1 + x6*x5)*y5 + y6*(2 + x6*x6)*y6;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

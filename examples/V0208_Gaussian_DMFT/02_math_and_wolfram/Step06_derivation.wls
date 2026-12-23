@@ -1,0 +1,15 @@
+DeclarePositive["kw", "kpi", "Bbatch"];
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+fmu = 0;
+MFw = {{hdd, hdt, -uwd}, {hdt, htt, -uwt}, {-uwd, -uwt, qww}};
+JFw = {{sw}, {sw}, {cw*shw}};
+Mpg = {{hgg, -upg}, {-upg, qpp}};
+Jpg = {{sgap}, {cpi*shatp}};
+Qcov = Dot[Transpose[JFw], MFw, JFw][[1, 1]] + Dot[Transpose[Jpg], Mpg, Jpg][[1, 1]];
+SAC0 = -Qcov/2;
+Spair = lHdd*(hddc - hdd) + lHdt*(hdtc - hdt) + lHtt*(httc - htt) + lHgg*(hggc - hgg) + lUwd*(uwdc - uwd) + lUwt*(uwtc - uwt) + lUpg*(upgc - upg) + lQww*(qwwc - qww) + lQpp*(qppc - qpp);
+SAC = SAC0 - (lHdd*hddc + lHdt*hdtc + lHtt*httc + lHgg*hggc + lUwd*uwdc + lUwt*uwtc + lUpg*upgc + lQww*qwwc + lQpp*qppc);
+StrajSum = lHdd*hdd + lHdt*hdt + lHtt*htt + lHgg*hgg + lUwd*uwd + lUwt*uwt + lUpg*upg + lQww*qww + lQpp*qpp;
+SGAsum = -(1/2)*((hdd + 2*hdt + htt)*sw^2 + hgg*sgap^2 + cw^2*qww*shw^2 + cpi^2*qpp*shatp^2 - 2*cw*(uwd + uwt)*sw*shw - 2*cpi*upg*sgap*shatp);
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

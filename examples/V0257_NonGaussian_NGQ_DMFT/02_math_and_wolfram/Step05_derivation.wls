@@ -1,0 +1,14 @@
+DeclarePositive["kc1", "kc2", "ka1", "ka2", "Gpi1", "Gpi2"];
+AC1 = kc1*Gpi1;
+AP1 = ka1*Gpi1;
+AC2 = kc2*Gpi2;
+AP2 = ka2*Gpi2;
+QwwMat = AC1^2 + AC2^2;
+QppMat = AP1^2 + AP2^2;
+QwpMat = AC1*AP1 + AC2*AP2;
+QwwExplicit = kc1^2*Gpi1^2 + kc2^2*Gpi2^2;
+QppExplicit = ka1^2*Gpi1^2 + ka2^2*Gpi2^2;
+QwpExplicit = kc1*ka1*Gpi1^2 + kc2*ka2*Gpi2^2;
+QcombMat = QwwMat + QppMat + QwpMat;
+QcombExp = QwwExplicit + QppExplicit + QwpExplicit;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QcombMat - QcombExp]];

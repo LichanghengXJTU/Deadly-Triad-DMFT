@@ -1,0 +1,18 @@
+DeclarePositive["omw", "ompi", "ommu", "ometa"];
+Bbatch = 2;
+hw = (uw1 + uw2)/Bbatch;
+hpi = (upi1 + upi2)/Bbatch;
+hmu = (umu1 + umu2)/Bbatch;
+heta = (ueta1 + ueta2)/Bbatch;
+Spair = (omw*uw1*uw2 + ompi*upi1*upi2 + ommu*umu1*umu2 + ometa*ueta1*ueta2)/Bbatch^2;
+SAC = (omw*lamw^2 + ompi*lampi^2 + ommu*lammu^2 + ometa*lameta^2)/2 - (omw*lamw*(uw1 + uw2) + ompi*lampi*(upi1 + upi2) + ommu*lammu*(umu1 + umu2) + ometa*lameta*(ueta1 + ueta2))/Bbatch;
+SACst = SAC /. {lamw -> hw, lampi -> hpi, lammu -> hmu, lameta -> heta};
+GA1 = (omw*(uw1 - hw)^2 + ompi*(upi1 - hpi)^2 + ommu*(umu1 - hmu)^2 + ometa*(ueta1 - heta)^2)/2;
+GA2 = (omw*(uw2 - hw)^2 + ompi*(upi2 - hpi)^2 + ommu*(umu2 - hmu)^2 + ometa*(ueta2 - heta)^2)/2;
+diag1 = (omw*uw1^2 + ompi*upi1^2 + ommu*umu1^2 + ometa*ueta1^2)/(2*Bbatch^2);
+diag2 = (omw*uw2^2 + ompi*upi2^2 + ommu*umu2^2 + ometa*ueta2^2)/(2*Bbatch^2);
+Straj1 = GA1 + diag1;
+Straj2 = GA2 + diag2;
+LHS = Spair + SACst + Straj1 + Straj2;
+RHS = GA1 + GA2;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[LHS - RHS]];

@@ -1,0 +1,11 @@
+Kpp = 1 - etapilam;
+Kpm = etapilam;
+Kmp = etamu;
+Kmm = 1 - etamu;
+StotLHS = What*(Wnext - Wcur - etaw/(Bbatch*Sqrt[Ndim])*Ftr*rhotr*Deltaval*phi) + Vhatpi*(thetapiNext - (Kpp*thetapi + Kpm*thetamup) - etapi/(Bbatch*Sqrt[Mdim])*kzero*rhotr*Deltaval*Ract/sigpi^2*psi) + Vhatmu*(thetamuNext - (Kmp*thetapi + Kmm*thetamup)) + bhatpi*(bpiNext - (Kpp*bpi + Kpm*bmu)) + bhatmu*(bmuNext - (Kmp*bpi + Kmm*bmu)) + tauhat*(tauval - bmu + bpi - (thetamup - thetapi)*psi/Sqrt[Mdim]) + Deltahat*(Deltaval - r - gamma*wn*phip/Sqrt[Ndim] + wn*phi/Sqrt[Ndim]) + Fhat*(Fnext - inext - gamma*rhotr*Ftr);
+SkinNGQ = What*(Wnext - Wcur) + Vhatpi*(thetapiNext - Kpp*thetapi - Kpm*thetamup) + Vhatmu*(thetamuNext - Kmp*thetapi - Kmm*thetamup) + bhatpi*(bpiNext - Kpp*bpi - Kpm*bmu) + bhatmu*(bmuNext - Kmp*bpi - Kmm*bmu) + tauhat*(tauval - bmu + bpi) + Deltahat*(Deltaval - r) + Fhat*(Fnext - inext - gamma*rhotr*Ftr);
+Jphi = -etaw/Bbatch*What*Ftr*rhotr*Deltaval + Deltahat*wn;
+Jphip = -gamma*Deltahat*wn;
+Jpsi = -tauhat*(thetamup - thetapi) - etapi/Bbatch*Vhatpi*kzero*rhotr*Deltaval*Ract/sigpi^2;
+SfeatNGQ = Jphi*phi/Sqrt[Ndim] + Jphip*phip/Sqrt[Ndim] + Jpsi*psi/Sqrt[Mdim];
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

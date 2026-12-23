@@ -1,0 +1,17 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+quadLHS = Dot[Transpose[uVec], Inverse[Hmat], uVec][[1, 1]];
+detH = Det[Hmat];
+quadRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/detH;
+AssertZero["ngq_step08_conditional_hst", Simplify[quadLHS - quadRHS]];
+Kmat = {{p11, 1 - p11}, {p21, 1 - p21}};
+nuVecQ1 = {{u11}, {u21}};
+nuVecQ2 = {{u12}, {u22}};
+nuNextQ1 = Dot[Transpose[Kmat], nuVecQ1];
+nuNextQ2 = Dot[Transpose[Kmat], nuVecQ2];
+wNextQ1 = nuNextQ1[[1, 1]] + nuNextQ1[[2, 1]];
+wNextQ2 = nuNextQ2[[1, 1]] + nuNextQ2[[2, 1]];
+wOldQ1 = u11 + u21;
+wOldQ2 = u12 + u22;
+massResidual = (wNextQ1 - wOldQ1)^2 + (wNextQ2 - wOldQ2)^2;
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massResidual]];

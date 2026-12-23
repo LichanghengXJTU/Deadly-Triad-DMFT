@@ -1,0 +1,11 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "sigmu", "etapi", "etamu", "etaw", "lam", "gamma"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+k0s = 1 + (1/2)*xs;
+Rgap = tauVal + sigmu*xiVal;
+SfourierLHS = hatW*(wNext - wCur - cw*k0s*rhoVal*DelVal*phis) + hatPi*(thPiNext - thPiCur - etapi*lam*(thMuCur - thPiCur) - cpi*rhoVal*DelVal*Rgap*psis/sigpi^2) + hatMu*(thMuNext - thMuCur - etamu*(thPiCur - thMuCur)) + hatBPi*(bPiNext - (1 - etapi*lam)*bPiCur - etapi*lam*bMuCur) + hatBMu*(bMuNext - etamu*bPiCur - (1 - etamu)*bMuCur) + hatDel*(DelVal - rVal - gamma*wCur*phisp/Sqrt[Ndim] + wCur*phis/Sqrt[Ndim]) + hatTau*(tauVal - (bMuCur + thMuCur*psis/Sqrt[Mdim]) + (bPiCur + thPiCur*psis/Sqrt[Mdim]));
+Skin = hatW*(wNext - wCur) + hatPi*(thPiNext - thPiCur - etapi*lam*(thMuCur - thPiCur)) + hatMu*(thMuNext - thMuCur - etamu*(thPiCur - thMuCur)) + hatBPi*(bPiNext - (1 - etapi*lam)*bPiCur - etapi*lam*bMuCur) + hatBMu*(bMuNext - etamu*bPiCur - (1 - etamu)*bMuCur) + hatDel*(DelVal - rVal) + hatTau*(tauVal + bPiCur - bMuCur);
+Jphi = hatDel*wCur/Sqrt[Ndim] - cw*k0s*rhoVal*DelVal*hatW;
+Jphip = -gamma*hatDel*wCur/Sqrt[Ndim];
+Jpsi = hatTau*(thPiCur - thMuCur)/Sqrt[Mdim] - cpi*rhoVal*DelVal*Rgap*hatPi/sigpi^2;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis)]];

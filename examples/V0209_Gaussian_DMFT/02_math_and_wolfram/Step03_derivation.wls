@@ -1,0 +1,13 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "etaw", "etapi", "etamu", "lam", "gamma", "sigpi", "sigmu", "fstar", "rho"];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+SfourierLHS = ii*(whatw1*(wnext1 - wn1) + whatw2*(wnext2 - wn2) + whatpi1*(thpinext1 - (1 - etapi*lam)*thpi1 - etapi*lam*thmu1) + whatpi2*(thpinext2 - (1 - etapi*lam)*thpi2 - etapi*lam*thmu2) + whatmu1*(thmunext1 - (1 - etamu)*thmu1 - etamu*thpi1) + whatmu2*(thmunext2 - (1 - etamu)*thmu2 - etamu*thpi2)) + ii*(Deltahat*(Delta - rS - gamma*(wn1*phipS1 + wn2*phipS2)/Sqrt[Ndim] + (wn1*phiS1 + wn2*phiS2)/Sqrt[Ndim]) + tauhat*(tau + bpin - bmun + ((thpi1 - thmu1)*psiS1 + (thpi2 - thmu2)*psiS2)/Sqrt[Mdim])) - ii*cw*fstar*rho*Delta*(whatw1*phiS1 + whatw2*phiS2) - ii*cpi*fstar*rho*Delta*(Ract/sigpi^2)*(whatpi1*psiS1 + whatpi2*psiS2);
+Skin = ii*(whatw1*(wnext1 - wn1) + whatw2*(wnext2 - wn2) + whatpi1*(thpinext1 - (1 - etapi*lam)*thpi1 - etapi*lam*thmu1) + whatpi2*(thpinext2 - (1 - etapi*lam)*thpi2 - etapi*lam*thmu2) + whatmu1*(thmunext1 - (1 - etamu)*thmu1 - etamu*thpi1) + whatmu2*(thmunext2 - (1 - etamu)*thmu2 - etamu*thpi2)) + ii*(Deltahat*(Delta - rS) + tauhat*(tau + bpin - bmun));
+Jphi1 = ii*(Deltahat*wn1/Sqrt[Ndim] - cw*fstar*rho*Delta*whatw1);
+Jphi2 = ii*(Deltahat*wn2/Sqrt[Ndim] - cw*fstar*rho*Delta*whatw2);
+Jphip1 = -ii*gamma*Deltahat*wn1/Sqrt[Ndim];
+Jphip2 = -ii*gamma*Deltahat*wn2/Sqrt[Ndim];
+Jpsi1 = ii*(tauhat*(thpi1 - thmu1)/Sqrt[Mdim] - cpi*fstar*rho*Delta*(Ract/sigpi^2)*whatpi1);
+Jpsi2 = ii*(tauhat*(thpi2 - thmu2)/Sqrt[Mdim] - cpi*fstar*rho*Delta*(Ract/sigpi^2)*whatpi2);
+Sdecomp = Skin + Jphi1*phiS1 + Jphi2*phiS2 + Jphip1*phipS1 + Jphip2*phipS2 + Jpsi1*psiS1 + Jpsi2*psiS2;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - Sdecomp]];

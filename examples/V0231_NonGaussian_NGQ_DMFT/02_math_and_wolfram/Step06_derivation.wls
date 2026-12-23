@@ -1,0 +1,14 @@
+zww = (1/4)*(kw1^2*K11 + 2*kw1*kw2*K12 + kw2^2*K22);
+zpp = (1/4)*(kp1^2*K11 + 2*kp1*kp2*K12 + kp2^2*K22);
+zwp = (1/4)*(kw1*kp1*K11 + kw1*kp2*K12 + kw2*kp1*K12 + kw2*kp2*K22);
+Qtot = (1/2)*(zww + zpp + 2*zwp);
+Qdiag = (1/8)*((kw1 + kp1)^2*K11 + (kw2 + kp2)^2*K22);
+Spair = Qtot - Qdiag;
+SAC = (kw1*vw1 + kw2*vw2)/2 + (kp1*vp1 + kp2*vp2)/2 + Lamu*Hmu;
+Straj1 = (1/8)*(kw1 + kp1)^2*K11 - (kw1/2)*vw1 - (kp1/2)*vp1 + (Hmu/2)*(1 - Lamu);
+Straj2 = (1/8)*(kw2 + kp2)^2*K22 - (kw2/2)*vw2 - (kp2/2)*vp2 + (Hmu/2)*(1 - Lamu);
+Straj = Straj1 + Straj2;
+SGA1 = (1/8)*(kw1 + kp1)^2*K11 + (1/2)*(Qtot - Qdiag + Hmu);
+SGA2 = (1/8)*(kw2 + kp2)^2*K22 + (1/2)*(Qtot - Qdiag + Hmu);
+SGA = SGA1 + SGA2;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + Straj) - SGA]];

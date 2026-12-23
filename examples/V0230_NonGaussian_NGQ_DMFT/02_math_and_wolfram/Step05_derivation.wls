@@ -1,0 +1,13 @@
+kc = Ftr;
+ka = 1;
+cw = etaW*rho*Delta;
+cp = etaPi*rho*Delta*R/(sigpi^2);
+zW = kc*cw;
+zP = ka*cp;
+QfromZ = Dot[{{zW}, {zP}}, {{zW, zP}}];
+QwwTrace = kc^2*cw^2;
+QppTrace = ka^2*cp^2;
+QwpTrace = kc*ka*cw*cp;
+Qexplicit = {{QwwTrace, QwpTrace}, {QwpTrace, QppTrace}};
+Mdiff = QfromZ - Qexplicit;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Tr[Dot[Transpose[Mdiff], Mdiff]]]];

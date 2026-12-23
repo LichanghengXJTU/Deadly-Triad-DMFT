@@ -1,0 +1,17 @@
+Kmat = {{K11, K12}, {K12, K22}};
+Fw = {{Fw1}, {Fw2}};
+Fp = {{Fp1}, {Fp2}};
+Fr = {{Fr1}, {Fr2}};
+Qww = Dot[Transpose[Fw], Kmat, Fw][[1, 1]];
+Qpp = Dot[Transpose[Fp], Kmat, Fp][[1, 1]];
+Qwp = Dot[Transpose[Fw], Kmat, Fp][[1, 1]];
+Qwr = Dot[Transpose[Fw], Kmat, Fr][[1, 1]];
+Scompact = -(1/2)*(HDD*Dot[Transpose[Fw], Kmat, Fw][[1, 1]] + 2*HDt*Dot[Transpose[Fw], Kmat, Fp][[1, 1]] + Htt*Dot[Transpose[Fp], Kmat, Fp][[1, 1]] + 2*UwD*Dot[Transpose[Fw], Kmat, Fr][[1, 1]]);
+Sgrouped = -(1/2)*(HDD*Qww + 2*HDt*Qwp + Htt*Qpp + 2*UwD*Qwr);
+AssertZero["step05_op_grouping_identity", Expand[Scompact - Sgrouped]];
+fwsc = kc*Gw;
+fpsc = ka*Gp;
+fetasc = epsf*Geta;
+Qquad = fwsc^2 + 2*fwsc*fpsc + fpsc^2 + fetasc^2;
+Qscaled = kc^2*Gw^2 + 2*kc*ka*Gw*Gp + ka^2*Gp^2 + epsf^2*Geta^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[Qquad - Qscaled]];

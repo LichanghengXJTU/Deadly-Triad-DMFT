@@ -1,0 +1,11 @@
+lhsP1 = Expand[-x^2/2 + (-((t + sigmu*x)^2)/(2*sigpi^2) + x^2/2)];
+rhsP1 = Expand[-(1/2)*(sigmu/sigpi)^2*(x + t/sigmu)^2];
+AssertZero["step09_p1_importance_mean", Simplify[lhsP1 - rhsP1]];
+lhsP2 = Expand[-x^2/2 + 2*(-((t + sigmu*x)^2)/(2*sigpi2) + x^2/2)];
+rhsP2 = -(h/(2*sigpi2))*(x + (2*sigmu/h)*t)^2 + t^2/h;
+lhsP2sub = lhsP2 /. {sigpi2 -> 2*sigmu^2 - h};
+rhsP2sub = rhsP2 /. {sigpi2 -> 2*sigmu^2 - h};
+AssertZero["step09_p2_importance_second_moment", Simplify[Expand[lhsP2sub - rhsP2sub]]];
+wickLHS = WickExpectation2D[Delta^2*tau^2, Delta, tau, mD, mt, Cdd, Cdt, Ctt];
+wickRHS = (mD^2 + Cdd)*(mt^2 + Ctt) + 4*mD*mt*Cdt + 2*Cdt^2;
+AssertZero["step09_wick_2d_deg4", Simplify[wickLHS - wickRHS]];

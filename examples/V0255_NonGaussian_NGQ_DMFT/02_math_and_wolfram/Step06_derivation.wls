@@ -1,0 +1,16 @@
+cm1 = 0;
+cm2 = 0;
+c1 = cw1 + cp1 + cm1;
+c2 = cw2 + cp2 + cm2;
+Lam1 = Lamw1 + Lamp1 + Lamm1;
+Lam2 = Lamw2 + Lamp2 + Lamm2;
+Spair = -(1/2)*(Lam1*K11*Lam1 + Lam1*K12*Lam2 + Lam2*K12*Lam1 + Lam2*K22*Lam2);
+SAC = (1/2)*((Lam1-c1)*K11*(Lam1-c1) + (Lam1-c1)*K12*(Lam2-c2) + (Lam2-c2)*K12*(Lam1-c1) + (Lam2-c2)*K22*(Lam2-c2));
+Straj1 = Sbase1 + Lam1*(K11*c1 + K12*c2);
+Straj2 = Sbase2 + Lam2*(K12*c1 + K22*c2);
+Straj = Straj1 + Straj2;
+Qww = cw1^2*K11 + 2*cw1*cw2*K12 + cw2^2*K22;
+Qpp = cp1^2*K11 + 2*cp1*cp2*K12 + cp2^2*K22;
+Qwp = cw1*cp1*K11 + cw1*cp2*K12 + cw2*cp1*K12 + cw2*cp2*K22;
+SGA = Sbase1 + Sbase2 + (1/2)*(Qww + Qpp + Qwp + Qwp);
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[Spair + SAC + Straj - SGA]];

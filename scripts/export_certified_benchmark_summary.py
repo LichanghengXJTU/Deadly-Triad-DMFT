@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Exports `data/v0001_v0198_certified_benchmark.csv` and `examples/README.md` from certified
-configuration deliverables under `examples/V0001_* .. V0198_*`, reporting both Euclidean
+Exports `data/v0001_v0264_certified_benchmark.csv` and `examples/README.md` from certified
+configuration deliverables under `examples/V0001_* .. V0264_*`, reporting both Euclidean
 norms (`w_norm`, `theta_norm`) and RMS norms (`w_rms`, `theta_rms`) as well as P50, P95,
 Suite-1 Max, and valid-window norm-order ratio metrics.
 """
@@ -23,9 +23,9 @@ from core.config_catalog import ConfigCatalog
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Export certified V0001-V0198 benchmark CSV and examples README.")
+    ap = argparse.ArgumentParser(description="Export certified V0001-V0264 benchmark CSV and examples README.")
     ap.add_argument("--examples-dir", type=Path, default=REPO_ROOT / "examples")
-    ap.add_argument("--out-csv", type=Path, default=REPO_ROOT / "data" / "v0001_v0198_certified_benchmark.csv")
+    ap.add_argument("--out-csv", type=Path, default=REPO_ROOT / "data" / "v0001_v0264_certified_benchmark.csv")
     ap.add_argument("--out-readme", type=Path, default=REPO_ROOT / "examples" / "README.md")
     args = ap.parse_args()
 
@@ -90,7 +90,7 @@ def main() -> None:
         writer.writerows(rows)
 
     md_lines = [
-        "# Certified Deadly Triad DMFT Showcase Configurations (`V0001`--`V0198`)",
+        "# Certified Deadly Triad DMFT Showcase Configurations (`V0001`--`V0264`)",
         "",
         f"Total certified configurations exported: **{len(rows)}** (104 conditions each, $N = 10{{,}}000 \\times R = 10{{,}}000$ FP64).",
         "",
@@ -98,7 +98,7 @@ def main() -> None:
         "solid = 10k-trajectory Micro MC, dashed = Macro DMFT, gray = beyond the quenched Cramer horizon, pink = beyond the Gaussian second-moment pole). "
         "The [GitHub Releases](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases) include the curve archives. "
         "Per-suite error medians over all 104 conditions are in "
-        "[`data/v0001_v0198_suite_summary.csv`](../data/v0001_v0198_suite_summary.csv).",
+        "[`data/v0001_v0264_suite_summary.csv`](../data/v0001_v0264_suite_summary.csv).",
         "",
         "| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | Atlas | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 `theta_norm` (%) | S1 `theta_rms` (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |",
         "| :--- | :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",

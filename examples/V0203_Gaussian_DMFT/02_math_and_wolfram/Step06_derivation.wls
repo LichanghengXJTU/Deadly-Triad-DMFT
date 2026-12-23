@@ -1,0 +1,18 @@
+DeclarePositive["Bbatch", "kw", "kpi"];
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+HDD = THDD/Bbatch;
+HDt = THDt/Bbatch;
+Htt = THtt/Bbatch;
+UwD = TUwD/Bbatch;
+Uwt = TUwt/Bbatch;
+UpD = TUpD/Bbatch;
+Upt = TUpT/Bbatch;
+Qww = TQww/Bbatch;
+Qwp = TQwp/Bbatch;
+Qpp = TQpp/Bbatch;
+Spair = lamHDD*HDD + 2*lamHDt*HDt + lamHtt*Htt + lamUwD*UwD + lamUwt*Uwt + lamUpD*UpD + lamUpt*Upt + lamQww*Qww + 2*lamQwp*Qwp + lamQpp*Qpp;
+StrajSum = -(1/Bbatch)*(lamHDD*THDD + 2*lamHDt*THDt + lamHtt*THtt + lamUwD*TUwD + lamUwt*TUwt + lamUpD*TUpD + lamUpt*TUpT + lamQww*TQww + 2*lamQwp*TQwp + lamQpp*TQpp);
+SAC = -(1/2)*(HDD*hD^2 + 2*HDt*hD*hT + Htt*hT^2 + 2*(UwD*cw*hD + Uwt*cw*hT + UpD*cpi*hD + Upt*cpi*hT) + Qww*cw^2 + 2*Qwp*cw*cpi + Qpp*cpi^2);
+SGAsum = -(1/(2*Bbatch))*(THDD*hD^2 + 2*THDt*hD*hT + THtt*hT^2 + 2*(TUwD*cw*hD + TUwt*cw*hT + TUpD*cpi*hD + TUpT*cpi*hT) + TQww*cw^2 + 2*TQwp*cw*cpi + TQpp*cpi^2);
+AssertZero["step06_macro_three_part_cancellation", Simplify[(Spair + SAC + StrajSum) - SGAsum]];

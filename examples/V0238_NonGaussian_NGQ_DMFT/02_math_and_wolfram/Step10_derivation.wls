@@ -1,0 +1,16 @@
+meanShifted = p*(z1v + dz1v) + (1 - p)*(z2v + dz2v);
+meanSeparate = (p*z1v + (1 - p)*z2v) + (p*dz1v + (1 - p)*dz2v);
+AssertZero["ngq_step10_frechet_mean_evolution", Expand[meanShifted - meanSeparate]];
+Z1 = {{z11}, {z12}};
+Z2 = {{z21}, {z22}};
+D1 = {{dz11}, {dz12}};
+D2 = {{dz21}, {dz22}};
+mZ = w*Z1 + (1 - w)*Z2;
+mD = w*D1 + (1 - w)*D2;
+mNew = w*(Z1 + D1) + (1 - w)*(Z2 + D2);
+Cng = w*Dot[Z1 - mZ, Transpose[D1 - mD]] + (1 - w)*Dot[Z2 - mZ, Transpose[D2 - mD]];
+SigZZ = w*Dot[Z1 - mZ, Transpose[Z1 - mZ]] + (1 - w)*Dot[Z2 - mZ, Transpose[Z2 - mZ]];
+SigDD = w*Dot[D1 - mD, Transpose[D1 - mD]] + (1 - w)*Dot[D2 - mD, Transpose[D2 - mD]];
+SigNew = w*Dot[(Z1 + D1) - mNew, Transpose[(Z1 + D1) - mNew]] + (1 - w)*Dot[(Z2 + D2) - mNew, Transpose[(Z2 + D2) - mNew]];
+SigRHS = SigZZ + Cng + Transpose[Cng] + SigDD;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[SigNew - SigRHS]];

@@ -1,0 +1,13 @@
+Ifac = I;
+c1 = Dhat*wn/Sqrt[Ndim];
+c2 = -etaw*Fcur*rho*DelVal*whn/(Bbatch*Sqrt[Ndim]);
+c3 = -gamma*Dhat*wn/Sqrt[Ndim];
+c4 = tauh*(thpi - thmu)/Sqrt[Mdim];
+c5 = -etapi*fetaCur*rho*DelVal*Ract*thhatpi/(Bbatch*Sqrt[Mdim]*sigpisq);
+c6 = -etaf*(inext + gamma*rho*fetaCur - fetaNext)*thhateta/(Bbatch*Sqrt[Mdim]);
+cvec = {{c1}, {c2}, {c3}, {c4}, {c5}, {c6}};
+Kmat = {{K11, K12, K13, K14, K15, K16}, {K12, K22, K23, K24, K25, K26}, {K13, K23, K33, K34, K35, K36}, {K14, K24, K34, K44, K45, K46}, {K15, K25, K35, K45, K55, K56}, {K16, K26, K36, K46, K56, K66}};
+Qmat = Dot[Transpose[cvec], Kmat, cvec];
+ScompactNG = (Ifac/2)*Qmat[[1, 1]];
+SexplicitNG = (Ifac/2)*(c1*c1*K11 + c1*c2*K12 + c1*c3*K13 + c1*c4*K14 + c1*c5*K15 + c1*c6*K16 + c2*c1*K12 + c2*c2*K22 + c2*c3*K23 + c2*c4*K24 + c2*c5*K25 + c2*c6*K26 + c3*c1*K13 + c3*c2*K23 + c3*c3*K33 + c3*c4*K34 + c3*c5*K35 + c3*c6*K36 + c4*c1*K14 + c4*c2*K24 + c4*c3*K34 + c4*c4*K44 + c4*c5*K45 + c4*c6*K46 + c5*c1*K15 + c5*c2*K25 + c5*c3*K35 + c5*c4*K45 + c5*c5*K55 + c5*c6*K56 + c6*c1*K16 + c6*c2*K26 + c6*c3*K36 + c6*c4*K46 + c6*c5*K56 + c6*c6*K66);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

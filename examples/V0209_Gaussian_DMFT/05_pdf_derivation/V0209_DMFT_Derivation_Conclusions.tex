@@ -1,0 +1,294 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,landscape,top=10mm,bottom=14mm,footskip=22pt,left=10mm,right=10mm]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable}
+\definecolor{ink}{HTML}{223A50}
+\tcbset{derivation/.style={breakable,sharp corners,lines before break=9,
+  boxrule=0.4pt,boxsep=0pt,left=5pt,right=5pt,top=5pt,bottom=5pt,
+  toptitle=4pt,bottomtitle=4pt,before skip=7pt,after skip=7pt,
+  colframe=ink!50,colback=white,colbacktitle=ink!8,coltitle=ink,
+  fonttitle=\bfseries,fontupper=\footnotesize,
+  before upper={\allowdisplaybreaks[2]\setlength{\abovedisplayskip}{1pt}
+    \setlength{\belowdisplayskip}{1pt}}},
+  dualcore/.style={boxrule=1.1pt,colframe=ink,colbacktitle=ink,coltitle=white}}
+\setlength{\parindent}{0pt}
+\raggedbottom
+\pagestyle{plain}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\sgn}{\operatorname{sgn}}
+\begin{document}
+\begin{center}
+  {\large\textbf{V0209: Certified Step-by-Step DMFT Derivation \& Closed Dual Core Equations}}\\[2pt]
+  {\footnotesize \textrm{10-Step High-Dimensional Gaussian Dynamical Mean-Field Theory (DMFT)} $\;\cdot\; \textrm{Objective } J \;\cdot\; \textrm{Solver } \mathrm{TD} \;\cdot\; \textrm{Behavior } D \;\cdot\; \textrm{Sampling } I \;\cdot\; (k_c, k_a) = (\mathrm{exact}, \mathrm{exact})$}
+\end{center}
+\vspace{3pt}
+\begin{tcolorbox}[derivation,title={Initial Microscopic RL Equation System (V0209: 6 Equations, Sectors: w, theta\_pi, theta\_mu)},
+  title after break={Initial Microscopic RL Equation System (V0209: 6 Equations, Sectors: w, theta\_pi, theta\_mu) (continued)}]
+\begin{align*}
+\text{(M1)}\quad & w_{n+1}=w_n+\frac{\eta_w}{B\sqrt{N}}\sum_{b=1}^{B}f_n^{*}(s_{n,b})\rho_{n,b}\Delta_{n,b}\phi(s_{n,b}) \\
+\text{(M2)}\quad & \theta_{n+1}^{\pi}=\theta_n^{\pi}+\frac{\eta_\pi}{B\sqrt{M}}\sum_{b=1}^{B}f_n^{*}(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\psi(s_{n,b})
++\eta_\pi\lambda(\theta_n^{\mu}-\theta_n^{\pi}),\quad b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\quad b_{\pi,0}=0,\quad \theta_0^{\pi}=0 \\
+\text{(M3)}\quad & \theta_{n+1}^{\mu}=\theta_n^{\mu}+\eta_\mu(\theta_n^{\pi}-\theta_n^{\mu}),\quad b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n}),\quad b_{\mu,0}=b_\mu=0.3,\quad \theta_0^{\mu}=0 \\
+\text{(M4)}\quad & \Delta_{n,b}=r(s_{n,b},a_{n,b})+\frac{\gamma}{\sqrt{N}}w_n^{\top}\phi(s_{n,b}^{\prime})
+-\frac{w_n^{\top}\phi(s_{n,b})}{\sqrt{N}},\quad s_{n,b}\sim q_{\mu_n},\;s_{n,b}^{\prime}\sim P(\cdot\mid s_{n,b},a_{n,b}),\;q_{\mu_n}\text{ stationary for }P_{\mu_n} \\
+\text{(M5)}\quad & m_{\pi,n}(s)=b_{\pi,n}+(\theta_n^{\pi})^{\top}\psi(s)/\sqrt{M};\quad m_{\mu,n}(s)=b_{\mu,n}+(\theta_n^{\mu})^{\top}\psi(s)/\sqrt{M};\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b});\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})=\tau_{n,b}+\sigma_\mu\xi_{n,b} \\
+\text{(M6)}\quad & \rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right)
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 1: Multi-Sector MSRJD Path Generating Functional Z[J], Markov Law \& Importance Ratio (V0209)},
+  title after break={Step 1: Multi-Sector MSRJD Path Generating Functional Z[J], Markov Law \& Importance Ratio (V0209) (continued)}]
+\begin{align*}
+\Phi_n &= (w_n,\theta_n^{\pi},\theta_n^{\mu})^{\top},\quad \hat{\Phi}_n=(\hat{w}_n,\hat{\theta}_n^{\pi},\hat{\theta}_n^{\mu})^{\top},\quad J_n=(J_n^{w},J_n^{\pi},J_n^{\mu})^{\top};\\
+J_n^{\top}\Phi_n &= (J_n^{w})^{\top}w_n+(J_n^{\pi})^{\top}\theta_n^{\pi}+(J_n^{\mu})^{\top}\theta_n^{\mu},\quad n=0,\ldots,L;\\
+Z[J] &= \int\prod_{n=0}^{L}d\Phi_n\prod_{n=0}^{L-1}d\hat{\Phi}_n\,\mathbb{E}_{\mathcal{M}}\bigl[\exp\bigl\{i\sum_{n=0}^{L-1}\hat{\Phi}_n^{\top}(\Phi_{n+1}-\Phi_n-\mathcal{F}_n)\\*
+&\quad +\sum_{n=0}^{L}J_n^{\top}\Phi_n\bigr\}\bigr]\delta(\Phi_0-\Phi_{\mathrm{init}});\\
+a_{n,b} &= m_{\mu,n}(s_{n,b})+\sigma_\mu\xi_{n,b},\quad \xi_{n,b}\stackrel{\mathrm{iid}}{\sim}\mathcal{N}(0,1),\quad s_{n,b}\stackrel{\mathrm{iid}}{\sim}q_{\mu_n};\\
+\mathcal{M} &= \prod_{n=0}^{L-1}\mathcal{M}_n,\quad \mathcal{M}_n=\prod_{b=1}^{B}q_{\mu_n}(s_{n,b})\frac{e^{-\xi_{n,b}^{2}/2}}{\sqrt{2\pi}}P(s_{n,b}^{\prime}\mid s_{n,b},a_{n,b});\\
+P_{\mu_n}(s^{\prime}\mid s) &= \int da\,\mathcal{N}(a;m_{\mu,n}(s),\sigma_\mu^{2})P(s^{\prime}\mid s,a);\\
+\sum_{s}q_{\mu_n}(s)P_{\mu_n}(s^{\prime}\mid s) &= q_{\mu_n}(s^{\prime}),\quad f_n^{*}(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)};\\
+\tau_{n,b} &= m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})=\tau_{n,b}+\sigma_\mu\xi_{n,b};\\
+\rho_{n,b} &= \frac{\sigma_\mu}{\sigma_\pi}\exp\left\{-\frac{R_{n,b}^{2}}{2\sigma_\pi^{2}}+\frac{\xi_{n,b}^{2}}{2}\right\};\\
+\ln\rho_{n,b} &= \ln\frac{\sigma_\mu}{\sigma_\pi}-\frac{(\tau_{n,b}+\sigma_\mu\xi_{n,b})^{2}}{2\sigma_\pi^{2}}+\frac{\xi_{n,b}^{2}}{2}\\*
+&\qquad=\ln\frac{\sigma_\mu}{\sigma_\pi}-\frac{\tau_{n,b}^{2}}{2\sigma_\pi^{2}}-\frac{\sigma_\mu\tau_{n,b}}{\sigma_\pi^{2}}\xi_{n,b}+\frac{1-\sigma_\mu^{2}/\sigma_\pi^{2}}{2}\xi_{n,b}^{2};\\
+w_{n+1} &= w_n+\frac{\eta_w}{B\sqrt{N}}\sum_{b=1}^{B}f_n^{*}(s_{n,b})\rho_{n,b}\Delta_{n,b}\phi(s_{n,b});\\*
+\delta_n^{\pi} &= \frac{\eta_\pi}{B\sqrt{M}}\sum_{b=1}^{B}f_n^{*}(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^{2}}\psi(s_{n,b});\\*
+\theta_{n+1}^{\pi} &= (1-\eta_\pi\lambda)\theta_n^{\pi}+\eta_\pi\lambda\theta_n^{\mu}+\delta_n^{\pi},\quad \theta_{n+1}^{\mu}=\eta_\mu\theta_n^{\pi}+(1-\eta_\mu)\theta_n^{\mu};\\*
+b_{\pi,n+1} &= (1-\eta_\pi\lambda)b_{\pi,n}+\eta_\pi\lambda b_{\mu,n},\quad b_{\mu,n+1}=\eta_\mu b_{\pi,n}+(1-\eta_\mu)b_{\mu,n},\quad (b_{\pi,0},b_{\mu,0})=(0,b_\mu);\\*
+Z[0] &= \mathbb{E}_{\mathcal{M}}\bigl[1\bigr]=1,\qquad Z[J]\,\big|_{J_n^{w}=J_n^{\pi}=J_n^{\mu}=0}=1\quad(n=0,\ldots,L);
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 2: Multi-Sector Dirac Delta Path-Integral Embedding \& Exact Operator Forces (V0209)},
+  title after break={Step 2: Multi-Sector Dirac Delta Path-Integral Embedding \& Exact Operator Forces (V0209) (continued)}]
+\begin{align*}
+k_c(n,b)=k_a(n,b) &= f_n^{*}(s_{n,b})=\dfrac{d_{\pi_n,\gamma}(s_{n,b})}{q_{\mu_n}(s_{n,b})},\qquad c_w=\dfrac{\eta_w}{B\sqrt{N}},\qquad c_{\pi}=\dfrac{\eta_{\pi}}{B\sqrt{M}};\\
+m_{\pi,n}(s)&=b_{\pi,n}+(\theta_n^{\pi})^{\top}\psi(s)/\sqrt{M},\quad m_{\mu,n}(s)=b_{\mu,n}+(\theta_n^{\mu})^{\top}\psi(s)/\sqrt{M};\\
+\tau_{n,b}&=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=\tau_{n,b}+\sigma_{\mu}\xi_{n,b};\\
+\rho_{n,b}&=\dfrac{\sigma_{\mu}}{\sigma_{\pi}}\exp\!\left(-\dfrac{R_{n,b}^{2}}{2\sigma_{\pi}^{2}}+\dfrac{\xi_{n,b}^{2}}{2}\right);\\
+P_{\mu_n}(s^{\prime}\mid s)&=\int da\,\mathcal{N}(a;m_{\mu,n}(s),\sigma_{\mu}^{2})P(s^{\prime}\mid s,a);\\
+\sum_{s}q_{\mu_n}(s)P_{\mu_n}(s^{\prime}\mid s)&=q_{\mu_n}(s^{\prime}),\quad n=0,\ldots,L-1,\quad(b_{\pi,0},b_{\mu,0})=(0,b_{\mu});\\
+\Delta_{n,b}&=r(s_{n,b},a_{n,b})+\gamma w_n^{\top}\phi(s_{n,b}^{\prime})/\sqrt{N}-w_n^{\top}\phi(s_{n,b})/\sqrt{N};\\
+F_{n,b}^{w}&=c_w k_c(n,b)\rho_{n,b}\Delta_{n,b}\phi(s_{n,b});\\
+F_{n,b}^{\pi}&=c_{\pi}k_a(n,b)\rho_{n,b}\Delta_{n,b}(R_{n,b}/\sigma_{\pi}^{2})\psi(s_{n,b}),\quad F_{n,b}^{\mu}=0;\\
+&\delta\!\left(w_{n+1}-w_n-\sum_{b=1}^{B}F_{n,b}^{w}\right),\qquad \delta\!\left(\theta_{n+1}^{\mu}-\eta_{\mu}\theta_n^{\pi}-(1-\eta_{\mu})\theta_n^{\mu}\right);\\
+&\delta\!\left(\theta_{n+1}^{\pi}-(1-\eta_{\pi}\lambda)\theta_n^{\pi}-\eta_{\pi}\lambda\theta_n^{\mu}-\sum_{b=1}^{B}F_{n,b}^{\pi}\right);\\
+&\delta\!\left(b_{\pi,n+1}-(1-\eta_{\pi}\lambda)b_{\pi,n}-\eta_{\pi}\lambda b_{\mu,n}\right)\delta\!\left(b_{\mu,n+1}-\eta_{\mu}b_{\pi,n}-(1-\eta_{\mu})b_{\mu,n}\right);\\
+&\delta\!\left(\Delta_{n,b}-r(s_{n,b},a_{n,b})-\gamma w_n^{\top}\phi(s_{n,b}^{\prime})/\sqrt{N}+w_n^{\top}\phi(s_{n,b})/\sqrt{N}\right);\\
+&\delta\!\left(\tau_{n,b}-m_{\mu,n}(s_{n,b})+m_{\pi,n}(s_{n,b})\right),\quad n=0,\ldots,L-1,\quad b=1,\ldots,B;\\*
+&\delta\!\left(x_{n,b}-y_{n,b}\right)=\int_{-\infty}^{\infty}\dfrac{d\hat{x}_{n,b}}{2\pi}\exp\!\left\{i\hat{x}_{n,b}(x_{n,b}-y_{n,b})\right\},\quad x=\Delta\ \text{or}\ x=\tau;\\*
+T_{\pi\mu}&=\begin{pmatrix}1-\eta_{\pi}\lambda&\eta_{\pi}\lambda\\ \eta_{\mu}&1-\eta_{\mu}\end{pmatrix},\quad \mathcal{T}_n=\operatorname{diag}\!\left(I_N,T_{\pi\mu}\otimes I_M\right);\\*
+\mathcal{F}_n&=(\mathcal{T}_n-I)\Phi_n+\bigl(\sum_{b=1}^{B}F_{n,b}^{w},\sum_{b=1}^{B}F_{n,b}^{\pi},0\bigr)^{\top};\\*
+&\textbf{(Timing)}\quad(f_n^{*},m_{\pi,n},m_{\mu,n},P_{\mu_n})\text{ pre-update at }n;\quad\mathcal{T}_n,\text{ offset map act once};\quad\sum_bF_{n,b}^{\pi}\text{ enters }\theta_{n+1}^{\pi}\text{ only};
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 3: Fourier Integral Representation \& Multi-Sector Random-Feature Current Split (V0209)},
+  title after break={Step 3: Fourier Integral Representation \& Multi-Sector Random-Feature Current Split (V0209) (continued)}]
+\begin{align*}
+& f_n^{*}(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=\tau_{n,b}+\sigma_\mu\xi_{n,b};\\
+& m_{\pi,n}(s)=b_{\pi,n}+(\theta_n^\pi)^{\top}\psi(s)/\sqrt{M},\quad m_{\mu,n}(s)=b_{\mu,n}+(\theta_n^\mu)^{\top}\psi(s)/\sqrt{M};\\
+& c_w=\frac{\eta_w}{B\sqrt{N}},\quad c_\pi=\frac{\eta_\pi}{B\sqrt{M}};\\
+& P_{\mu_n}(s^{\prime}\mid s)=\int da\,\mathcal{N}(a;m_{\mu,n}(s),\sigma_\mu^2)P(s^{\prime}\mid s,a);\\
+& \sum_s q_{\mu_n}(s)P_{\mu_n}(s^{\prime}\mid s)=q_{\mu_n}(s^{\prime}),\quad n=0,\ldots,L-1;\\
+& \bigl(\hat{w}_n,\hat{\theta}_n^\pi,\hat{\theta}_n^\mu,\hat{\Delta}_{n,b},\hat{\tau}_{n,b}\bigr)\in\mathbb{R}^{N}\times\mathbb{R}^{M}\times\mathbb{R}^{M}\times\mathbb{R}\times\mathbb{R};\\
+& \mathcal{S}_{\mathrm{F}}=\mathcal{S}_{\mathrm{kin}}+\sum_{n=0}^{L-1}\sum_{b=1}^{B}\Bigl[\mathcal{J}_{n,b}^{\phi}\cdot\phi(s_{n,b})+\mathcal{J}_{n,b}^{\phi^{\prime}}\cdot\phi(s_{n,b}^{\prime})\\*
+& \quad +\mathcal{J}_{n,b}^{\psi}\cdot\psi(s_{n,b})\Bigr];\\
+& T_{\pi\mu}=\begin{pmatrix}1-\eta_\pi\lambda&\eta_\pi\lambda\\ \eta_\mu&1-\eta_\mu\end{pmatrix},\quad \mathcal{T}=\operatorname{diag}\!\left(I_N,T_{\pi\mu}\otimes I_M\right);\\
+& \Phi_n=(w_n,\theta_n^\pi,\theta_n^\mu),\quad \hat{\Phi}_n=(\hat{w}_n,\hat{\theta}_n^\pi,\hat{\theta}_n^\mu);\\
+& \mathcal{S}_{\mathrm{kin}}=\sum_{n=0}^{L-1}i\,\hat{\Phi}_n^{\top}(\Phi_{n+1}-\mathcal{T}\Phi_n)+\sum_{n=0}^{L-1}\sum_{b=1}^{B}i\hat{\Delta}_{n,b}(\Delta_{n,b}-r(s_{n,b},a_{n,b}))\\*
+& \quad +\sum_{n=0}^{L-1}\sum_{b=1}^{B}i\hat{\tau}_{n,b}(\tau_{n,b}+b_{\pi,n}-b_{\mu,n});\\
+& \mathcal{J}_{n,b}^{\phi}=i\left(\frac{\hat{\Delta}_{n,b}w_n}{\sqrt{N}}-c_w f_n^{*}(s_{n,b})\rho_{n,b}\Delta_{n,b}\hat{w}_n\right);\\
+& \mathcal{J}_{n,b}^{\phi^{\prime}}=-\frac{i\gamma}{\sqrt{N}}\hat{\Delta}_{n,b}w_n;\\
+& \mathcal{J}_{n,b}^{\psi}=i\left(\frac{\hat{\tau}_{n,b}}{\sqrt{M}}(\theta_n^\pi-\theta_n^\mu)-c_\pi f_n^{*}(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\hat{\theta}_n^\pi\right);\\*
+& (\theta_{n+1}^\pi,\theta_{n+1}^\mu)^{\top}=T_{\pi\mu}(\theta_n^\pi,\theta_n^\mu)^{\top}+\bigl(\sum_{b=1}^{B}F_{n,b}^{\pi},0\bigr)^{\top};\\*
+& (b_{\pi,n+1},b_{\mu,n+1})^{\top}=T_{\pi\mu}(b_{\pi,n},b_{\mu,n})^{\top},\quad (b_{\pi,0},b_{\mu,0})=(0,b_\mu);\\*
+& \text{(Timing)}\quad(f_n^{*},m_{\pi,n},m_{\mu,n},P_{\mu_n},q_{\mu_n})\text{ use the pre-update pair};\quad P_{\mu_n},q_{\mu_n}\text{ update each }n;\\*
+& \quad F_{n,b}^{\mu}=0,\quad P(s^{\prime}\mid s,a)\text{ precedes action integration},\quad T_{\pi\mu}\text{ acts once per }n\text{ on both pairs}.
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 4: High-Dimensional Quenched Feature Gaussian Average \& Bilinear Action S\_GA (V0209)},
+  title after break={Step 4: High-Dimensional Quenched Feature Gaussian Average \& Bilinear Action S\_GA (V0209) (continued)}]
+\begin{align*}
+&K^{\ast}(s,s^{\prime})=1+x_s x_{s^{\prime}}+\delta_{s,s^{\prime}},\qquad \lim_{N\to\infty}\frac{1}{N}\phi(s)^{\top}\phi(s^{\prime})=\lim_{M\to\infty}\frac{1}{M}\psi(s)^{\top}\psi(s^{\prime})=K^{\ast}(s,s^{\prime});\\
+&c_w=\frac{\eta_w}{B\sqrt{N}},\quad c_\pi=\frac{\eta_\pi}{B\sqrt{M}},\quad \mathcal{J}_{n,b}^{a}=iQ_{n,b}^{a};\\
+&p=(n,b),\quad s_p^{\phi}=s_{n,b},\quad s_p^{\phi^{\prime}}=s_{n,b}^{\prime},\quad s_p^{\psi}=s_{n,b},\quad a\in\{\phi,\phi^{\prime},\psi\};\\
+&Q_{n,b}^{\phi}=\frac{\hat{\Delta}_{n,b}w_n}{\sqrt{N}}-c_w f_n^{\ast}(s_{n,b})\rho_{n,b}\Delta_{n,b}\hat{w}_n,\quad Q_{n,b}^{\phi^{\prime}}=-\frac{\gamma\hat{\Delta}_{n,b}w_n}{\sqrt{N}};\\
+&Q_{n,b}^{\psi}=\frac{\hat{\tau}_{n,b}}{\sqrt{M}}(\theta_n^{\pi}-\theta_n^{\mu})-c_\pi f_n^{\ast}(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\hat{\theta}_n^{\pi};\\
+&\mathbb{E}_{\Phi,\Psi}\exp\!\left(i\sum_{p}\bigl[Q_{p}^{\phi}\cdot\phi(s_{p}^{\phi})+Q_{p}^{\phi^{\prime}}\cdot\phi(s_{p}^{\phi^{\prime}})+Q_{p}^{\psi}\cdot\psi(s_{p}^{\psi})\bigr]\right)=e^{-\mathcal{B}_{\mathrm{GA}}/2};\\
+&\mathsf{K}^{\phi\phi\ast}=\mathsf{K}^{\phi\phi^{\prime}\ast}=\mathsf{K}^{\phi^{\prime}\phi\ast}=\mathsf{K}^{\phi^{\prime}\phi^{\prime}\ast}=\mathsf{K}^{\psi\psi\ast}=K^{\ast},\quad \mathsf{K}^{\phi\psi\ast}=\mathsf{K}^{\psi\phi\ast}=0;\\
+&\mathcal{B}_{\mathrm{GA}}=\sum_{p,q}\sum_{a,b\in\{\phi,\phi^{\prime},\psi\}}\mathsf{K}^{ab\ast}(s_p^{a},s_q^{b})Q_{p}^{a}\cdot Q_{q}^{b};\\
+&\mathcal{S}_{\mathrm{GA}}=\mathcal{S}_{\mathrm{kin}}-\frac{1}{2}\mathcal{B}_{\mathrm{GA}};\\
+&f_n^{\ast}(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)},\quad P_{\mu_n}(s^{\prime}\mid s)=\int da\,\mathcal{N}(a;m_{\mu,n}(s),\sigma_\mu^2)P(s^{\prime}\mid s,a);\\
+&\sum_{s}q_{\mu_n}(s)P_{\mu_n}(s^{\prime}\mid s)=q_{\mu_n}(s^{\prime}),\quad n=0,\ldots,L-1;\\*
+&T_{\pi\mu}=\begin{pmatrix}1-\eta_\pi\lambda&\eta_\pi\lambda\\ \eta_\mu&1-\eta_\mu\end{pmatrix},\quad (\theta_{n+1}^{\pi},\theta_{n+1}^{\mu})^{\top}=T_{\pi\mu}(\theta_n^{\pi},\theta_n^{\mu})^{\top}+\Bigl(\sum_{b=1}^{B}F_{n,b}^{\pi},0\Bigr)^{\top};\\*
+&(b_{\pi,n+1},b_{\mu,n+1})^{\top}=T_{\pi\mu}(b_{\pi,n},b_{\mu,n})^{\top},\quad (b_{\pi,0},b_{\mu,0})=(0,b_\mu),\quad F_{n,b}^{\mu}=0;\\*
+&\text{(Timing)}\quad(f_n^{\ast},m_{\pi,n},m_{\mu,n},P_{\mu_n},q_{\mu_n})\text{ use the pre-update pair},\quad P(s^{\prime}\mid s,a)\text{ precedes action integration};\\*
+&\quad P_{\mu_n},q_{\mu_n}\text{ update each }n,\quad T_{\pi\mu}\text{ acts once per }n\text{ on both pairs},\quad F_{n,b}^{\mu}=0.
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 5: Multi-Sector Collective DMFT Order Parameters (H, U, Q) \& Quadratic Multiplier Scaling (V0209)},
+  title after break={Step 5: Multi-Sector Collective DMFT Order Parameters (H, U, Q) \& Quadratic Multiplier Scaling (V0209) (continued)}]
+\begin{align*}
+&k_{c,n,b}:=f_n^{\ast}(s_{n,b}),\quad k_{a,n,b}:=f_n^{\ast}(s_{n,b}),\quad f_n^{\ast}(s):=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)};\\
+&\mathcal{D}_{n,b}:=\frac{\widehat{\Delta}_{n,b}w_n}{\sqrt{N}},\quad \mathcal{T}_{n,b}:=\frac{\widehat{\tau}_{n,b}(\theta_n^{\pi}-\theta_n^{\mu})}{\sqrt{M}};\\
+&G_{n,b}^{w}:=c_w\rho_{n,b}\Delta_{n,b},\quad G_{n,b}^{\pi}:=c_{\pi}\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_{\pi}^2};\\
+&\widetilde{F}_{n,b}^{w}:=G_{n,b}^{w}\widehat{w}_n,\quad \widetilde{F}_{n,b}^{\pi}:=G_{n,b}^{\pi}\widehat{\theta}_n^{\pi};\\
+&F_{n,b}^{w}=-k_{c,n,b}\widetilde{F}_{n,b}^{w},\quad F_{n,b}^{\pi}=-k_{a,n,b}\widetilde{F}_{n,b}^{\pi},\quad F_{n,b}^{\mu}=0;\\
+&Q_{n,b}^{\phi}=\mathcal{D}_{n,b}+F_{n,b}^{w},\quad Q_{n,b}^{\phi^{\prime}}=-\gamma\mathcal{D}_{n,b},\quad Q_{n,b}^{\psi}=\mathcal{T}_{n,b}+F_{n,b}^{\pi};\\
+&\mathcal{K}_{n}^{(u,v)}(X,Y):=\frac{1}{B^2}\sum_{b,b^{\prime}=1}^{B}K^{\ast}\!\left(s_{n,b}^{(u)},s_{n,b^{\prime}}^{(v)}\right)X_{n,b}\cdot Y_{n,b^{\prime}};\\
+&s_{n,b}^{(0)}:=s_{n,b},\quad s_{n,b}^{(1)}:=s_{n,b}^{\prime},\quad u,v\in\{0,1\};\\
+&H_{D,D,n}:=\mathcal{K}_{n}^{(0,0)}(\mathcal{D},\mathcal{D})-\gamma\mathcal{K}_{n}^{(0,1)}(\mathcal{D},\mathcal{D})\\*
+&\quad -\gamma\mathcal{K}_{n}^{(1,0)}(\mathcal{D},\mathcal{D})+\gamma^2\mathcal{K}_{n}^{(1,1)}(\mathcal{D},\mathcal{D});\\
+&H_{D,t,n}:=H_{t,D,n}:=0,\quad H_{t,t,n}:=\mathcal{K}_{n}^{(0,0)}(\mathcal{T},\mathcal{T});\\
+&U_{w,D,n}:=2\mathcal{K}_{n}^{(0,0)}(F^{w},\mathcal{D})-\gamma\mathcal{K}_{n}^{(0,1)}(F^{w},\mathcal{D})-\gamma\mathcal{K}_{n}^{(1,0)}(F^{w},\mathcal{D});\\
+&U_{\pi,t,n}:=2\mathcal{K}_{n}^{(0,0)}(F^{\pi},\mathcal{T}),\quad U_{w,t,n}=U_{\pi,D,n}=U_{\mu,u,n}=0;\\
+&Q_{a,c,n}:=\mathcal{K}_{n}^{(0,0)}(F^{a},F^{c}),\quad a,c\in\{w,\pi,\mu\},\quad Q_{\mu,w,n}=Q_{\mu,\pi,n}=0;\\
+&Q_{n}=\begin{pmatrix}Q_{ww,n}&Q_{w\pi,n}&0\\Q_{w\pi,n}&Q_{\pi\pi,n}&0\\0&0&0\end{pmatrix};\\
+&Q_{ww,n}=\mathcal{K}_{n}^{(0,0)}(k_{c}\widetilde{F}^{w},k_{c}\widetilde{F}^{w}),\quad Q_{\pi\pi,n}=\mathcal{K}_{n}^{(0,0)}(k_{a}\widetilde{F}^{\pi},k_{a}\widetilde{F}^{\pi});\\
+&Q_{w\pi,n}=\mathcal{K}_{n}^{(0,0)}(k_{c}\widetilde{F}^{w},k_{a}\widetilde{F}^{\pi});\\
+&\Longrightarrow\quad Q_{ww,n}\ \text{carries }(k_c)^2,\quad Q_{w\pi,n}\ \text{carries }k_c k_a,\quad Q_{\pi\pi,n}\ \text{carries }(k_a)^2;\\
+&\mathcal{B}_{\mathrm{GA},n}=H_{D,D,n}+H_{t,t,n}+U_{w,D,n}+U_{\pi,t,n}+Q_{ww,n}+Q_{\pi\pi,n},\quad \mathsf{K}^{\phi\psi\ast}=0;\\
+&T_{\pi\mu}=\begin{pmatrix}1-\eta_{\pi}\lambda&\eta_{\pi}\lambda\\\eta_{\mu}&1-\eta_{\mu}\end{pmatrix},\quad T_{\pi\mu}\ \text{acts once per }n\text{ on both pairs};\\*
+&(\theta_{n+1}^{\pi},\theta_{n+1}^{\mu})^{\top}=T_{\pi\mu}(\theta_n^{\pi},\theta_n^{\mu})^{\top}+(\sum_{b=1}^{B}F_{n,b}^{\pi},0)^{\top},\quad F_{n,b}^{\mu}=0;\\*
+&(b_{\pi,n+1},b_{\mu,n+1})^{\top}=T_{\pi\mu}(b_{\pi,n},b_{\mu,n})^{\top},\quad (f_n^{\ast},m_{\pi,n},m_{\mu,n},P_{\mu_n},q_{\mu_n})\ \text{are pre-update};\\*
+&q_{\mu_n}(s^{\prime})=\sum_{s}q_{\mu_n}(s)P_{\mu_n}(s^{\prime}\mid s),\quad q_{\mu_n}\ \text{updates at every }n;\\*
+&P_{\mu_n}(s^{\prime}\mid s)=\int da\,\mathcal{N}(a;m_{\mu,n}(s),\sigma_{\mu}^2)P(s^{\prime}\mid s,a);
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 6: Conjugate Lagrange Multipliers \& Three-Part Macroscopic Action Split (V0209)},
+  title after break={Step 6: Conjugate Lagrange Multipliers \& Three-Part Macroscopic Action Split (V0209) (continued)}]
+\begin{align*}
+&\mathcal{O}:=(\mathcal{O}_H,\mathcal{O}_U,\mathcal{O}_Q)\equiv(H,U,Q),\quad \Lambda:=(\Lambda_H,\Lambda_U,\Lambda_Q);\\
+&X_{n,b}:=(Q_{n,b}^{\phi},Q_{n,b}^{\phi'},Q_{n,b}^{\psi})^{\top},\quad \widehat{X}_{n,b}:=(F_{n,b}^{w},F_{n,b}^{\pi},F_{n,b}^{\mu})^{\top};\\
+&c_w:=\frac{k_w}{\sqrt{B}},\quad c_\pi:=\frac{k_\pi}{\sqrt{B}};\\
+&G_{n,b}^{w}:=c_w\rho_{n,b}\Delta_{n,b},\quad G_{n,b}^{\pi}:=c_\pi\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2};\\
+&F_{n,b}^{w}:=-k_{c,n,b}G_{n,b}^{w}\widehat{w}_n,\quad F_{n,b}^{\pi}:=-k_{a,n,b}G_{n,b}^{\pi}\widehat{\theta}_n^{\pi},\quad F_{n,b}^{\mu}=0;\\
+&\mathcal{K}_{n,b b'}(Y,Z):=Y_{n,b}^{\top}\mathsf{K}_{n,b b'}Z_{n,b'},\quad \mathcal{K}_{n}(Y,Z):=\frac{1}{B^2}\sum_{b,b'=1}^{B}\mathcal{K}_{n,b b'}(Y,Z);\\
+&H_{n}[X]:=\mathcal{K}_{n}(X,X),\quad U_{n}[X,\widehat{X}]:=2\mathcal{K}_{n}(X,\widehat{X}),\quad Q_{n}[\widehat{X}]:=\mathcal{K}_{n}(\widehat{X},\widehat{X});\\
+&H_{n,b}^{\mathrm{loc}}:=\frac{1}{B^2}\sum_{b'=1}^{B}\mathcal{K}_{n,b b'}(X_{n,b},X_{n,b'});\\
+&U_{n,b}^{\mathrm{loc}}:=\frac{2}{B^2}\sum_{b'=1}^{B}\mathcal{K}_{n,b b'}(X_{n,b},\widehat{X}_{n,b'});\\
+&Q_{n,b}^{\mathrm{loc}}:=\frac{1}{B^2}\sum_{b'=1}^{B}\mathcal{K}_{n,b b'}(\widehat{X}_{n,b},\widehat{X}_{n,b'});\\
+&\mathcal{O}[X,\widehat{X}]:=\bigl(\mathcal{K}_{n}(X,X),\,2\mathcal{K}_{n}(X,\widehat{X}),\,\mathcal{K}_{n}(\widehat{X},\widehat{X})\bigr);\\
+&\sum_{b=1}^{B}H_{n,b}^{\mathrm{loc}}=H_{n}[X],\quad \sum_{b=1}^{B}U_{n,b}^{\mathrm{loc}}=U_{n}[X,\widehat{X}],\quad \sum_{b=1}^{B}Q_{n,b}^{\mathrm{loc}}=Q_{n}[\widehat{X}];\\
+&\mathcal{S}_{\mathrm{pair}}[\mathcal{O},\Lambda]:=\Lambda_U\mathcal{O}_U+\Lambda_Q\mathcal{O}_Q;\\
+&\mathcal{S}_{\mathrm{AC}}[X,\widehat{X};\mathcal{O},\Lambda]:=H_{n}[X]+U_{n}[X,\widehat{X}]+\Lambda_H\bigl(\mathcal{O}_H-H_{n}[X]\bigr);\\
+&\mathcal{S}_{\mathrm{traj},b}:=\mathcal{S}_{0,n,b}+Q_{n,b}^{\mathrm{loc}}-\Lambda_U U_{n,b}^{\mathrm{loc}}-\Lambda_Q Q_{n,b}^{\mathrm{loc}};\\
+&\mathcal{S}_{\mathrm{GA},b}:=\mathcal{S}_{0,n,b}+H_{n,b}^{\mathrm{loc}}+U_{n,b}^{\mathrm{loc}}+Q_{n,b}^{\mathrm{loc}};\\*
+&\mathcal{S}_{\mathrm{pair}}+\mathcal{S}_{\mathrm{AC}}+\sum_{b=1}^{B}\mathcal{S}_{\mathrm{traj},b}\\*
+&\quad=\sum_{b=1}^{B}\mathcal{S}_{\mathrm{GA},b}+\Lambda^{\top}\bigl(\mathcal{O}-\mathcal{O}[X,\widehat{X}]\bigr);\\*
+&\mathcal{O}=\mathcal{O}[X,\widehat{X}]\ \Longrightarrow\\*
+&\quad\mathcal{S}_{\mathrm{macro}}=\mathcal{S}_{\mathrm{pair}}[\mathcal{O},\Lambda]+\mathcal{S}_{\mathrm{AC}}[X,\widehat{X};\mathcal{O},\Lambda]+\sum_{b=1}^{B}\mathcal{S}_{\mathrm{traj},b}\equiv\sum_{b=1}^{B}\mathcal{S}_{\mathrm{GA},b};
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 7: Saddle-Point Stationarity, MSRJD Causal Vanishing \& Kernel-Span Reduction (V0209)},
+  title after break={Step 7: Saddle-Point Stationarity, MSRJD Causal Vanishing \& Kernel-Span Reduction (V0209) (continued)}]
+\begin{align*}
+&\partial_{\Lambda_H}\mathcal{S}_{\mathrm{macro}}=\mathcal{O}_H-H_n[X],\quad \partial_{\Lambda_Q}\mathcal{S}_{\mathrm{macro}}=\mathcal{O}_Q-Q_n[\widehat{X}];\\
+&\partial_{\Lambda_U}\mathcal{S}_{\mathrm{macro}}=\mathcal{O}_U-U_n[X,\widehat{X}]\quad\Longrightarrow\quad \mathcal{O}=\mathcal{O}_n[X^*,\widehat{X}^*];\\
+&\delta_{\mathcal{O}_H}\mathcal{S}_{\mathrm{macro}}=\Lambda_H=0,\quad \delta_{\mathcal{O}_Q}\mathcal{S}_{\mathrm{macro}}=\Lambda_Q=0\quad\Longrightarrow\quad \Lambda_{H,n}^*=\Lambda_{Q,n}^*=0;\\
+&Z[\Lambda=0]=1\quad\Longrightarrow\quad U_{a,u,n}^*:=\mathcal{O}_{U,n}^*=U_n[X_n^*,\widehat{X}_n^*]=0;\\
+&\mathcal{S}_{\mathrm{pair}}^*=\Lambda_{U,n}^*\mathcal{O}_{U,n}^*+\Lambda_{Q,n}^*\mathcal{O}_{Q,n}^*=0;\\*
+&K_\phi:=\frac{1}{N}\Phi_n^{\top}\Phi_n,\quad K_\psi:=\frac{1}{M}\Psi_n^{\top}\Psi_n;\\*
+&w_n=\frac{1}{\sqrt{N}}\Phi_n^{\top}c_{w,n},\quad \theta_n^{\pi}=\frac{1}{\sqrt{M}}\Psi_n^{\top}c_{\pi,n},\quad \theta_n^{\mu}=\frac{1}{\sqrt{M}}\Psi_n^{\top}c_{\mu,n};\\*
+&V_{w,n}:=\frac{1}{\sqrt{N}}\Phi_n w_n=K_\phi c_{w,n},\quad m_{\pi,n}=b_{\pi,n}\mathbf{1}+K_\psi c_{\pi,n},\quad m_{\mu,n}=b_{\mu,n}\mathbf{1}+K_\psi c_{\mu,n};\\*
+&c_{w,n},c_{\pi,n},c_{\mu,n}\in\mathbb{R}^S,\quad \dim(c_{w,n},c_{\pi,n},c_{\mu,n})=3S,\quad \mathcal{S}_{\mathrm{macro}}^*=\sum_{b=1}^{B}\mathcal{S}_{\mathrm{GA},b}^*;
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 8: Dual Hubbard-Stratonovich Transformations \& Multi-Sector Effective Langevin Dynamics (V0209)},
+  title after break={Step 8: Dual Hubbard-Stratonovich Transformations \& Multi-Sector Effective Langevin Dynamics (V0209) (continued)}]
+\begin{align*}
+&X_n:=(X_{w,n},X_{\pi,n},X_{\mu,n})\in\mathbb{R}^{3S},\quad X_{w,n}:=c_{w,n},\quad X_{\pi,n}:=c_{\pi,n},\quad X_{\mu,n}:=c_{\mu,n};\\
+&\phi_{n,b}:=(\Delta_{n,b},\tau_{n,b})^{\top},\quad H_n:=C_n^{-1},\quad J_n:=H_n\mu_n,\quad C_n=\begin{pmatrix}C_{\Delta\Delta,n}&C_{\Delta\tau,n}\\ C_{\Delta\tau,n}&C_{\tau\tau,n}\end{pmatrix};\\
+&\exp\left[\frac12 u_n^{\top}H_n^{-1}u_n\right]=\frac{\sqrt{\det H_n}}{2\pi}\int_{\mathbb{R}^2}dz\,\exp\left[-\frac12 z^{\top}H_n z+z^{\top}u_n\right];\\
+&u_n^{\top}H_n^{-1}u_n=\frac{H_{\tau\tau,n}u_{\Delta,n}^2-2H_{\Delta\tau,n}u_{\Delta,n}u_{\tau,n}+H_{\Delta\Delta,n}u_{\tau,n}^2}{\det H_n};\\
+&(\Delta_{n,b},\tau_{n,b})\mid(X_n,\widehat X_n)\sim\mathcal{N}(\mu_n,C_n),\quad \mathbb{E}[\phi_{n,b}]=\mu_n,\quad \mathrm{Cov}(\phi_{n,b})=C_n=H_n^{-1};\\
+&(D_n^{\mathrm{HST}})_{ac}=\kappa_a\kappa_c Q_{ac,n}^{*}K_{ac,n},\quad a,c\in\{w,\pi,\mu\},\quad \kappa_w:=\frac{\eta_w}{B},\quad \kappa_\pi:=\frac{\eta_\pi}{B},\quad \kappa_\mu:=0;\\
+&K_{ww,n}=K_{\phi,n},\quad K_{\pi\pi,n}=K_{\mu\mu,n}=K_{\psi,n},\quad K_{\phi,n}:=\frac{1}{N}\Phi_n^{\top}\Phi_n,\quad K_{\psi,n}:=\frac{1}{M}\Psi_n^{\top}\Psi_n;\\
+&\bar b_{a,n}(X_n):=\mathbb{E}\left[X_{a,n+1}-X_{a,n}\mid X_n\right],\quad a\in\{w,\pi,\mu\},\quad \bar b_n:=(\bar b_{w,n},\bar b_{\pi,n},\bar b_{\mu,n});\\*
+&y_n:=X_{n+1}-X_n-\bar b_n(X_n),\quad y_n=(y_{w,n},y_{\pi,n},y_{\mu,n});\\*
+&\int_{\mathbb{R}^{3S}}d\widehat X_n\,\exp\left[-\frac12\widehat X_n^{\top}D_n^{\mathrm{HST}}\widehat X_n+i\widehat X_n^{\top}y_n\right]\propto\exp\left[-\frac12 y_n^{\top}(D_n^{\mathrm{HST}})^{-1}y_n\right];\\*
+&X_{n+1}=X_n+\bar b_n(X_n)+\zeta_n^{\mathrm{HST}},\quad \zeta_n^{\mathrm{HST}}\sim\mathcal{N}(0,D_n^{\mathrm{HST}});\\*
+&X_{a,n+1}=X_{a,n}+\bar b_{a,n}(X_n)+\zeta_{a,n}^{\mathrm{HST}},\quad \mathrm{Cov}(\zeta_{a,n}^{\mathrm{HST}},\zeta_{c,n}^{\mathrm{HST}})=(D_n^{\mathrm{HST}})_{ac}.
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,title={Step 9: Action-Noise Completion of Squares, Tilted Wick Contractions \& v\_crit Pole (V0209)},
+  title after break={Step 9: Action-Noise Completion of Squares, Tilted Wick Contractions \& v\_crit Pole (V0209) (continued)}]
+\begin{align*}
+&h := 2\sigma_\mu^2 - \sigma_\pi^2 > 0,\qquad v_{\mathrm{crit}} := \frac{h}{2},\qquad (\tau,\xi,\rho,\Delta):=(\tau_{n,b},\xi_{n,b},\rho_{n,b},\Delta_{n,b});\\
+&\xi\sim\mathcal{N}(0,1),\qquad R=\tau+\sigma_\mu\xi,\qquad \rho=\frac{\sigma_\mu}{\sigma_\pi}\exp\left[-\frac{(\tau+\sigma_\mu\xi)^2}{2\sigma_\pi^2}+\frac{\xi^2}{2}\right];\\*
+&-\frac{\xi^2}{2}+\left[-\frac{(\tau+\sigma_\mu\xi)^2}{2\sigma_\pi^2}+\frac{\xi^2}{2}\right]=-\frac{1}{2}\left(\frac{\sigma_\mu}{\sigma_\pi}\right)^2\left(\xi+\frac{\tau}{\sigma_\mu}\right)^2;\\
+&\mathbb{E}_\xi[\rho\mid\tau]=\frac{\sigma_\mu}{\sigma_\pi}\int_{\mathbb{R}}\frac{d\xi}{\sqrt{2\pi}}\exp\left[-\frac{1}{2}\left(\frac{\sigma_\mu}{\sigma_\pi}\right)^2\left(\xi+\frac{\tau}{\sigma_\mu}\right)^2\right]=1;\\*
+&-\frac{\xi^2}{2}+2\left[-\frac{(\tau+\sigma_\mu\xi)^2}{2\sigma_\pi^2}+\frac{\xi^2}{2}\right]=-\frac{h}{2\sigma_\pi^2}\left(\xi+\frac{2\sigma_\mu\tau}{h}\right)^2+\frac{\tau^2}{h};\\
+&\mathbb{E}_\xi[\rho^2\mid\tau]=\frac{\sigma_\mu^2}{\sigma_\pi^2}\frac{\sigma_\pi}{\sqrt{h}}\exp\left(\frac{\tau^2}{h}\right)=\frac{\sigma_\mu^2}{\sigma_\pi\sqrt{h}}\exp\left(\frac{\tau^2}{h}\right),\qquad h>0;\\
+&v_s:=C_{\tau\tau}<v_{\mathrm{crit}}=\frac{h}{2}\iff h-2C_{\tau\tau}>0;\\
+&\widetilde C^{(2)}=C+\frac{2}{h-2C_{\tau\tau}}\begin{pmatrix}C_{\Delta\tau}^2&C_{\Delta\tau}C_{\tau\tau}\\C_{\Delta\tau}C_{\tau\tau}&C_{\tau\tau}^2\end{pmatrix},\qquad h-2C_{\tau\tau}>0;\\
+&\widetilde\mu^{(2)}=\mu+\frac{2\mu_\tau}{h-2C_{\tau\tau}}\begin{pmatrix}C_{\Delta\tau}\\C_{\tau\tau}\end{pmatrix},\qquad \widetilde\mu^{(1)}=\mu,\qquad \widetilde C^{(1)}=C;\\
+&(\bar m_\Delta,\bar m_\tau):=(\widetilde\mu_\Delta^{(2)},\widetilde\mu_\tau^{(2)}),\qquad \bar C:=\widetilde C^{(2)};\\
+&\mathbb{E}_{\widetilde{\mathcal{N}}}[\Delta\tau]=\bar m_\Delta\bar m_\tau+\bar C_{\Delta\tau},\quad \mathbb{E}_{\widetilde{\mathcal{N}}}[\Delta^2]=\bar m_\Delta^2+\bar C_{\Delta\Delta},\quad \mathbb{E}_{\widetilde{\mathcal{N}}}[\tau^2]=\bar m_\tau^2+\bar C_{\tau\tau};\\*
+&\mathbb{E}_{\widetilde{\mathcal{N}}}[\Delta^2\tau]=\bar m_\Delta^2\bar m_\tau+\bar m_\tau\bar C_{\Delta\Delta}+2\bar m_\Delta\bar C_{\Delta\tau};\\*
+&\mathbb{E}_{\widetilde{\mathcal{N}}}[\Delta\tau^2]=\bar m_\Delta\bar m_\tau^2+\bar m_\Delta\bar C_{\tau\tau}+2\bar m_\tau\bar C_{\Delta\tau};\\*
+&\mathbb{E}_{\widetilde{\mathcal{N}}}[\Delta^2\tau^2]=(\bar m_\Delta^2+\bar C_{\Delta\Delta})(\bar m_\tau^2+\bar C_{\tau\tau})+4\bar m_\Delta\bar m_\tau\bar C_{\Delta\tau}+2\bar C_{\Delta\tau}^2;\\*
+&\mathbb{E}_{\widetilde{\mathcal{N}}}[\Delta^4]=\bar m_\Delta^4+6\bar m_\Delta^2\bar C_{\Delta\Delta}+3\bar C_{\Delta\Delta}^2,\quad \mathbb{E}_{\widetilde{\mathcal{N}}}[\tau^4]=\bar m_\tau^4+6\bar m_\tau^2\bar C_{\tau\tau}+3\bar C_{\tau\tau}^2.
+\end{align*}
+\end{tcolorbox}
+
+\begin{tcolorbox}[derivation,dualcore,title={Step 10: Closed Macroscopic Dynamical \& Microscopic Noise Covariance Evolution Equations (V0209)},
+  title after break={Step 10: Closed Macroscopic Dynamical \& Microscopic Noise Covariance Evolution Equations (V0209) (continued)}]
+\begin{align*}
+&\mathcal{S}:=\{w,\pi,\mu\},\quad D_{\mathrm{span}}=3S=384,\quad S=128,\quad \beta_n:=(b_{\pi,n},b_{\mu,n});\\
+&X_n^\top:=(w_n^\top,(\theta_n^\pi)^\top,(\theta_n^\mu)^\top),\quad \bar{X}_n^\top:=(\bar{w}_n^\top,(\bar{\theta}_n^\pi)^\top,(\bar{\theta}_n^\mu)^\top);\\
+&\bar{m}_{\pi,n}(s):=b_{\pi,n}+(\bar{\theta}_n^\pi)^\top\psi(s)/\sqrt{M},\qquad \bar{m}_{\mu,n}(s):=b_{\mu,n}+(\bar{\theta}_n^\mu)^\top\psi(s)/\sqrt{M};\\
+&\bar{m}_{w,n}(s):=\bar{w}_n^\top\phi(s)/\sqrt{N},\qquad \bar{m}_n^{\mathrm{macro}}(s):=\bigl(\bar{m}_{w,n}(s),\bar{m}_{\pi,n}(s),\bar{m}_{\mu,n}(s)\bigr)^\top;\\
+&(\bar{m}_{\pi,n},\bar{m}_{\mu,n},P_{\pi_n},P_{\mu_n},q_{\mu_n}):=\mathcal{G}_{\mathrm{prev}}(\bar{X}_n^{\mathrm{macro}},\beta_n);\\
+&P_{\pi_n}(s,s'):=\mathbb{E}_{a\sim\mathcal{N}(\bar{m}_{\pi,n}(s),\sigma_\pi^2)}\bigl[P(s'\mid s,a)\bigr];\\
+&P_{\mu_n}(s,s'):=\mathbb{E}_{a\sim\mathcal{N}(\bar{m}_{\mu,n}(s),v_{\mu,n}(s))}\bigl[P(s'\mid s,a)\bigr],\qquad q_{\mu_n}^\top=q_{\mu_n}^\top P_{\mu_n};\\
+&(I-P_{\mu_n}^\top+\tfrac{1}{S}\mathbf{1}\mathbf{1}^\top)q_{\mu_n}=p_0;\\
+&\theta_{\pi,n}^{\mathrm{act}}=(1-\eta_\pi\lambda)\theta_n^\pi+\eta_\pi\lambda\theta_n^\mu,\qquad \theta_{\mu,n}^{\mathrm{act}}=\eta_\mu\theta_n^\pi+(1-\eta_\mu)\theta_n^\mu;\\
+&\theta_{n+1}^\pi=\theta_{\pi,n}^{\mathrm{act}}+\frac{\eta_\pi}{B\sqrt{M}}\sum_{b=1}^{B}f_n^*(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\psi(s_{n,b}),\qquad \theta_{n+1}^\mu=\theta_{\mu,n}^{\mathrm{act}};\\
+&b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\qquad b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n});\\
+&\delta b_{\pi,n}:=b_{\pi,n+1}-b_{\pi,n},\qquad \delta b_{\mu,n}:=b_{\mu,n+1}-b_{\mu,n},\qquad (b_{\pi,0},b_{\mu,0})=(0,0.3);\\
+&f_n^*(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)},\qquad d_{\pi_n,\gamma}^\top=(1-\gamma)p_0^\top(I-\gamma P_{\pi_n})^{-1};\\
+&\partial d_{\pi_n,\gamma}=\gamma\,d_{\pi_n,\gamma}(\partial P_{\pi_n})(I-\gamma P_{\pi_n})^{-1};\\
+&\frac{\partial f_n^*}{\partial m_{\pi,n}}=\frac{\gamma\,d_{\pi_n,\gamma}}{q_{\mu_n}}\frac{\partial P_{\pi_n}}{\partial m_{\pi,n}}(I-\gamma P_{\pi_n})^{-1},\qquad \frac{\partial f_n^*}{\partial m_{\mu,n}}=-\frac{d_{\pi_n,\gamma}}{q_{\mu_n}^2}\frac{\partial q_{\mu_n}}{\partial m_{\mu,n}};\\
+&\frac{\partial P_{\pi_n}(s,s')}{\partial m_{\pi,n}(s)}=\frac{1}{\sigma_\pi^2}\mathbb{E}_{a\sim\mathcal{N}(\bar{m}_{\pi,n}(s),\sigma_\pi^2)}\bigl[(a-\bar{m}_{\pi,n}(s))P(s'\mid s,a)\bigr];\\
+&\frac{\partial P_{\mu_n}(s,s')}{\partial m_{\mu,n}(s)}=\frac{1}{v_{\mu,n}(s)}\mathbb{E}_{a\sim\mathcal{N}(\bar{m}_{\mu,n}(s),v_{\mu,n}(s))}\bigl[(a-\bar{m}_{\mu,n}(s))P(s'\mid s,a)\bigr];\\
+&\frac{\partial q_{\mu_n}}{\partial m_{\mu,n}}=(I-P_{\mu_n}^\top+\tfrac{1}{S}\mathbf{1}\mathbf{1}^\top)^{-1}\Bigl(\frac{\partial P_{\mu_n}}{\partial m_{\mu,n}}\Bigr)^\top q_{\mu_n};\\
+&\bar{b}_{w,n}=\frac{\eta_w}{B\sqrt{N}}\mathbb{E}_{\widetilde{\mathcal{N}}}\bigl[f_n^*\rho_{n,1}\Delta_{n,1}\phi(s)\bigr],\qquad \bar{b}_{\mu,n}=\eta_\mu(\bar{\theta}_n^\pi-\bar{\theta}_n^\mu);\\
+&\bar{b}_{\pi,n}=\frac{\eta_\pi}{B\sqrt{M}}\mathbb{E}_{\widetilde{\mathcal{N}}}\bigl[f_n^*\rho_{n,1}\Delta_{n,1}R_{n,1}\psi(s)/\sigma_\pi^2\bigr]+\eta_\pi\lambda(\bar{\theta}_n^\mu-\bar{\theta}_n^\pi);\\
+&\bar{b}_n^\top:=(\bar{b}_{w,n}^\top,\bar{b}_{\pi,n}^\top,\bar{b}_{\mu,n}^\top);\\
+&\mathcal{F}_{n,1}^\top:=\bigl(f_n^*\rho_{n,1}\Delta_{n,1}\phi(s)^\top/\sqrt{N},\; f_n^*\rho_{n,1}\Delta_{n,1}R_{n,1}\psi(s)^\top/(\sigma_\pi^2\sqrt{M}),\; 0^\top\bigr);\\
+&Q_n^{(1)}:=\mathbb{E}_{\widetilde{\mathcal{N}}}\bigl[\mathcal{F}_{n,1}\mathcal{F}_{n,1}^\top\bigr],\qquad Q_{\mu a,n}^{(1)}=0\quad(a\in\{w,\pi\});\\
+&D_{ab,n}:=\partial_{\bar{X}_b}\mathbb{E}_{\widetilde{\mathcal{N}}}[\mathcal{F}_{a,n}]\big|_{\bar{X}_n^{\mathrm{macro}}}\quad(a,b\in\{w,\pi,\mu\});\\
+&A_n=\begin{pmatrix}A_{ww,n}&A_{w\pi,n}&A_{w\mu,n}\\ A_{\pi w,n}&A_{\pi\pi,n}&A_{\pi\mu,n}\\ A_{\mu w,n}&A_{\mu\pi,n}&A_{\mu\mu,n}\end{pmatrix};\\
+&A_{ww,n}=D_{ww,n},\quad A_{\pi w,n}=A_{\mu w,n}=0,\quad A_{\mu\pi,n}=\eta_\mu I,\quad A_{\mu\mu,n}=-\eta_\mu I;\\
+&A_{w\pi,n}=D_{w\pi,n}+J_{f,w,n}\frac{\partial f_n^*}{\partial m_{\pi,n}},\qquad A_{\pi\pi,n}=-\eta_\pi\lambda I+D_{\pi\pi,n}+J_{f,\pi,n}\frac{\partial f_n^*}{\partial m_{\pi,n}};\\
+&A_{w\mu,n}=D_{w\mu,n}+J_{f,w,n}\frac{\partial f_n^*}{\partial m_{\mu,n}}+J_{P,w,n}\frac{\partial P_{\mu_n}}{\partial m_{\mu,n}}+J_{q,w,n}\frac{\partial q_{\mu_n}}{\partial m_{\mu,n}};\\
+&A_{\pi\mu,n}=\eta_\pi\lambda I+D_{\pi\mu,n}+J_{f,\pi,n}\frac{\partial f_n^*}{\partial m_{\mu,n}}+J_{P,\pi,n}\frac{\partial P_{\mu_n}}{\partial m_{\mu,n}}+J_{q,\pi,n}\frac{\partial q_{\mu_n}}{\partial m_{\mu,n}};\\
+&\Sigma_{ab,n}:=\frac{1}{B}\Bigl(Q_{ab,n}^{(1)}-\bar{b}_{a,n}\bar{b}_{b,n}^\top-\sum_{c,d}A_{ac,n}P_{cd,n}^{\mathrm{macro}}A_{bd,n}^\top\Bigr);\\
+&\Sigma_{n,\mathrm{step}}^{\mathrm{macro}}=\begin{pmatrix}\Sigma_{ww,n}&\Sigma_{w\pi,n}&\Sigma_{w\mu,n}\\ \Sigma_{\pi w,n}&\Sigma_{\pi\pi,n}&\Sigma_{\pi\mu,n}\\ \Sigma_{\mu w,n}&\Sigma_{\mu\pi,n}&\Sigma_{\mu\mu,n}\end{pmatrix},\qquad \Sigma_{ba,n}=\Sigma_{ab,n}^\top;\\
+&\bar{c}_n:=\sum_{s=1}^{S}\sum_{\sigma=0}^{1}p_{\sigma,n}(s)\mu_{\sigma,n}(s);\\
+&V_{c,n}:=\sum_{s=1}^{S}\sum_{\sigma=0}^{1}p_{\sigma,n}(s)\Bigl[W_{\sigma,n}(s)+(\mu_{\sigma,n}(s)-\bar{c}_n)(\mu_{\sigma,n}(s)-\bar{c}_n)^\top\Bigr];\\
+&V_{ab,n}:=N[V_{c,n}]_{ab},\qquad P_{ab,n}^{\mathrm{macro}}:=\Phi_a^\top V_{ab,n}\Phi_b,\qquad K_a:=\Phi_a\Phi_a^\top\quad(a,b\in\{w,\pi,\mu\});\\
+&\lVert P_{ab,n}^{\mathrm{macro}}\rVert_F^2=\operatorname{tr}\Bigl(P_{ab,n}^{\mathrm{macro}}(P_{ab,n}^{\mathrm{macro}})^\top\Bigr)=\operatorname{tr}\Bigl(K_aV_{ab,n}K_bV_{ab,n}^\top\Bigr);\\
+&C_n^{\mathrm{macro}}:=P_n^{\mathrm{macro}},\qquad P_n^{\mathrm{macro}}:=\operatorname{Cov}\bigl(\sqrt{N}(X_n-\bar{X}_n)\bigr);\\
+&\textbf{(I) Closed Macroscopic Dynamical Evolution Equation:}\quad \bar{X}_{n+1}^{\mathrm{macro}}=\bar{X}_n^{\mathrm{macro}}+\bar{b}_n(\bar{m}_n^{\mathrm{macro}},C_n^{\mathrm{macro}});\\*
+&\bar{m}_{n+1}^{\mathrm{macro}}(s)=\bar{m}_n^{\mathrm{macro}}(s)\\*
+&\quad +\bigl(\bar{b}_{w,n}^\top\phi(s)/\sqrt{N},\;\delta b_{\pi,n}+\bar{b}_{\pi,n}^\top\psi(s)/\sqrt{M},\;\delta b_{\mu,n}+\bar{b}_{\mu,n}^\top\psi(s)/\sqrt{M}\bigr)^\top;\\*
+&\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}\quad P_{n+1}^{\mathrm{macro}}=(I+A_n)P_n^{\mathrm{macro}}(I+A_n)^\top+\Sigma_{n,\mathrm{step}}^{\mathrm{macro}};\\*
+&\Sigma_{n,\mathrm{step}}^{\mathrm{macro}}=\frac{1}{B}\Bigl(Q_n^{(1)}-\bar{b}_n\bar{b}_n^\top-A_nP_n^{\mathrm{macro}}A_n^\top\Bigr).
+\end{align*}
+\end{tcolorbox}
+
+\end{document}

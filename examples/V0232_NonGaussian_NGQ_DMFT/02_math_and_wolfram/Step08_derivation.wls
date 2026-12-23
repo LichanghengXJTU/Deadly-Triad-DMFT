@@ -1,0 +1,10 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+hstQuadLHS = (Dot[Transpose[uVec], Dot[Inverse[Hmat], uVec]])[[1, 1]];
+hstQuadRHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[hstQuadLHS - hstQuadRHS]];
+Kstoch = {{1 - k12, k12}, {k21, 1 - k21}};
+partVec = {{pOne}, {pTwo}};
+massNext = Dot[{{1, 1}}, Dot[Transpose[Kstoch], partVec]];
+massPrev = Dot[{{1, 1}}, partVec];
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[massNext - massPrev]];

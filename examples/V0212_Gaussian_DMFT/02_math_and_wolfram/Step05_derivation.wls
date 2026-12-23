@@ -1,0 +1,12 @@
+Qsum = Qww + Qpp + Qee + 2*Qwp + 2*Qwe + 2*Qpe;
+Usum = UwD + Uwt + UpD + Upt + UeD + Uet;
+Ucross = 2*(UwD^2 + Uwt^2 + UpD^2 + Upt^2 + UeD^2 + Uet^2) + 4*(UwD*Uwt + UwD*UpD + UwD*Upt + UwD*UeD + UwD*Uet + Uwt*UpD + Uwt*Upt + Uwt*UeD + Uwt*Uet + UpD*Upt + UpD*UeD + UpD*Uet + Upt*UeD + Upt*Uet + UeD*Uet);
+Scompact = HDD*Qsum + 2*HDt*Qsum + Htt*Qsum + Ucross;
+Sgrouped = (HDD + 2*HDt + Htt)*Qsum + 2*Usum^2;
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Fw = kc*Gw;
+Fpi = ka*Gpi;
+Feta = epsf;
+Qfact = (Fw + Fpi + Feta)^2;
+Qexp = kc^2*Gw^2 + ka^2*Gpi^2 + epsf^2 + 2*kc*ka*Gw*Gpi + 2*kc*Gw*epsf + 2*ka*Gpi*epsf;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[Qfact - Qexp]];

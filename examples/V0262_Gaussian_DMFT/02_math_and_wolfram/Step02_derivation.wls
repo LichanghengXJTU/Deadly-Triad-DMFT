@@ -1,0 +1,15 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "etaw", "etapi", "etaf", "sigpi", "gamma"];
+tdL = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdR = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdL - tdR]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+FpiFac = cpi*fstar*rho*resDelta*Rres*psi/sigpi^2;
+actorCheck = FpiFac*sigpi^2 - etapi*fstar*rho*resDelta*Rres*psi/(Bbatch*Sqrt[Mdim]);
+FetaFac = ceta*(iplus + gamma*rho*feta - fnext)*psiNext;
+FetaExp = etaf*(iplus + gamma*rho*feta - fnext)*psiNext/(Bbatch*Sqrt[Mdim]);
+etaCheck = FetaFac - FetaExp;
+coupleCheck = kw^2*Bbatch*Ndim - etaw^2;
+AssertZero["step02_force_and_coupling_scaling", Simplify[coupleCheck + actorCheck + etaCheck]];

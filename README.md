@@ -2,7 +2,7 @@
 
 **Completing 1584 off-policy reinforcement learning configurations with high-dimensional dynamical mean-field theory (DMFT), Lean and Coq proofs, and GPU validation.**
 
-**198 of 1,584 configurations are complete (12.5%).** [`V0001`–`V0198`](#finished-configurations--github-release-artifacts) cover three behavior policies for the `J` objective and `TD` critic. Each configuration includes the step-by-step LaTeX/PDF derivation, Wolfram symbolic checks, Lean 4.15 and Coq 8.20 proofs, and a GPU comparison of the macroscopic predictions with $R = 10{,}000$ microscopic trajectories across 104 conditions.
+**264 of 1,584 configurations are complete (16.7%).** [`V0001`–`V0264`](#finished-configurations--github-release-artifacts) cover all four behavior policies for the `J` objective and `TD` critic. Each configuration includes the step-by-step LaTeX/PDF derivation, Wolfram symbolic checks, Lean 4.15 and Coq 8.20 proofs, and a GPU comparison of the macroscopic predictions with $R = 10{,}000$ microscopic trajectories across 104 conditions.
 
 The catalog covers the *deadly triad* of off-policy learning, linear function approximation, and bootstrapping. For each actor-critic configuration, the workflow derives the macroscopic mean trajectory ($\bar{X}_n^{\mathrm{macro}}$) and noise covariance matrix ($P_n^{\mathrm{macro}}$), checks the derivation with Wolfram Language, Lean 4.15, and Coq 8.20, and compares the predictions with microscopic Monte Carlo trajectories. The baseline uses $N = 10{,}000$ dimensions and $R = 10{,}000$ trajectories. [Configuration catalog](data/linear_v_1584_configurations.tsv)
 
@@ -13,22 +13,22 @@ The catalog covers the *deadly triad* of off-policy learning, linear function ap
 
 | | Value |
 | --- | ---: |
-| Certified configurations | 198 (144 Gaussian DMFT, 54 Non-Gaussian Quenched DMFT) |
-| Experimental conditions compared | 20,592 (198 configurations $\times$ 104 conditions) |
-| Median mean-dynamics L2 error (valid window) | 0.45% |
-| Median noise-covariance Frobenius error (valid window) | 4.42% |
-| Median discounted-return L2 error (valid window) | 0.04% |
-| Conditions beyond the quenched Cramér horizon (gray shading) | 1,440 (36 emphatic-trace configurations with behavior `A` or `T`) |
-| Conditions beyond the Gaussian second-moment pole (pink shading) | 1,405 (132 configurations with behavior `A` or `T`) |
-| Half-split self-discrepancy of the micro simulation, before vs. beyond the quenched horizon | 4.56% before and 6.00% beyond the horizon, with a median peak of 12.47% |
+| Certified configurations | 264 (192 Gaussian DMFT, 72 Non-Gaussian Quenched DMFT) |
+| Experimental conditions compared | 27,456 (264 configurations $\times$ 104 conditions) |
+| Median mean-dynamics L2 error (reported window) | 0.46% |
+| Median noise-covariance Frobenius error (reported window) | 4.42% |
+| Median discounted-return L2 error (reported window) | 0.04% |
+| Conditions beyond the quenched Cramér horizon (gray shading) | 2,160 (54 emphatic-trace configurations with behavior `A`, `T`, or `D`) |
+| Conditions beyond the Gaussian second-moment pole (pink shading) | 1,642 (198 configurations with behavior `A`, `T`, or `D`) |
+| Half-split self-discrepancy of the micro simulation, before vs. beyond the quenched horizon | 4.54% before and 5.75% beyond the horizon, with a median peak of 10.93% |
 
-The valid window is $t \le T_{\max}$ when a $T_{\max}$ exists and the full horizon $T = 1{,}000$ otherwise. The figures use two shadings. Gray marks the quenched Cramér horizon, a theorem-backed limit beyond which finite-ensemble averages are carried by rare trajectories and no deterministic theory can track them; locating it is a contribution of this work. Pink marks the Gaussian second-moment pole of the behavior importance weight, beyond which the off-policy update has unbounded variance and the closed Gaussian prediction diverges by construction. [Shaded Regions](#shaded-regions-quenched-horizon-and-gaussian-pole)
+The [accuracy tables](#accuracy-across-all-104-conditions) describe the checkpoint convention for very short windows. The valid window is $t \le T_{\max}$ when a $T_{\max}$ exists and the full horizon $T = 1{,}000$ otherwise. The figures use two shadings. Gray marks the quenched Cramér horizon, a theorem-backed limit beyond which finite-ensemble averages are carried by rare trajectories and no deterministic theory can track them; locating it is a contribution of this work. Pink marks the Gaussian second-moment pole of the behavior importance weight, beyond which the off-policy update has unbounded variance and the closed Gaussian prediction diverges by construction. [Shaded Regions](#shaded-regions-quenched-horizon-and-gaussian-pole)
 
 ## Two Dynamical Mean-Field Theory Routes
 
 Every configuration is a linear actor-critic system with parameters $X_n = (w_n, \theta_n^\pi, \dots)$ in $N = 10{,}000$ random features, updated from mini-batches of $B$ transitions with importance ratio $\rho = \pi/\mu$. As $N \to \infty$, the high-dimensional stochastic dynamics reduce to a closed set of macroscopic equations on an $S$-dimensional state space ($S = 128$). The workflow selects one of two derivation routes from the configuration tuple. [Theory sheets](docs/theory_tex/README.md)
 
-### Route 1: 10-Step Closed Gaussian DMFT (`GAUSSIAN_10_STEP`, 144 configurations)
+### Route 1: 10-Step Closed Gaussian DMFT (`GAUSSIAN_10_STEP`, 192 configurations)
 
 Used whenever no multiplicative emphatic trace is present. The derivation runs: (1) multi-sector MSRJD path generating functional $Z[J]$; (2) Dirac-delta embedding of the update rules; (3) Fourier representation and random-feature current split; (4) quenched Gaussian feature average (36-term bilinear action); (5) collective order parameters $(H, U, Q)$ with $k_c^2 : k_c k_a : k_a^2$ multiplier scaling; (6) conjugate multipliers and the three-part macroscopic action; (7) saddle point with causality $Z[0] = 1$; (8) dual Hubbard-Stratonovich decoupling into effective Langevin dynamics; (9) tilted Gaussian Wick contractions; (10) closed macroscopic evolution. The result is two core equations:
 
@@ -46,9 +46,9 @@ P_{n+1}^{\mathrm{macro}} = (I + A_n)\,P_n^{\mathrm{macro}}\,(I + A_n)^{\top} + \
 
 where $`\bar{b}_n`$ is the expected per-sample update under the Gaussian field law $`\mathcal{N}(\bar{m}_n^{\mathrm{macro}}, C_n^{\mathrm{macro}})`$, $`\Sigma_n^{\mathrm{step}}`$ is the batch-$`B`$ per-step gradient-noise covariance, and $`P_n^{\mathrm{macro}} = \mathrm{Cov}\big(\sqrt{N}(X_n - \bar{X}_n)\big)`$ is evaluated on the $`S`$-dimensional Gram subspace through $`\lVert P_{ab,n}\rVert_F^2 = \mathrm{tr}(K_a V_{ab,n} K_b V_{ab,n}^{\top})`$. Nonlinear observables such as $`E[\lVert X_n \rVert_2]`$ and $`E[J(\pi_n)]`$ are integrated over the full Gaussian field law, not evaluated at the mean.
 
-The off-policy weight enters through $`\mathbb{E}[\rho^2 \mid \tau] = \frac{\sigma_\mu^2}{\sigma_\pi\sqrt{h}}\, e^{\tau^2/h}`$ with $h = 2\sigma_\mu^2 - \sigma_\pi^2$ and mean gap $\tau = m_\mu - m_\pi$. Its Gaussian average is finite only while the gap variance stays below the pole $v_{\mathrm{crit}} = h/2$. Both frozen Gaussian behavior (`A`) and tracking behavior (`T`) can reach this pole at time $T_{\max}$, shown in pink in the figures. When $\sigma_\pi^2 \ge 2\sigma_\mu^2$ the pole is present from the first step ($T_{\max} = 0$). Behavior `B` mixes the target into the behavior policy, $\mu = (1 - \varepsilon)\pi + \varepsilon\mu_0$ with $\varepsilon = 0.25$, which bounds $\rho \le 1/(1-\varepsilon) = 4/3$ and removes this pole entirely.
+The off-policy weight enters through $`\mathbb{E}[\rho^2 \mid \tau] = \frac{\sigma_\mu^2}{\sigma_\pi\sqrt{h}}\, e^{\tau^2/h}`$ with $h = 2\sigma_\mu^2 - \sigma_\pi^2$ and mean gap $\tau = m_\mu - m_\pi$. Its Gaussian average is finite only while the gap variance stays below the pole $v_{\mathrm{crit}} = h/2$. Frozen Gaussian behavior (`A`), tracking (`T`), and bidirectionally coupled tracking (`D`) can reach this pole at time $T_{\max}$, shown in pink in the figures. When $\sigma_\pi^2 \ge 2\sigma_\mu^2$ the pole is present from the first step ($T_{\max} = 0$). Behavior `B` mixes the target into the behavior policy, $\mu = (1 - \varepsilon)\pi + \varepsilon\mu_0$ with $\varepsilon = 0.25$, which bounds $\rho \le 1/(1-\varepsilon) = 4/3$ and removes this pole entirely.
 
-### Route 2: 11-Step Non-Gaussian Quenched DMFT (`NGQ_11_STEP`, 54 configurations)
+### Route 2: 11-Step Non-Gaussian Quenched DMFT (`NGQ_11_STEP`, 72 configurations)
 
 Used when the critic or actor multiplier is an emphatic follow-on trace, $F_{t+1} = i(s'_t) + \gamma\,\rho_t F_t$. This is a Kesten multiplicative recursion with moment function $M(p) = \gamma^p\, \mathbb{E}_\mu[\rho^p]$. The first moment is always contracting ($M(1) = \gamma < 1$), but the second moment can be expanding ($M(2) > 1$). In that case the trace has a power-law tail with index $\kappa \in (1, 2)$: its mean is finite, its variance is infinite, and its characteristic exponent behaves like $\Psi_\infty(k) = -c\,\lvert k \rvert^{\kappa}$ near the origin. It is $C^1$ but not $C^2$, so no Gaussian closure with a finite covariance exists.
 
@@ -66,10 +66,10 @@ Every figure shades $t > T_{\max}$. The two colors mark different phenomena and 
 
 | Shading | Origin of $T_{\max}$ | What happens beyond $T_{\max}$ | Conditions |
 | --- | --- | --- | ---: |
-| **Gray** | Quenched Cramér horizon $T_{\max}(R) = \ln R / I(v_2)$ of a supercritical emphatic trace ($M(2) > 1$, Route 2); median 44 steps | The micro dynamics keep running, but their finite-ensemble averages are carried by rare trajectories and stop being reproducible. The theory predicts *when* this starts. | 1,440 |
-| **Pink** | Gaussian second-moment pole of the behavior importance weight: the gap variance reaches $v_{\mathrm{crit}} = (2\sigma_\mu^2 - \sigma_\pi^2)/2$, or $\sigma_\pi^2 \ge 2\sigma_\mu^2$ from the start ($T_{\max} = 0$, 264 conditions) | $\mathbb{E}[\rho^2]$ diverges, so the importance-weighted update has unbounded variance and the off-policy algorithm itself becomes unstable. The closed Gaussian prediction diverges at $T_{\max}$ as expected, and both sides lose meaning there. | 1,405 |
+| **Gray** | Quenched Cramér horizon $T_{\max}(R) = \ln R / I(v_2)$ of a supercritical emphatic trace ($M(2) > 1$, Route 2); median 44 steps | The micro dynamics keep running, but their finite-ensemble averages are carried by rare trajectories and stop being reproducible. The theory predicts *when* this starts. | 2,160 |
+| **Pink** | Gaussian second-moment pole of the behavior importance weight: the gap variance reaches $v_{\mathrm{crit}} = (2\sigma_\mu^2 - \sigma_\pi^2)/2$, or $\sigma_\pi^2 \ge 2\sigma_\mu^2$ from the start ($T_{\max} = 0$, 396 conditions) | $\mathbb{E}[\rho^2]$ diverges, so the importance-weighted update has unbounded variance and the off-policy algorithm itself becomes unstable. The closed Gaussian prediction diverges at $T_{\max}$ as expected, and both sides lose meaning there. | 1,642 |
 
-Gray shading appears in 18 emphatic-trace configurations each for behaviors `A` and `T`, with 720 conditions in each group. Pink shading appears in all 66 configurations of each group, covering 1,166 conditions for `A` and 239 for `T`. Behavior `B` bounds $\rho \le 4/3$ and has neither shading. All accuracy statistics in this README use $t \le T_{\max}$.
+Gray shading appears in 18 emphatic-trace configurations each for behaviors `A`, `T`, and `D`, with 720 conditions in each group. Pink shading appears in all 66 configurations of each group, covering 1,166 conditions for `A`, 239 for `T`, and 237 for `D`. Behavior `B` bounds $\rho \le 4/3$ and has neither shading. For the two tracking policies, the pole depends on the variance of the gap $m_\mu-m_\pi$, including the cross-covariance between the two policies.
 
 ### Gray: the quenched Cramér horizon
 
@@ -83,23 +83,23 @@ Each microscopic run splits its 10,000 trajectories into two disjoint halves and
 
 | Window (gray conditions unless noted) | Micro half-split self-discrepancy, median (p75) | Macro DMFT error over the window, median |
 | --- | ---: | ---: |
-| Conditions without any $T_{\max}$ (full $T = 1{,}000$), for reference | 3.64% (5.11%) | noise 4.13%, dynamics 0.38% |
-| $t \le T_{\max}(R)$ | 4.56% (7.64%) | noise 5.71%, dynamics 2.22% |
-| $t > T_{\max}(R)$ | 6.00% (82.73%) | beyond the horizon (bound above) |
-| Peak over $t > T_{\max}(R)$ | 12.47% (99.15%) | |
+| Conditions without any $T_{\max}$ (full $T = 1{,}000$), for reference | 3.65% (5.11%) | noise 4.14%, dynamics 0.39% |
+| $t \le T_{\max}(R)$ | 4.54% (7.44%) | noise 5.71%, dynamics 2.22% |
+| $t > T_{\max}(R)$ | 5.75% (80.35%) | beyond the horizon (bound above) |
+| Peak over $t > T_{\max}(R)$ | 10.93% (98.72%) | |
 
-Across the gray conditions, the median half-split discrepancy rises from 4.56% before the horizon to 6.00% after it. The upper quartile changes more sharply, with the 75th percentile rising from 7.64% to 82.73%. The comparison uses the 1,368 conditions with a pre-horizon measurement and all 1,440 with a post-horizon measurement.
+Across the gray conditions, the median half-split discrepancy rises from 4.54% before the horizon to 5.75% after it. The 75th percentile rises from 7.44% to 80.35%. The comparison uses the 2,052 conditions with a pre-horizon measurement and all 2,160 with a post-horizon measurement.
 
 ### Pink: the Gaussian second-moment pole
 
-The pink region begins at the Gaussian second-moment pole of the importance weight. Across 1,405 conditions with this shading, the median $T_{\max}$ is 214 steps. The median half-split discrepancy is 5.42% before the pole and 37.65% after it. Over the valid window $t \le T_{\max}$, median errors are 1.23% for dynamics and 5.66% for noise covariance.
+The pink region begins at the Gaussian second-moment pole of the importance weight. Across 1,642 conditions with this shading, the median $T_{\max}$ is 169 steps. The median half-split discrepancy is 5.49% before the pole and 38.59% after it. Among conditions with a positive comparison window, median errors are 1.41% for dynamics and 5.78% for noise covariance.
 
 ## Visual Overview
 
 Each certified configuration ships with two kinds of all-condition figures. Every condition shows seven observables: critic norm $E[\lVert w_t\rVert_2]$, critic RMS $\sqrt{E[\lVert w_t\rVert_2^2]}$, actor norm $E[\lVert\theta_t^\pi\rVert_2]$, actor RMS $\sqrt{E[\lVert\theta_t^\pi\rVert_2^2]}$, target return $J(\pi_t)$, behavior return $J(\mu_t)$, and maximal policy variance $\max_s \mathrm{Var}[m_{\pi,t}(s)]$. Solid lines are the 10,000-trajectory microscopic Monte Carlo average and dashed lines are the macroscopic DMFT prediction. Gray and pink shading follow [the convention above](#shaded-regions-quenched-horizon-and-gaussian-pole). Each condition lists its dynamics L2, noise-covariance Frobenius, and return L2 relative errors over $t \le T_{\max}$.
 
-- **104-condition atlas (in this repository)**: `examples/<Vxxxx>_*/04_compute_and_curves/results/<Vxxxx>_all_conditions_atlas.png`, one compact panel per condition grouped by suite, with the seven observables overlaid after scaling each to its own range. All 198 atlases are linked from [`examples/README.md`](examples/README.md).
-- **Seven per-suite figures per configuration** show each observable in physical units alongside an error summary. The [Behavior `T` release](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0133-V0198) includes all 462 figures for `V0133`–`V0198`. Figures for earlier configurations can be generated from their curve archives.
+- **104-condition atlas (in this repository)**: `examples/<Vxxxx>_*/04_compute_and_curves/results/<Vxxxx>_all_conditions_atlas.png`, one compact panel per condition grouped by suite, with the seven observables overlaid after scaling each to its own range. All 264 atlases are linked from [`examples/README.md`](examples/README.md).
+- **Seven per-suite figures per configuration** show each observable in physical units alongside an error summary. The [Behavior `T` release](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0133-V0198) and the [Behavior `D` release](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0199-V0264) each include 462 figures. Figures for earlier configurations can be generated from their curve archives.
 
 The gallery below shows the seven per-suite figures for `V0001` (Route 1, Behavior `A`, independent sampling) and `V0032` (Route 2, Markov sampling with an emphatic critic trace).
 
@@ -161,25 +161,27 @@ The gallery below shows the seven per-suite figures for `V0001` (Route 1, Behavi
 
 ## Accuracy Across All 104 Conditions
 
-The tables pool all 198 configurations over the valid window $t \le T_{\max}$. Of the 20,592 conditions, 264 have $T_{\max} = 0$, leaving 20,328 with a valid window. Return statistics use the 19,491 conditions with a shared return measurement after initialization. Shares give the percentage of available errors at or below 10%. [Per-configuration and per-suite medians](data/v0001_v0198_suite_summary.csv) · [Aggregation script](scripts/summarize_all_conditions.py)
+The tables pool all 264 configurations. Of the 27,456 conditions, 396 have $T_{\max} = 0$, leaving 27,060 with a positive comparison window. The runner compares dynamics and covariance at shared checkpoints. For 108 conditions with $0 < T_{\max} < B$, it reports the first batch as a proxy because no update falls inside the window. Return statistics use the 25,522 conditions with a shared return measurement after initialization. Shares give the percentage of available errors at or below 10%. [Per-configuration and per-suite medians](data/v0001_v0264_suite_summary.csv) · [Aggregation script](scripts/summarize_all_conditions.py)
 
 | Route | Conditions | Mean dynamics L2: median / p90 / share | Noise covariance Frobenius: median / p90 / share | Discounted return L2: median / p90 / share |
 | --- | ---: | ---: | ---: | ---: |
-| All | 20,328 | 0.45% / 1.82% / 98.8% | 4.42% / 8.57% / 94.4% | 0.04% / 0.25% / 99.7% |
-| Gaussian DMFT | 14,784 | 0.34% / 1.29% / 99.9% | 4.30% / 8.58% / 94.7% | 0.04% / 0.33% / 99.5% |
-| Non-Gaussian Quenched DMFT | 5,544 | 0.96% / 3.78% / 95.8% | 4.77% / 8.51% / 93.4% | 0.03% / 0.12% / 100.0% |
+| All | 27,060 | 0.46% / 1.86% / 98.8% | 4.42% / 8.52% / 94.3% | 0.04% / 0.25% / 99.6% |
+| Gaussian DMFT | 19,680 | 0.34% / 1.29% / 99.9% | 4.31% / 8.50% / 94.7% | 0.04% / 0.32% / 99.5% |
+| Non-Gaussian Quenched DMFT | 7,380 | 0.98% / 3.89% / 95.7% | 4.80% / 8.63% / 93.3% | 0.03% / 0.12% / 100.0% |
 
 | Suite | Conditions | Mean dynamics L2: median / p90 | Noise covariance Frobenius: median / p90 | Discounted return L2: median / p90 | Gray / pink conditions |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| S1 Environment x feature | 3,168 | 0.58% / 1.31% | 2.76% / 5.93% | 0.03% / 0.08% | 0 / 81 |
-| S2 Environment x triad archetype | 3,960 | 0.77% / 5.29% | 3.87% / 9.22% | 0.07% / 1.72% | 288 / 365 |
-| S3 Feature x phase boundary | 2,376 | 0.56% / 1.86% | 2.61% / 5.95% | 0.04% / 0.86% | 288 / 72 |
-| S4 Discount and batch sweeps | 2,772 | 0.28% / 1.14% | 6.05% / 9.34% | 0.03% / 0.11% | 324 / 141 |
-| S5 Behavior mismatch | 2,904 | 0.28% / 0.95% | 5.61% / 9.15% | 0.03% / 0.10% | 288 / 410 |
-| S6 Step size and timescale | 2,376 | 0.36% / 0.98% | 5.16% / 8.96% | 0.03% / 0.16% | 0 / 210 |
-| S7 Finite width and rank | 2,772 | 0.80% / 1.78% | 3.21% / 9.55% | 0.04% / 0.12% | 252 / 126 |
+| S1 Environment x feature | 4,224 | 0.58% / 1.30% | 2.79% / 5.92% | 0.03% / 0.08% | 0 / 81 |
+| S2 Environment x triad archetype | 5,280 | 0.79% / 5.45% | 3.94% / 9.51% | 0.07% / 2.03% | 432 / 437 |
+| S3 Feature x phase boundary | 3,168 | 0.56% / 1.99% | 2.63% / 5.95% | 0.05% / 0.85% | 432 / 72 |
+| S4 Discount and batch sweeps | 3,696 | 0.28% / 1.19% | 6.01% / 9.34% | 0.03% / 0.11% | 486 / 142 |
+| S5 Behavior mismatch | 3,828 | 0.28% / 0.97% | 5.61% / 9.26% | 0.03% / 0.11% | 432 / 542 |
+| S6 Step size and timescale | 3,168 | 0.36% / 0.95% | 5.17% / 8.81% | 0.03% / 0.17% | 0 / 242 |
+| S7 Finite width and rank | 3,696 | 0.80% / 1.81% | 3.28% / 9.49% | 0.04% / 0.12% | 378 / 126 |
 
-The Suite 1 medians of each individual configuration are tabulated in [`examples/README.md`](examples/README.md) and [`data/v0001_v0198_certified_benchmark.csv`](data/v0001_v0198_certified_benchmark.csv).
+The medians can hide large errors in individual stress tests. For example, [V0210](examples/V0210_Gaussian_DMFT/04_compute_and_curves/results/V0210_grid_all_conditions_metrics.csv) records a 681.70% covariance error and a 16.38% target-return error in `S2_ET_A5_E1` over all 1,000 steps. The run recorded no crossing of the policy-gap pole.
+
+The Suite 1 medians of each individual configuration are tabulated in [`examples/README.md`](examples/README.md) and [`data/v0001_v0264_certified_benchmark.csv`](data/v0001_v0264_certified_benchmark.csv).
 
 ## Core Contributions & Architecture
 
@@ -218,8 +220,8 @@ The Suite 1 medians of each individual configuration are tabulated in [`examples
 ├── data/
 │   ├── README.md                          # Documentation of the 1,584-configuration taxonomy
 │   ├── linear_v_1584_configurations.tsv   # Canonical catalog of all 1,584 Deadly Triad RL configurations
-│   ├── v0001_v0198_certified_benchmark.csv # Per-configuration certification and Suite 1 metrics
-│   └── v0001_v0198_suite_summary.csv      # Per-configuration x per-suite medians over all 104 conditions
+│   ├── v0001_v0264_certified_benchmark.csv # Per-configuration certification and Suite 1 metrics
+│   └── v0001_v0264_suite_summary.csv      # Per-configuration x per-suite medians over all 104 conditions
 ├── docs/
 │   ├── figures/                           # README gallery: seven per-suite figures for V0001 and V0032
 │   └── theory_tex/                        # Modular LaTeX sheets for 10-step Gaussian DMFT, 11-step NGQ-DMFT & C^2 theorems
@@ -244,8 +246,8 @@ The Suite 1 medians of each individual configuration are tabulated in [`examples
 │   ├── templates/                         # Locked Micro-MC, Macro-DMFT, and 104-cell GPU runner skeletons
 │   └── validators/                        # Symbol, Structural, Wolfram, Lean 4, Coq 8.20, PyTorch FP64, and PDF gatekeepers
 ├── examples/
-│   ├── README.md                          # Per-configuration table with links to all 198 atlases
-│   └── V0001_Gaussian_DMFT/ .. V0198_Gaussian_DMFT/
+│   ├── README.md                          # Per-configuration table with links to all 264 atlases
+│   └── V0001_Gaussian_DMFT/ .. V0264_Gaussian_DMFT/
 │       ├── 00_audit/                      # Agent isolation and workflow run manifests
 │       ├── 01_microscopic_equations/      # Microscopic RL equation system (.json/.tex)
 │       ├── 02_math_and_wolfram/           # Step-by-step derivation (.tex), Wolfram checks (.wls/.json)
@@ -324,7 +326,7 @@ Configure `.cluster_state/gpu_pool_servers.json` modeled on [`configs/gpu_pool_s
 ./bin/dmft-pool --probe-only
 
 # Auto-claim and certify a range of configurations with a 10% accuracy circuit-breaker
-./bin/dmft-pool --start V0133 --end V0198 \
+./bin/dmft-pool --start V0199 --end V0264 \
   --skip-completed \
   --resume-verified-stages \
   --concurrent-configs 9 \
@@ -354,10 +356,12 @@ The baseline uses $S = 128$ states, $T = 1{,}000$ transitions, $N = 10{,}000$ ra
 
 ## Finished Configurations & GitHub Release Artifacts
 
-[`V0001`–`V0198`](examples/README.md) include 144 configurations on the 10-step Gaussian DMFT route and 54 on the 11-step Non-Gaussian Quenched DMFT route. Each of the three behavior policies covers all 66 combinations of sampling protocol and multiplier pair. Frozen Gaussian behavior (`A`) covers `V0001`–`V0066`, the bounded mixture (`B`) covers `V0067`–`V0132`, and tracking (`T`) covers `V0133`–`V0198`.
+[`V0001`–`V0264`](examples/README.md) include 192 configurations on the 10-step Gaussian DMFT route and 72 on the 11-step Non-Gaussian Quenched DMFT route. Each of the four behavior policies covers all 66 combinations of sampling protocol and multiplier pair. Frozen Gaussian behavior (`A`) covers `V0001`–`V0066`, the bounded mixture (`B`) covers `V0067`–`V0132`, tracking (`T`) covers `V0133`–`V0198`, and bidirectionally coupled tracking (`D`) covers `V0199`–`V0264`.
+
+**Review of the D release.** Completion records the six workflow stages. The archived runs use the coupled policy `D`. Eight derivations (`V0205`, `V0210`, `V0237`, `V0242`, `V0245`, `V0251`, `V0255`, `V0261`) also contain the mixture ratio for `B`. The corresponding bound in [V0255, Coq Step 9](examples/V0255_NonGaussian_NGQ_DMFT/03_formal_verification/coq/Step09.v) applies to that mixture. Some Step 10 expressions use the full tracking map where the drift Jacobian is required. In the 18 trace configurations, Step 11 specifies a critic kernel norm for tail weighting. The implementation uses the joint coefficient norm and shrinks extreme particles before the next update.
 
 - **Tracked directly in this Git repository (`examples/`)**: Complete microscopic equations (`.json`/`.tex`), step-by-step Wolfram symbolic derivations (`.wls`/`.json`/`.tex`), full Lean 4.15 and Coq 8.20 formal proof modules and kernel verification logs, compiled LaTeX/PDF derivation sheets, GPU compute implementations (`micro_mc_impl.py`, `macro_dmft_impl.py`), 104-condition quantitative metric tables (`.csv`), and the 104-condition atlas of every configuration (`*_all_conditions_atlas.png`).
-- **GitHub Releases** provide the full-horizon macro/micro curves (`*_macro_micro_averaged_curves.json.gz`, about 516 MiB in total) with SHA-256 checksums. Download [`V0001`–`V0132`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0001-V0132) and [`V0133`–`V0198`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0133-V0198) and extract the archives at the repository root. Run `python3 scripts/render_all_conditions_atlas.py --what suites` to regenerate all 1,386 per-suite figures.
+- **GitHub Releases** provide the full-horizon macro/micro curves (`*_macro_micro_averaged_curves.json.gz`, about 700 MiB in total) with SHA-256 checksums. Download [`V0001`–`V0132`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0001-V0132), [`V0133`–`V0198`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0133-V0198), and [`V0199`–`V0264`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0199-V0264) and extract the archives at the repository root. Run `python3 scripts/render_all_conditions_atlas.py --what suites` to regenerate all 1,848 per-suite figures.
 
 ## Citation
 

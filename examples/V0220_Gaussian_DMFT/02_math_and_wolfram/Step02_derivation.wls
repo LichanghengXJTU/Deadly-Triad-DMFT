@@ -1,0 +1,14 @@
+DeclarePositive["etaw","Bbatch","Ndim","etap","Mdim","sigpi","kc"];
+TDLeft = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+TDRight = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", FullSimplify[TDLeft - TDRight]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etap/(Bbatch*Sqrt[Mdim]);
+kwBatch = etaw/Sqrt[Bbatch*Ndim];
+kwFromCw = Sqrt[Bbatch]*cw;
+FpiDirect = rho*DeltaTD*Ract*psipi/sigpi^2;
+FpiFactor = rho*DeltaTD*Ract*(1/sigpi)*(psipi/sigpi);
+FwDirect = kc*rho*DeltaTD*phis;
+FwFactor = rho*DeltaTD*(kc*phis);
+CpiExtract = cpi*Bbatch*Sqrt[Mdim];
+AssertZero["step02_force_and_coupling_scaling", FullSimplify[(kwBatch - kwFromCw)+(FpiDirect - FpiFactor)+(FwDirect - FwFactor)+(CpiExtract - etap)]];

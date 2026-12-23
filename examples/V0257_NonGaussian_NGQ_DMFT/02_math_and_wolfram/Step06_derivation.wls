@@ -1,0 +1,15 @@
+G1 = {{cw1}, {cp1}, {0}};
+G2 = {{cw2}, {cp2}, {0}};
+Lam = {{Lw}, {Lp}, {Lm}};
+Qmat = Dot[G1, Transpose[G1]] + Dot[G2, Transpose[G2]];
+Hvec = G1 + G2;
+Spair = (1/2)*Dot[Transpose[Lam], Qmat, Lam];
+SAC = (1/2)*Dot[Transpose[Lam], Hvec];
+Straj1 = (1/2)*Dot[Transpose[Lam], G1];
+Straj2 = (1/2)*Dot[Transpose[Lam], G2];
+StrajSum = Straj1 + Straj2;
+LHS = Spair + SAC + StrajSum;
+SGA1 = (1/2)*Dot[Transpose[Lam], Dot[G1, Transpose[G1]], Lam] + Dot[Transpose[Lam], G1];
+SGA2 = (1/2)*Dot[Transpose[Lam], Dot[G2, Transpose[G2]], Lam] + Dot[Transpose[Lam], G2];
+RHS = SGA1 + SGA2;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[LHS - RHS]];

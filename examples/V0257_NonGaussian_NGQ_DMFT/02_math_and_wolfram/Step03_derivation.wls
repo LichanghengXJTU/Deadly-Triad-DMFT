@@ -1,0 +1,17 @@
+fstar = dpi/qmu;
+fw = Fhat*(Fnext - inext - gamma*rho*Ftr);
+Deltaw = DeltaHat*(DeltaVal - reward + w*phiS/Sqrt[Ndim] - gamma*w*phiNextP/Sqrt[Ndim]);
+Tauw = TauHat*(tauVal - bmu + bpi - (thetaMu - thetaPi)*psiS/Sqrt[Mdim]);
+Ww = What*(wNext - w - etaW*Ftr*rho*DeltaVal*phiS/(Bbatch*Sqrt[Ndim]));
+Piw = PitHat*(thetaNextPi - (1 - etaPi*lam)*thetaPi - etaPi*lam*thetaMu - etaPi*fstar*rho*DeltaVal*Ract*psiS/(Bbatch*sigpi^2*Sqrt[Mdim]));
+Muw = MutHat*(thetaNextMu - etaMu*thetaPi - (1 - etaMu)*thetaMu);
+bpiw = bpiHat*(bpiNext - (1 - etaPi*lam)*bpi - etaPi*lam*bmu);
+bmuw = bmuHat*(bmuNext - etaMu*bpi - (1 - etaMu)*bmu);
+StotLHS = fw + Deltaw + Tauw + Ww + Piw + Muw + bpiw + bmuw;
+SkinNGQ = Fhat*(Fnext - inext - gamma*rho*Ftr) + DeltaHat*(DeltaVal - reward) + TauHat*(tauVal - bmu + bpi) + What*(wNext - w) + PitHat*(thetaNextPi - (1 - etaPi*lam)*thetaPi - etaPi*lam*thetaMu) + MutHat*(thetaNextMu - etaMu*thetaPi - (1 - etaMu)*thetaMu) + bpiHat*(bpiNext - (1 - etaPi*lam)*bpi - etaPi*lam*bmu) + bmuHat*(bmuNext - etaMu*bpi - (1 - etaMu)*bmu);
+Jphi = (DeltaHat*w - etaW*Ftr*rho*DeltaVal*What/Bbatch)/Sqrt[Ndim];
+JphiPrime = -gamma*DeltaHat*w/Sqrt[Ndim];
+Jpsi = (-TauHat*(thetaMu - thetaPi) - etaPi*fstar*rho*DeltaVal*Ract*PitHat/(Bbatch*sigpi^2))/Sqrt[Mdim];
+SfeatNGQ = Jphi*phiS + JphiPrime*phiNextP + Jpsi*psiS;
+StotRHS = SkinNGQ + SfeatNGQ;
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - StotRHS]];

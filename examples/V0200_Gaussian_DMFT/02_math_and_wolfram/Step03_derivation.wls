@@ -1,0 +1,14 @@
+sqrtN = Sqrt[Ndim];
+sqrtM = Sqrt[Mdim];
+cw = etaw/(Bbatch*sqrtN);
+cpi = etapi/(Bbatch*sqrtM);
+SparamLHS = Xhatw*(wnext - wcur - cw*rho*Delt*phis) + Xhatpi*(thpnext - ((1 - etap*lam)*thpcur + etap*lam*thmcur) - cpi*k0*rho*Delt*Ract*psis/sigpi^2) + Xhatmu*(thmnext - ((1 - etam)*thmcur + etam*thpcur));
+SfieldLHS = Dhat*(Delt - rbase - gamma*wcur*phisp/sqrtN + wcur*phis/sqrtN) + tauhat*(tau - bmucur + bpircur - (thmcur - thpcur)*psis/sqrtM);
+SfourierLHS = SparamLHS + SfieldLHS;
+SkinParam = Xhatw*(wnext - wcur) + Xhatpi*(thpnext - (1 - etap*lam)*thpcur - etap*lam*thmcur) + Xhatmu*(thmnext - (1 - etam)*thmcur - etam*thpcur);
+SkinField = Dhat*(Delt - rbase) + tauhat*(tau - bmucur + bpircur);
+Skin = SkinParam + SkinField;
+Jphi = Dhat*wcur/sqrtN - cw*rho*Delt*Xhatw;
+Jphip = -gamma*Dhat*wcur/sqrtN;
+Jpsi = tauhat*(thpcur - thmcur)/sqrtM - cpi*k0*rho*Delt*Ract*Xhatpi/sigpi^2;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis)]];

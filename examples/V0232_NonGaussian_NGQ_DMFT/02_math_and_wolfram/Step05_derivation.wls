@@ -1,0 +1,13 @@
+DeclarePositive["kc", "ka"];
+Bbatch = 2;
+Kmat = {{k11, k12}, {k21, k22}};
+Fvec = {{kc*F1b}, {kc*F2b}};
+Avec = {{ka*A1b}, {ka*A2b}};
+QwwMat = (1/Bbatch)*Dot[Transpose[Fvec], Kmat, Fvec][[1,1]];
+QppMat = (1/Bbatch)*Dot[Transpose[Avec], Kmat, Avec][[1,1]];
+QwpMat = (1/Bbatch)*Dot[Transpose[Fvec], Kmat, Avec][[1,1]];
+QwwExp = (kc^2/Bbatch)*(k11*F1b*F1b + k12*F1b*F2b + k21*F2b*F1b + k22*F2b*F2b);
+QppExp = (ka^2/Bbatch)*(k11*A1b*A1b + k12*A1b*A2b + k21*A2b*A1b + k22*A2b*A2b);
+QwpExp = (kc*ka/Bbatch)*(k11*F1b*A1b + k12*F1b*A2b + k21*F2b*A1b + k22*F2b*A2b);
+Diff = Simplify[(QwwMat - QwwExp)^2 + (QppMat - QppExp)^2 + (QwpMat - QwpExp)^2];
+AssertZero["ngq_step05_trace_Q_order_params", Diff];

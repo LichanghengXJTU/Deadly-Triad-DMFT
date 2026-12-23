@@ -1,0 +1,14 @@
+Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
+uVec = {{uD}, {utau}};
+LHS = (Transpose[uVec] . Inverse[Hmat] . uVec)[[1, 1]];
+RHS = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["ngq_step08_conditional_hst", Simplify[LHS - RHS]];
+mass = {{m11, m12, m13}, {m21, m22, m23}};
+Pmat = {{p11, 1 - p11}, {p21, 1 - p21}};
+Nmass = Transpose[Pmat] . mass;
+Ntot = Nmass[[1, 1]] + Nmass[[1, 2]] + Nmass[[1, 3]] + Nmass[[2, 1]] + Nmass[[2, 2]] + Nmass[[2, 3]];
+wq1 = mass[[1, 1]] + mass[[2, 1]];
+wq2 = mass[[1, 2]] + mass[[2, 2]];
+wq3 = mass[[1, 3]] + mass[[2, 3]];
+oldTotal = wq1 + wq2 + wq3;
+AssertZero["ngq_step08_functional_pushforward_mass", Simplify[Ntot - oldTotal]];

@@ -1,0 +1,15 @@
+lhsTD = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Expand[lhsTD - rhsTD]];
+Bbatch = B;
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+cpi = etap/(Bbatch*Sqrt[Mdim]);
+Fw = kcf*rho*Deltab*phis;
+FpiNumer = kaf*rho*Deltab*Ract*psis;
+Fpi = FpiNumer/sigpi^2;
+batchW = cw*Bbatch*Fw;
+batchWAlt = kw*(Bbatch*Fw/Sqrt[Bbatch]);
+batchPi = cpi*Bbatch*Fpi;
+batchPiAlt = etap*FpiNumer/(Sqrt[Mdim]*sigpi^2);
+AssertZero["step02_force_and_coupling_scaling", Simplify[Expand[(batchW + batchPi) - (batchWAlt + batchPiAlt)]]];

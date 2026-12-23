@@ -1,0 +1,15 @@
+Scompact = -(1/2)*(HDD*rD^2 + 2*HDt*rD*rt + Htt*rt^2 + 2*UwD*rD*Fw + 2*UpD*rD*Fp + 2*Uwt*rt*Fw + 2*Upt*rt*Fp + Qww*Fw^2 + 2*Qwp*Fw*Fp + Qpp*Fp^2);
+xv = {{rD}, {rt}};
+Fv = {{Fw}, {Fp}};
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Umat = {{UwD, UpD}, {Uwt, Upt}};
+Qmat = {{Qww, Qwp}, {Qwp, Qpp}};
+Sloc = -(1/2)*Dot[Transpose[xv], Hmat, xv][[1, 1]];
+Scross = -Dot[Transpose[xv], Umat, Fv][[1, 1]];
+Sforce = -(1/2)*Dot[Transpose[Fv], Qmat, Fv][[1, 1]];
+Sgrouped = Sloc + Scross + Sforce;
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+QquadF = Qww*Fw^2 + 2*Qwp*Fw*Fp + Qpp*Fp^2;
+QquadSub = QquadF /. {Fw -> kc*Gw, Fp -> ka*Gp};
+QquadScaled = kc^2*Qww*Gw^2 + 2*kc*ka*Qwp*Gw*Gp + ka^2*Qpp*Gp^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[QquadSub - QquadScaled]];

@@ -1,0 +1,13 @@
+tdLHS = wR*phis/Sqrt[Ndim] + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+tdRHS = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdLHS - tdRHS]];
+commonw = fc*rho*Delta*phiw;
+commonpi = ka*rho*Delta*Ract*psiw/sigpi^2;
+WsumMicro = (etaw/Sqrt[Ndim])*commonw;
+WsumKw = Sqrt[Bbatch]*kw*commonw;
+PsumMicro = (etapi/Sqrt[Mdim])*commonpi;
+PsumCpi = Bbatch*cpi*commonpi;
+checkForce = WsumMicro - WsumKw + PsumMicro - PsumCpi;
+checkSub1 = checkForce /. {kw -> Sqrt[Bbatch]*cw, cpi -> etapi/(Bbatch*Sqrt[Mdim])};
+checkSub2 = checkSub1 /. {cw -> etaw/(Bbatch*Sqrt[Ndim])};
+AssertZero["step02_force_and_coupling_scaling", Simplify[checkSub2]];

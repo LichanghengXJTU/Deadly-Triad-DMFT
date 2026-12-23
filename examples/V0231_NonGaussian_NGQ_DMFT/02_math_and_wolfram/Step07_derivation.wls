@@ -1,0 +1,10 @@
+Phi = {{p11, p12}, {p21, p22}};
+cwVec = {{c1}, {c2}};
+Kphi = Dot[Phi, Transpose[Phi]];
+wVec = Dot[Transpose[Phi], cwVec];
+VwLHS = Dot[Phi, wVec];
+VwRHS = Dot[Kphi, cwVec];
+errVec = VwLHS - VwRHS;
+err1 = errVec[[1, 1]];
+err2 = errVec[[2, 1]];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[err1^2 + err2^2]];

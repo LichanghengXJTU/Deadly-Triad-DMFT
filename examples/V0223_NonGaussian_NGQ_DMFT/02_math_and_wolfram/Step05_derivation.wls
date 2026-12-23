@@ -1,0 +1,14 @@
+invB2 = 1/4;
+g1 = rho1*d1;
+g2 = rho2*d2;
+h1 = rho1*d1*R1/sigpi^2;
+h2 = rho2*d2*R2/sigpi^2;
+ker11 = 1 + xs1*xs1 + 1;
+ker12 = 1 + xs1*xs2 + del12;
+ker22 = 1 + xs2*xs2 + 1;
+qWW = invB2*(etaw^2*(kc1^2*g1^2*ker11 + 2*kc1*kc2*g1*g2*ker12 + kc2^2*g2^2*ker22));
+qPP = invB2*(etap^2*(ka1^2*h1^2*ker11 + 2*ka1*ka2*h1*h2*ker12 + ka2^2*h2^2*ker22));
+qWP = invB2*etaw*etap*(kc1*ka1*g1*h1*ker11 + kc2*ka2*g2*h2*ker22 + (kc1*ka2*g1*h2 + kc2*ka1*g2*h1)*ker12);
+combined = invB2*((etaw*kc1*g1 + etap*ka1*h1)^2*ker11 + 2*(etaw*kc1*g1 + etap*ka1*h1)*(etaw*kc2*g2 + etap*ka2*h2)*ker12 + (etaw*kc2*g2 + etap*ka2*h2)^2*ker22);
+rhsOrder = qWW + qPP + 2*qWP;
+AssertZero["ngq_step05_trace_Q_order_params", Expand[combined - rhsOrder]];

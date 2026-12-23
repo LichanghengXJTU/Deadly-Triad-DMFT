@@ -1,0 +1,159 @@
+{
+  "config_id": "V0228",
+  "dmft_route": "NGQ_11_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 8,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_{n}",
+      "base_root": "w",
+      "meaning": "critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_{n}^{\\pi}",
+      "base_root": "theta",
+      "meaning": "target actor residual parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_{n}^{\\mu}",
+      "base_root": "theta",
+      "meaning": "behavior actor residual parameter vector at outer step n"
+    },
+    {
+      "symbol": "b_{\\pi,n}",
+      "base_root": "b",
+      "meaning": "target actor deterministic offset at outer step n"
+    },
+    {
+      "symbol": "b_{\\mu,n}",
+      "base_root": "b",
+      "meaning": "behavior actor deterministic offset at outer step n"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "trajectory state at batch n and microstep b"
+    },
+    {
+      "symbol": "a_{n,b}",
+      "base_root": "a",
+      "meaning": "action sampled under the current behavior policy"
+    },
+    {
+      "symbol": "s'_{n,b}",
+      "base_root": "s",
+      "meaning": "next-state sample from the action-conditioned kernel"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual"
+    },
+    {
+      "symbol": "F_{n,b}",
+      "base_root": "F",
+      "meaning": "emphatic followon scalar trace"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "off-policy Gaussian action importance ratio"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "behavior-minus-target policy mean gap"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "behavior action residual relative to target policy mean"
+    },
+    {
+      "symbol": "m_{\\pi,n}",
+      "base_root": "m",
+      "meaning": "target policy mean field at outer step n"
+    },
+    {
+      "symbol": "m_{\\mu,n}",
+      "base_root": "m",
+      "meaning": "behavior policy mean field at outer step n"
+    },
+    {
+      "symbol": "f_{n}^{*}",
+      "base_root": "f",
+      "meaning": "exact current-policy occupancy ratio multiplier"
+    },
+    {
+      "symbol": "i_{n}",
+      "base_root": "i",
+      "meaning": "objective-induced state interest"
+    },
+    {
+      "symbol": "q_{\\mu_{n}}",
+      "base_root": "q",
+      "meaning": "behavior-policy stationary state occupancy"
+    },
+    {
+      "symbol": "P_{\\mu_{n}}",
+      "base_root": "P",
+      "meaning": "marginalized behavior-policy state transition kernel"
+    },
+    {
+      "symbol": "d_{\\pi_{n},\\gamma}",
+      "base_root": "d",
+      "meaning": "current-policy discounted state occupancy"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standard Gaussian action sampling increment"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "Critic parameter vector batch update and exact current-policy occupancy ratio",
+      "latex": "w_{n+1}=w_{n}+\\frac{\\eta_{w}}{B\\sqrt{N}}\\sum_{b=1}^{B} f_{n}^{*}(s_{n,b})\\,\\rho_{n,b}\\,\\Delta_{n,b}\\,\\phi(s_{n,b}),\\quad f_{n}^{*}(s)=\\frac{d_{\\pi_{n},\\gamma}(s)}{q_{\\mu_{n}}(s)}"
+    },
+    {
+      "eq_id": "M2",
+      "role": "Target actor parameter vector batch update with score scaling and deterministic offset",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_{n}^{\\pi}+\\frac{\\eta_{\\pi}}{B\\sqrt{M}}\\sum_{b=1}^{B}F_{n,b}\\,\\rho_{n,b}\\,\\Delta_{n,b}\\,\\frac{R_{n,b}}{\\sigma_{\\pi}^{2}}\\,\\psi(s_{n,b})+\\eta_{\\pi}\\lambda(\\theta_{n}^{\\mu}-\\theta_{n}^{\\pi}),\\quad b_{\\pi,n+1}=b_{\\pi,n}+\\eta_{\\pi}\\lambda(b_{\\mu,n}-b_{\\pi,n}),\\quad b_{\\pi,0}=0,\\;\\theta_{0}^{\\pi}=\\theta_{0}^{\\mu}=0"
+    },
+    {
+      "eq_id": "M3",
+      "role": "Behavior policy parameter vector update and deterministic offset",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_{n}^{\\mu}+\\eta_{\\mu}(\\theta_{n}^{\\pi}-\\theta_{n}^{\\mu}),\\quad b_{\\mu,n+1}=b_{\\mu,n}+\\eta_{\\mu}(b_{\\pi,n}-b_{\\mu,n}),\\quad b_{\\mu,0}=b_{\\mu}=0.3,\\quad \\eta_{\\mu}=0.10,\\;\\lambda=0.05"
+    },
+    {
+      "eq_id": "M4",
+      "role": "Emphatic followon trace scalar recursion",
+      "latex": "F_{n,b+1}=i_{n}(s'_{n,b})+\\gamma\\,\\rho_{n,b}\\,F_{n,b}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "One-step high-dimensional TD residual projection with action-conditioned sampling",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma\\frac{w_{n}^{\\top}\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_{n}^{\\top}\\phi(s_{n,b})}{\\sqrt{N}},\\quad s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})"
+    },
+    {
+      "eq_id": "M6",
+      "role": "Policy mean fields, unique mean gap, and target action residual",
+      "latex": "m_{\\pi,n}(s)=b_{\\pi,n}+\\frac{(\\theta_{n}^{\\pi})^{\\top}\\psi(s)}{\\sqrt{M}},\\quad m_{\\mu,n}(s)=b_{\\mu,n}+\\frac{(\\theta_{n}^{\\mu})^{\\top}\\psi(s)}{\\sqrt{M}},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})=\\tau_{n,b}+\\sigma_{\\mu}\\xi_{n,b}"
+    },
+    {
+      "eq_id": "M7",
+      "role": "Off-policy Gaussian action importance sampling ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_{\\mu}}{\\sigma_{\\pi}}\\exp\\left(-\\frac{R_{n,b}^{2}}{2\\sigma_{\\pi}^{2}}+\\frac{(R_{n,b}-\\tau_{n,b})^{2}}{2\\sigma_{\\mu}^{2}}\\right)"
+    },
+    {
+      "eq_id": "M8",
+      "role": "Objective state interest, marginalized behavior kernel, and continuing trajectory sampling law",
+      "latex": "p_{0}(s)=\\frac{1}{S},\\;S=128,\\quad i_{n}(s)=(1-\\gamma)\\frac{p_{0}(s)}{q_{\\mu_{n}}(s)},\\quad \\mu_{n}(a\\mid s)=\\mathcal{N}(a;m_{\\mu,n}(s),\\sigma_{\\mu}^{2}),\\quad P_{\\mu_{n}}(s'\\mid s)=\\sum_{a}\\mu_{n}(a\\mid s)P(s'\\mid s,a),\\quad q_{\\mu_{n}}^{\\top}P_{\\mu_{n}}=q_{\\mu_{n}}^{\\top},\\;\\sum_{s}q_{\\mu_{n}}(s)=1,\\quad a_{n,b}\\sim\\mu_{n}(\\cdot\\mid s_{n,b}),\\;s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b}),\\;s_{n,b+1}=s'_{n,b},\\;s_{n+1,1}=s_{n,B+1}"
+    }
+  ]
+}

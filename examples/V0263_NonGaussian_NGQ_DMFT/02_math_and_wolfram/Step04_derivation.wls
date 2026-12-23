@@ -1,0 +1,15 @@
+DeclarePositive["sigpi", "Ndim", "Mdim", "Bbatch"];
+fetaCur = 1 + etaV*psiCur/Sqrt[Mdim];
+fetaNext = 1 + etaV*psiNext/Sqrt[Mdim];
+J1 = XhatDelta*wV;
+J2 = -(etaW/Bbatch)*rhoV*DeltaV*fetaCur*Xhatw;
+J3 = -gammaV*XhatDelta*wV;
+J4 = -Xhattau*(thetaMuV - thetaPiV);
+J5 = -(etaPi/Bbatch)*Xhatpi*Fcur*rhoV*DeltaV*Ract/sigpi^2;
+J6 = -(etaF/Bbatch)*(iNext + gammaV*rhoV*fetaCur - fetaNext)*Xhateta;
+Kmat = {{k11, k12, k13, k14, k15, k16}, {k21, k22, k23, k24, k25, k26}, {k31, k32, k33, k34, k35, k36}, {k41, k42, k43, k44, k45, k46}, {k51, k52, k53, k54, k55, k56}, {k61, k62, k63, k64, k65, k66}};
+Uvec = {{u1}, {u2}, {u3}, {u4}, {u5}, {u6}};
+Vvec = {{v1}, {v2}, {v3}, {v4}, {v5}, {v6}};
+ScompactNG = (1/2)*Dot[Transpose[Uvec], Kmat, Vvec][[1, 1]];
+SexplicitNG = (1/2)*(u1*(k11*v1 + k12*v2 + k13*v3 + k14*v4 + k15*v5 + k16*v6) + u2*(k21*v1 + k22*v2 + k23*v3 + k24*v4 + k25*v5 + k26*v6) + u3*(k31*v1 + k32*v2 + k33*v3 + k34*v4 + k35*v5 + k36*v6) + u4*(k41*v1 + k42*v2 + k43*v3 + k44*v4 + k45*v5 + k46*v6) + u5*(k51*v1 + k52*v2 + k53*v3 + k54*v4 + k55*v5 + k56*v6) + u6*(k61*v1 + k62*v2 + k63*v3 + k64*v4 + k65*v5 + k66*v6));
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

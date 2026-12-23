@@ -1,0 +1,12 @@
+BLL = lw*(qww*lw + qwp*lp + qwm*lm) + lp*(qwp*lw + qpp*lp + qpm*lm) + lm*(qwm*lw + qpm*lp + qmm*lm);
+dw = zw - lw;
+dp = zp - lp;
+dm = zm - lm;
+BLD = lw*(qww*dw + qwp*dp + qwm*dm) + lp*(qwp*dw + qpp*dp + qpm*dm) + lm*(qwm*dw + qpm*dp + qmm*dm);
+BDD = dw*(qww*dw + qwp*dp + qwm*dm) + dp*(qwp*dw + qpp*dp + qpm*dm) + dm*(qwm*dw + qpm*dp + qmm*dm);
+BZZ = zw*(qww*zw + qwp*zp + qwm*zm) + zp*(qwp*zw + qpp*zp + qpm*zm) + zm*(qwm*zw + qpm*zp + qmm*zm);
+Spair = BLL/2;
+SAC = BLD;
+Straj = BDD/2;
+SGA = BZZ/2;
+AssertZero["ngq_step06_weighted_three_part_split", Expand[Spair + SAC + Straj - SGA]];

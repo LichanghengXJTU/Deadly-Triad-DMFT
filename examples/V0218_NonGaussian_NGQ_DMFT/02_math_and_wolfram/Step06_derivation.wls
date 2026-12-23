@@ -1,0 +1,10 @@
+DeclarePositive["qww", "qwp", "qpp", "qwm", "qpm", "qmm", "uw", "up", "um", "lw", "lp", "lm"];
+Q = {{qww, qwp, qwm}, {qwp, qpp, qpm}, {qwm, qpm, qmm}};
+U = {{uw}, {up}, {um}};
+Lam = {{lw}, {lp}, {lm}};
+UminusLam = U - Lam;
+Spair = -(1/2)*Dot[Transpose[Lam], Q, Lam][[1,1]];
+SAC = Dot[Transpose[Lam], Q, U][[1,1]];
+StrajVec = Wsum + (1/2)*Dot[Transpose[UminusLam], Q, UminusLam][[1,1]];
+SGAvec = Wsum + (1/2)*Dot[Transpose[U], Q, U][[1,1]];
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + StrajVec) - SGAvec]];

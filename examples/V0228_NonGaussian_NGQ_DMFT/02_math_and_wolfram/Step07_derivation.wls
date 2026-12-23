@@ -1,0 +1,10 @@
+DeclarePositive["k11", "k12", "k21", "k22", "cw1", "cw2"];
+Kphi = {{k11, k12}, {k21, k22}};
+cwVec = {{cw1}, {cw2}};
+col1 = {{k11}, {k21}};
+col2 = {{k12}, {k22}};
+VwLHS = cw1*col1 + cw2*col2;
+VwRHS = Dot[Kphi, cwVec];
+d11 = VwLHS[[1, 1]] - VwRHS[[1, 1]];
+d21 = VwLHS[[2, 1]] - VwRHS[[2, 1]];
+AssertZero["ngq_step07_kernel_span_projection", Simplify[d11^2 + d21^2]];

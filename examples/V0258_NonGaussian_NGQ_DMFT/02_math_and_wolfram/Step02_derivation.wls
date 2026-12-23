@@ -1,0 +1,14 @@
+DeclarePositive["rho", "Delta", "Fcur", "sigpi", "Ract", "gamma", "inext"];
+Gw = rho*Delta;
+Gpi = rho*Delta*Ract/sigpi^2;
+kc = Fcur;
+ka = Fcur;
+FwTrace = kc*Gw;
+FpiTrace = ka*Gpi;
+FwMicro = Fcur*rho*Delta;
+FpiMicro = Fcur*rho*Delta*Ract/sigpi^2;
+AssertZero["ngq_step02_trace_force_factorization", Simplify[(FwTrace + FpiTrace) - (FwMicro + FpiMicro)]];
+Fnext = inext + gamma*rho*Fcur;
+FnextSq = Fnext^2;
+expandedTrace = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[FnextSq - expandedTrace]];

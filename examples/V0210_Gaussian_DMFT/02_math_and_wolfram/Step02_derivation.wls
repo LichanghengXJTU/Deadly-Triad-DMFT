@@ -1,0 +1,18 @@
+lhsTD = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[lhsTD - rhsTD]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+Fw = rho*Delta*fstar*phi;
+Fpi = fetaIn*rho*Delta*R*psi/(sigpi^2);
+Feta = iocc + gamma*rho*fetaIn - fetaOut;
+criticDirect = cw*Bbatch*Fw;
+criticGrouped = etaw*rho*Delta*fstar*phi/Sqrt[Ndim];
+actorDirect = cpi*Bbatch*Fpi;
+actorGrouped = etapi*fetaIn*rho*Delta*R*psi/(Sqrt[Mdim]*sigpi^2);
+etaDirect = ceta*Bbatch*Feta*psip;
+etaGrouped = etaf*(iocc + gamma*rho*fetaIn - fetaOut)*psip/Sqrt[Mdim];
+scaleResidual = Expand[Bbatch*cw - Sqrt[Bbatch]*kw + criticDirect - criticGrouped + actorDirect - actorGrouped + etaDirect - etaGrouped];
+AssertZero["step02_force_and_coupling_scaling", Simplify[scaleResidual]];

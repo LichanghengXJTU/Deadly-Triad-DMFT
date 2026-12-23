@@ -1,0 +1,12 @@
+xvec = {{Dhat}, {That}};
+yvec = {{What}, {Phat}};
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Umat = {{UwD, UwP}, {UtW, UtP}};
+Qmat = {{Qww, Qwp}, {Qwp, Qpp}};
+Scompact = -(1/2)*(Dot[Transpose[xvec], Hmat, xvec][[1, 1]] - 2*Dot[Transpose[xvec], Umat, yvec][[1, 1]] + Dot[Transpose[yvec], Qmat, yvec][[1, 1]]);
+Sgrouped = -(1/2)*(HDD*Dhat^2 + 2*HDt*Dhat*That + Htt*That^2 - 2*UwD*What*Dhat - 2*UwP*Phat*Dhat - 2*UtW*What*That - 2*UtP*Phat*That + Qww*What^2 + 2*Qwp*What*Phat + Qpp*Phat^2);
+AssertZero["step05_op_grouping_identity", Expand[Scompact - Sgrouped]];
+Qraw = (Fw + Fpi + Feta)^2;
+Qsub = Qraw /. {Fw -> kc*Gw, Fpi -> ka*Gpi, Feta -> epsf};
+Qblocks = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2 + 2*kc*Gw*epsf + 2*ka*Gpi*epsf + epsf^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Expand[Qsub - Qblocks]];

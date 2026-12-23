@@ -1,0 +1,17 @@
+tdA = (wR*phiS)/Sqrt[Ndim] + gam*(wn*phiNext)/Sqrt[Ndim] - (wn*phiS)/Sqrt[Ndim];
+tdB = ((wR - wn)*phiS + gam*wn*phiNext)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdA - tdB]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kwAlt = etaw*Exp[-Log[Bbatch]/2]/Sqrt[Ndim];
+tdDelta = rReward + gam*wn*phiNext/Sqrt[Ndim] - wn*phiS/Sqrt[Ndim];
+Rgap = taupair + sigmu*xi;
+Fw = kc*rho*tdDelta*phiVec;
+Fpi = ka*rho*tdDelta*Rgap*psiVec/sigpi^2;
+scaledW = cw*Fw;
+directW = etaw*kc*rho*rReward*phiVec/(Bbatch*Sqrt[Ndim]) + etaw*kc*rho*gam*wn*phiNext*phiVec/(Bbatch*Sqrt[Ndim]*Sqrt[Ndim]) - etaw*kc*rho*wn*phiS*phiVec/(Bbatch*Sqrt[Ndim]*Sqrt[Ndim]);
+scaledPi = cpi*Fpi;
+directPi = etapi*ka*rho*tdDelta*psiVec*taupair/(Bbatch*Sqrt[Mdim]*sigpi^2) + etapi*ka*rho*tdDelta*psiVec*sigmu*xi/(Bbatch*Sqrt[Mdim]*sigpi^2);
+checkForce = (kw - kwAlt) + (scaledW - directW) + (scaledPi - directPi);
+AssertZero["step02_force_and_coupling_scaling", FullSimplify[checkForce]];

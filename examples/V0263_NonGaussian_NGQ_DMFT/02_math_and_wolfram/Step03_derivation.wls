@@ -1,0 +1,16 @@
+DeclarePositive["sigpi", "Ndim", "Mdim"];
+Rdelta = DeltaV - rV - gammaV*wV*phiNext/Sqrt[Ndim] + wV*phiCur/Sqrt[Ndim];
+Rtau = tauV - bMu - thetaMuV*psiCur/Sqrt[Mdim] + bPi + thetaPiV*psiCur/Sqrt[Mdim];
+Rtr = Fnext - iNext - gammaV*rhoV*Fcur;
+Rw = wNext - wV - (etaW/Bbatch)*rhoV*DeltaV*(1 + etaV*psiCur/Sqrt[Mdim])*phiCur/Sqrt[Ndim];
+Rpi = thetaPiNext - (1 - etaPi*lambdaV)*thetaPiV - etaPi*lambdaV*thetaMuV - (etaPi/Bbatch)*Fcur*rhoV*DeltaV*Ract*psiCur/(sigpi^2*Sqrt[Mdim]);
+Rmu = thetaMuNext - etaMu*thetaPiV - (1 - etaMu)*thetaMuV;
+Reta = etaNext - etaV - (etaF/Bbatch)*(iNext + gammaV*rhoV*(1 + etaV*psiCur/Sqrt[Mdim]) - (1 + etaV*psiNext/Sqrt[Mdim]))*psiNext/Sqrt[Mdim];
+StotLHS = XhatDelta*Rdelta + Xhattau*Rtau + Fhat*Rtr + Xhatw*Rw + Xhatpi*Rpi + Xhatmu*Rmu + Xhateta*Reta;
+SkinNGQ = XhatDelta*(DeltaV - rV) + Xhattau*(tauV - bMu + bPi) + Fhat*(Fnext - iNext - gammaV*rhoV*Fcur) + Xhatw*(wNext - wV) + Xhatpi*(thetaPiNext - (1 - etaPi*lambdaV)*thetaPiV - etaPi*lambdaV*thetaMuV) + Xhatmu*(thetaMuNext - etaMu*thetaPiV - (1 - etaMu)*thetaMuV) + Xhateta*(etaNext - etaV);
+Jphi = XhatDelta*wV - (etaW/Bbatch)*rhoV*DeltaV*(1 + etaV*psiCur/Sqrt[Mdim])*Xhatw;
+Jphip = -gammaV*XhatDelta*wV;
+Jpsi = -Xhattau*(thetaMuV - thetaPiV) - (etaPi/Bbatch)*Xhatpi*Fcur*rhoV*DeltaV*Ract/sigpi^2;
+Jpsip = -(etaF/Bbatch)*(iNext + gammaV*rhoV*(1 + etaV*psiCur/Sqrt[Mdim]) - (1 + etaV*psiNext/Sqrt[Mdim]))*Xhateta;
+SfeatNGQ = Jphi*phiCur/Sqrt[Ndim] + Jphip*phiNext/Sqrt[Ndim] + Jpsi*psiCur/Sqrt[Mdim] + Jpsip*psiNext/Sqrt[Mdim];
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

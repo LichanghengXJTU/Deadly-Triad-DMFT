@@ -1,0 +1,10 @@
+Rw = dw - Dwp - GwSum;
+Rp = dtp - DtpPair - GpSum;
+Rm = dtm - DtmPair;
+Rbp = dbp - DbpPair;
+Rbm = dbm - DbmPair;
+Spair = Lw*(Dwp + Rw) + Lp*(DtpPair + Rp) + Lm*(DtmPair + Rm) + Lbp*(DbpPair + Rbp) + Lbm*(DbmPair + Rbm);
+SAC = Lp*GpSum + Qpp;
+Straj = Lw*GwSum + Qww;
+SGA = Lw*dw + Lp*dtp + Lm*dtm + Lbp*dbp + Lbm*dbm + Qww + Qpp;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[(Spair + SAC + Straj) - SGA]];

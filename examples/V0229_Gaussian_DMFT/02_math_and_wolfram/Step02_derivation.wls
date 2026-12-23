@@ -1,0 +1,18 @@
+deltaLHS = wR*phis/Sqrt[Ndim] + gammaN*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim];
+deltaRHS = ((wR - wn)*phis + gammaN*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[deltaLHS - deltaRHS]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+kw = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+resCoupling = kw - Sqrt[Bbatch]*cw;
+FwSample = cw*rho*kc*Delta*phis;
+FwBatch = kw*rho*kc*Delta*phis/Sqrt[Bbatch];
+resW = FwBatch - FwSample;
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+FpiCoupled = cpi*rho*ka*Delta*Ract*psis/sigpi^2;
+FpiExpanded = etapi*rho*ka*Delta*Ract*psis/(Bbatch*Sqrt[Mdim]*sigpi^2);
+resPi = FpiCoupled - FpiExpanded;
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+FetaCoupled = ceta*(iCur + gammaN*rho*ka - fnext)*psisp;
+FetaExpanded = etaf*(iCur + gammaN*rho*ka - fnext)*psisp/(Bbatch*Sqrt[Mdim]);
+resEta = FetaCoupled - FetaExpanded;
+AssertZero["step02_force_and_coupling_scaling", Simplify[resCoupling + resW + resPi + resEta]];

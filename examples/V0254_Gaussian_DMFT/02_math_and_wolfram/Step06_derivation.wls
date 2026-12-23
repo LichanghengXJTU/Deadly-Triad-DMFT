@@ -1,0 +1,14 @@
+Bbatch = Bbatch;
+cw = kw/Sqrt[Bbatch];
+cpi = kpi/Sqrt[Bbatch];
+ceta = keta/Sqrt[Bbatch];
+C = {{HD, HDt, cw*KD, cpi*KD, ceta*KD}, {HDt, Ht, cw*Kt, cpi*Kt, ceta*Kt}, {cw*KD, cw*Kt, cw^2, cw*cpi, cw*ceta}, {cpi*KD, cpi*Kt, cw*cpi, cpi^2, cpi*ceta}, {ceta*KD, ceta*Kt, cw*ceta, cpi*ceta, ceta^2}};
+Cmacro = C;
+Cemp = C;
+Lam = {{LH1, LH2, LUwD, LUpD, LUeD}, {LH2, LH3, LUwt, LUpt, LUet}, {LUwD, LUwt, LQww, LQwp, LQwe}, {LUpD, LUpt, LQwp, LQpp, LQpe}, {LUeD, LUet, LQwe, LQpe, LQee}};
+y = {{dD}, {dt}, {gW}, {gP}, {gE}};
+Spair = Tr[Dot[Lam, Cmacro]];
+SAC = -1/2*Tr[Dot[Lam, Cemp]] - 1/2*Dot[Transpose[y], Cmacro, y][[1, 1]];
+StrajSum = Skin + Jq - 1/2*Tr[Dot[Lam, Cemp]];
+SGAsum = Skin + Jq - 1/2*Dot[Transpose[y], Cemp, y][[1, 1]];
+AssertZero["step06_macro_three_part_cancellation", Simplify[Spair + SAC + StrajSum - SGAsum]];

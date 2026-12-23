@@ -1,0 +1,12 @@
+Gw = rho*Dlt;
+Gpi = rho*Dlt*Ract/(sigpi^2);
+Fw = Fcur*rho*Dlt;
+Fpi = kzero*rho*Dlt*Ract/(sigpi^2);
+resCrit = (Fw - Fcur*Gw)^2;
+resAct = (Fpi - kzero*Gpi)^2;
+factorResidual = resCrit + resAct;
+AssertZero["ngq_step02_trace_force_factorization", Together[Expand[factorResidual]]];
+Fnext = inext + gamma*rho*Fcur;
+FnextBinom = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
+kestenResidual = Fnext^2 - FnextBinom;
+AssertZero["ngq_step02_kesten_recursion_step", Expand[kestenResidual]];

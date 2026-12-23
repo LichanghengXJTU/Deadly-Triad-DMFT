@@ -1,0 +1,12 @@
+Jvec = {{JD}, {Jt}, {Fw}, {Fpi}};
+Mmat = {{HDD, HDt, UwD, 0}, {HDt, Htt, 0, 0}, {UwD, 0, Qww, Qwp}, {0, 0, Qwp, Qpp}};
+Scompact = -(1/2)*Tr[Dot[Transpose[Jvec], Mmat, Jvec]];
+Sgrouped = -(1/2)*(HDD*JD^2 + Htt*Jt^2 + Qww*Fw^2 + Qpp*Fpi^2 + 2*HDt*JD*Jt + 2*Qwp*Fw*Fpi + 2*UwD*JD*Fw);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+noiseOriginal = Fw^2 + 2*Fw*Fpi + Fpi^2;
+noiseSub = noiseOriginal /. {Fw -> kc*Gw, Fpi -> ka*Gpi};
+noiseExpected = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2;
+QblockOriginal = Qww*Fw^2 + 2*Qwp*Fw*Fpi + Qpp*Fpi^2;
+QblockSub = QblockOriginal /. {Fw -> kc*Gw, Fpi -> ka*Gpi};
+QblockExpected = Qww*kc^2*Gw^2 + 2*Qwp*kc*ka*Gw*Gpi + Qpp*ka^2*Gpi^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[(noiseSub - noiseExpected) + (QblockSub - QblockExpected)]];

@@ -1,0 +1,11 @@
+v1 = a1;
+v2 = Ftr*a2;
+v3 = a3;
+v4 = a4;
+v5 = Ftr*a5;
+v6 = a6;
+V = {{v1}, {v2}, {v3}, {v4}, {v5}, {v6}};
+Kmat = {{k11, k12, k13, k14, k15, k16}, {k21, k22, k23, k24, k25, k26}, {k31, k32, k33, k34, k35, k36}, {k41, k42, k43, k44, k45, k46}, {k51, k52, k53, k54, k55, k56}, {k61, k62, k63, k64, k65, k66}};
+ScompactNG = Dot[Transpose[V], Kmat, V][[1, 1]];
+SexplicitNG = k11*v1*v1 + k12*v1*v2 + k13*v1*v3 + k14*v1*v4 + k15*v1*v5 + k16*v1*v6 + k21*v2*v1 + k22*v2*v2 + k23*v2*v3 + k24*v2*v4 + k25*v2*v5 + k26*v2*v6 + k31*v3*v1 + k32*v3*v2 + k33*v3*v3 + k34*v3*v4 + k35*v3*v5 + k36*v3*v6 + k41*v4*v1 + k42*v4*v2 + k43*v4*v3 + k44*v4*v4 + k45*v4*v5 + k46*v4*v6 + k51*v5*v1 + k52*v5*v2 + k53*v5*v3 + k54*v5*v4 + k55*v5*v5 + k56*v5*v6 + k61*v6*v1 + k62*v6*v2 + k63*v6*v3 + k64*v6*v4 + k65*v6*v5 + k66*v6*v6;
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

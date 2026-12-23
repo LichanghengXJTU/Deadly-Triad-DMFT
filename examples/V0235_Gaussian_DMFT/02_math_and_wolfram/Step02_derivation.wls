@@ -1,0 +1,13 @@
+DeclarePositive["sigpi", "sigmu", "Bbatch", "Ndim", "Mdim", "etaw", "etapi", "etaf"];
+DeltaCompact = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+DeltaProjected = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[DeltaCompact - DeltaProjected]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kpi = Sqrt[Bbatch]*cpi;
+keta = Sqrt[Bbatch]*ceta;
+factorizedForce = (kw/Sqrt[Bbatch])*rho*fetaS*Delta*phiS + (kpi/Sqrt[Bbatch])*rho*Delta*(R/sigpi^2)*psiS + (keta/Sqrt[Bbatch])*(iNext + gamma*rho*fetaS - fetaP)*psiNext;
+directForce = (etaw/(Bbatch*Sqrt[Ndim]))*rho*fetaS*Delta*phiS + (etapi/(Bbatch*Sqrt[Mdim]))*rho*Delta*R/sigpi^2*psiS + (etaf/(Bbatch*Sqrt[Mdim]))*(iNext + gamma*rho*fetaS - fetaP)*psiNext;
+AssertZero["step02_force_and_coupling_scaling", Simplify[factorizedForce - directForce]];

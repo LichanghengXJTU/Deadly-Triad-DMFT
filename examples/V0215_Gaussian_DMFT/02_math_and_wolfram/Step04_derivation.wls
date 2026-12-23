@@ -1,0 +1,15 @@
+DeclarePositive["Kvar"];
+gaussIntegral = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[gaussIntegral - Exp[(1/2)*Kvar*Jcurr^2]]];
+J1 = {{j11}, {j12}};
+J2 = {{j21}, {j22}};
+J3 = {{j31}, {j32}};
+d11 = Dot[Transpose[J1], J1][[1, 1]];
+d12 = Dot[Transpose[J1], J2][[1, 1]];
+d13 = Dot[Transpose[J1], J3][[1, 1]];
+d22 = Dot[Transpose[J2], J2][[1, 1]];
+d23 = Dot[Transpose[J2], J3][[1, 1]];
+d33 = Dot[Transpose[J3], J3][[1, 1]];
+Scompact = -(1/2)*(k11*d11 + 2*k12*d12 + 2*k13*d13 + k22*d22 + 2*k23*d23 + k33*d33);
+Sexplicit = -(1/2)*k11*(j11^2 + j12^2) - k12*(j11*j21 + j12*j22) - k13*(j11*j31 + j12*j32) - (1/2)*k22*(j21^2 + j22^2) - k23*(j21*j31 + j22*j32) - (1/2)*k33*(j31^2 + j32^2);
+AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

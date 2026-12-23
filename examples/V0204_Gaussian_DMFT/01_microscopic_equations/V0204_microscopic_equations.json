@@ -1,0 +1,114 @@
+{
+  "config_id": "V0204",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^\\pi",
+      "base_root": "theta",
+      "meaning": "target actor residual parameter vector"
+    },
+    {
+      "symbol": "\\theta_n^\\mu",
+      "base_root": "theta",
+      "meaning": "behavior actor residual parameter vector"
+    },
+    {
+      "symbol": "b_{\\pi,n}",
+      "base_root": "b",
+      "meaning": "target actor scalar mean offset"
+    },
+    {
+      "symbol": "b_{\\mu,n}",
+      "base_root": "b",
+      "meaning": "behavior actor scalar mean offset initialized at b_\\mu=0.3"
+    },
+    {
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target Gaussian policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior Gaussian policy mean field"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual projection"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "behavior-minus-target mean shift"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action residual a-m_\\pi"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "target-to-behavior Gaussian action importance ratio"
+    },
+    {
+      "symbol": "k_0(s)",
+      "base_root": "k",
+      "meaning": "frozen state multiplier weight"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standard Gaussian action noise"
+    },
+    {
+      "symbol": "q_{\\mu_n}",
+      "base_root": "q",
+      "meaning": "current behavior stationary state distribution"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic_batch_update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^B k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{\\phi(s_{n,b})}{\\sqrt{N}},k_0(s)=1+\\frac{1}{2}x_s"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target_actor_batch_update_and_offset",
+      "latex": "\\theta_{n+1}^\\pi=\\theta_n^\\pi+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^B k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}\\psi(s_{n,b})}{\\sigma_\\pi^2\\sqrt{M}}\n+\\eta_\\pi\\lambda(\\theta_n^\\mu-\\theta_n^\\pi),b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}),b_{\\pi,0}=0,\\lambda=0.05"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior_actor_tracking_and_offset",
+      "latex": "\\theta_{n+1}^\\mu=\\theta_n^\\mu+\\eta_\\mu(\\theta_n^\\pi-\\theta_n^\\mu),b_{\\mu,n+1}=b_{\\mu,n}+\\eta_\\mu(b_{\\pi,n}-b_{\\mu,n}),b_{\\mu,0}=b_\\mu=0.3,\\theta_0^\\mu=\\theta_0^\\pi=0,\\eta_\\mu=0.10"
+    },
+    {
+      "eq_id": "M4",
+      "role": "td_residual_projection_with_sampling",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma\\frac{w_n^\\top\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}},s_{n,b}\\sim q_{\\mu_n},s'_{n,b}\\sim P(\\cdot|s_{n,b},a_{n,b})"
+    },
+    {
+      "eq_id": "M5",
+      "role": "policy_mean_fields_gap_and_action_residual",
+      "latex": "m_{\\pi,n}(s)=b_{\\pi,n}+(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M},m_{\\mu,n}(s)=b_{\\mu,n}+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M},\\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),R_{n,b}=a_{n,b}\n-m_{\\pi,n}(s_{n,b})=\\tau_{n,b}+\\sigma_\\mu\\xi_{n,b}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "behavior_importance_ratio_and_action_noise",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp[-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}],\\xi_{n,b}\\sim\\mathcal{N}(0,1)"
+    }
+  ]
+}

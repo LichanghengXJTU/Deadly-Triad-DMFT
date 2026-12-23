@@ -1,0 +1,16 @@
+DeclarePositive["Ndim", "Mdim"];
+DeclarePositive["Bbatch", "sigpi"];
+tdLhs = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+tdRhs = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[tdLhs - tdRhs]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+kw = etaw/(Sqrt[Ndim]*Sqrt[Bbatch]);
+cpi = etapi/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+FwA = cw*kc*rho*DeltaVal*phi;
+FwB = etaw*kc*rho*DeltaVal*phi/(Bbatch*Sqrt[Ndim]);
+FpiA = cpi*ka*rho*DeltaVal*Rres*psi/sigpi^2;
+FpiB = etapi*ka*rho*DeltaVal*Rres*psi/(Bbatch*Sqrt[Mdim]*sigpi^2);
+FetaA = ceta*(i0 + gamma*rho*fetas - fetasp)*psip;
+FetaB = etaf*(i0 + gamma*rho*fetas - fetasp)*psip/(Bbatch*Sqrt[Mdim]);
+AssertZero["step02_force_and_coupling_scaling", FullSimplify[(kw - Sqrt[Bbatch]*cw) + (FwA - FwB) + (FpiA - FpiB) + (FetaA - FetaB)]];

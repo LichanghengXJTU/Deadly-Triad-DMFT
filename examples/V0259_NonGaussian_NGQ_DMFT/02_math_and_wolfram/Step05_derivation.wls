@@ -1,0 +1,18 @@
+Fpi1 = feta1;
+Fpi2 = feta2;
+vw = {{Fw1}, {Fw2}};
+vp = {{Fpi1}, {Fpi2}};
+ve = {{Feta1}, {Feta2}};
+QwwSum = Fw1^2 + Fw2^2;
+QwwTr = Tr[Dot[Transpose[vw], vw]];
+QppSum = feta1^2 + feta2^2;
+QppTr = Tr[Dot[Transpose[vp], vp]];
+QwpSum = Fw1*Fpi1 + Fw2*Fpi2;
+QwpTr = Tr[Dot[Transpose[vw], vp]];
+QetaetaSum = Feta1^2 + Feta2^2;
+QetaetaTr = Tr[Dot[Transpose[ve], ve]];
+QwetaSum = Fw1*Feta1 + Fw2*Feta2;
+QwetaTr = Tr[Dot[Transpose[vw], ve]];
+QpietaSum = Fpi1*Feta1 + Fpi2*Feta2;
+QpietaTr = Tr[Dot[Transpose[vp], ve]];
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(QwwSum - QwwTr) + (QppSum - QppTr) + (QwpSum - QwpTr) + (QetaetaSum - QetaetaTr) + (QwetaSum - QwetaTr) + (QpietaSum - QpietaTr)]];

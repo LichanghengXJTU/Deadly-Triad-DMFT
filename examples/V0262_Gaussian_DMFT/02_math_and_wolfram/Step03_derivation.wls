@@ -1,0 +1,18 @@
+DeclarePositive["cw", "cpi", "ceta", "gamma", "invSN", "invSM", "sigpi", "etamu", "etapilam"];
+PhiJ = Jnw*Xnw + Jnpi*Xnpi + Jnmu*Xnmu + Jneta*Xneta;
+Sw = Xhatw*(Xnextw - Xnw - cw*fvals*rho*Delta*phis);
+Spi = Xhatpi*(Xnextpi - Xnpi - (cpi*fstar*rho*Delta*Rres*psis/sigpi^2 + etapilam*(Xnmu - Xnpi)));
+Smu = Xhatmu*(Xnextmu - Xnmu - etamu*(Xnpi - Xnmu));
+Seta = Xhateta*(Xnexteta - Xneta - ceta*(iplus + gamma*rho*fvals - fvalsp)*psisp);
+SLDelta = Dhat*(Delta - rloc - gamma*Xnw*phisp*invSN + Xnw*phis*invSN);
+SLtau = tauhat*(tau - bmun + bpin - (Xnmu - Xnpi)*invSM*psis);
+SLfs = fhats*(fvals - 1 - invSM*Xneta*psis);
+SLfsp = fhat*(fvalsp - 1 - invSM*Xneta*psisp);
+SfourierLHS = PhiJ + Sw + Spi + Smu + Seta + SLDelta + SLtau + SLfs + SLfsp;
+Skin = PhiJ + Xhatw*(Xnextw - Xnw) + Xhatpi*(Xnextpi - Xnpi - etapilam*(Xnmu - Xnpi)) + Xhatmu*(Xnextmu - Xnmu - etamu*(Xnpi - Xnmu)) + Xhateta*(Xnexteta - Xneta) + Dhat*(Delta - rloc) + tauhat*(tau - bmun + bpin) + fhats*(fvals - 1) + fhat*(fvalsp - 1);
+Jphi = Dhat*Xnw*invSN - cw*fvals*rho*Delta*Xhatw;
+Jphip = -gamma*Dhat*Xnw*invSN;
+Jpsi = tauhat*(Xnpi - Xnmu)*invSM - fhats*Xneta*invSM - cpi*fstar*rho*Delta*Rres*Xhatpi/sigpi^2;
+Jpsip = -fhat*Xneta*invSM - ceta*(iplus + gamma*rho*fvals - fvalsp)*Xhateta;
+RHS = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis + Jpsip*psisp;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - RHS]];

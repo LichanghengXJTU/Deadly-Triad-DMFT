@@ -1,0 +1,12 @@
+j1 = Dhat*wField;
+j2 = -etaW*Ftr*rho*Delta*What/Bbatch;
+j3 = -gamma*Dhat*wField;
+j4 = Tauhat*thetaPi;
+j5 = -Tauhat*thetaMu;
+j6 = -etaPi*Gpi*thetaPiHat;
+Jvec = {{j1}, {j2}, {j3}, {j4}, {j5}, {j6}};
+Kmat = {{k11, k12, k13, k14, k15, k16}, {k12, k22, k23, k24, k25, k26}, {k13, k23, k33, k34, k35, k36}, {k14, k24, k34, k44, k45, k46}, {k15, k25, k35, k45, k55, k56}, {k16, k26, k36, k46, k56, k66}};
+Qmat = Dot[Transpose[Jvec], Kmat, Jvec];
+ScompactNG = (1/2)*Qmat[[1, 1]];
+SexplicitNG = (1/2)*(j1*k11*j1 + j1*k12*j2 + j1*k13*j3 + j1*k14*j4 + j1*k15*j5 + j1*k16*j6 + j2*k12*j1 + j2*k22*j2 + j2*k23*j3 + j2*k24*j4 + j2*k25*j5 + j2*k26*j6 + j3*k13*j1 + j3*k23*j2 + j3*k33*j3 + j3*k34*j4 + j3*k35*j5 + j3*k36*j6 + j4*k14*j1 + j4*k24*j2 + j4*k34*j3 + j4*k44*j4 + j4*k45*j5 + j4*k46*j6 + j5*k15*j1 + j5*k25*j2 + j5*k35*j3 + j5*k45*j4 + j5*k55*j5 + j5*k56*j6 + j6*k16*j1 + j6*k26*j2 + j6*k36*j3 + j6*k46*j4 + j6*k56*j5 + j6*k66*j6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

@@ -1,0 +1,15 @@
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Umat = {{UwD, UpiD, UmuD}, {Uwt, UpiT, UmuT}};
+Qmat = {{Qww, Qwp, Qwm}, {Qwp, Qpp, Qpm}, {Qwm, Qpm, Qmm}};
+hvec = {{eD}, {et}};
+zvec = {{zW}, {zPi}, {zMu}};
+quadH = Tr[Dot[Transpose[hvec], Hmat, hvec]];
+quadU = Tr[Dot[Transpose[zvec], Transpose[Umat], hvec]];
+quadQ = Tr[Dot[Transpose[zvec], Qmat, zvec]];
+Scompact = -(1/2)*(quadH + 2*quadU + quadQ);
+Sgrouped = -(1/2)*(HDD*eD^2 + 2*HDt*eD*et + Htt*et^2 + 2*(UwD*zW*eD + UpiD*zPi*eD + UmuD*zMu*eD + Uwt*zW*et + UpiT*zPi*et + UmuT*zMu*et) + Qww*zW^2 + 2*Qwp*zW*zPi + Qpp*zPi^2 + 2*Qwm*zW*zMu + 2*Qpm*zPi*zMu + Qmm*zMu^2);
+AssertZero["step05_op_grouping_identity", Together[Scompact - Sgrouped]];
+NoiseRaw = aWW*Fws^2 + 2*aWP*Fws*Fps + aPP*Fps^2;
+NoiseSub = NoiseRaw /. {Fws -> kc*Gw, Fps -> ka*Gp};
+NoiseExpanded = aWW*kc^2*Gw^2 + 2*aWP*kc*ka*Gw*Gp + aPP*ka^2*Gp^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Together[NoiseSub - NoiseExpanded]];

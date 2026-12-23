@@ -1,0 +1,15 @@
+DeclarePositive["w1","w2","w3"];
+Wtot = w1+w2+w3;
+zbarNext = (w1*(z1+d1)+w2*(z2+d2)+w3*(z3+d3))/Wtot;
+zbarPlusDbar = (w1*z1+w2*z2+w3*z3)/Wtot + (w1*d1+w2*d2+w3*d3)/Wtot;
+AssertZero["ngq_step10_frechet_mean_evolution", Simplify[Expand[zbarNext - zbarPlusDbar]]];
+Szz = {{s11,s12},{s12,s22}};
+Sdd = {{d11,d12},{d12,d22}};
+Cng = {{c11,c12},{c21,c22}};
+CngT = Transpose[Cng];
+bigCov = {{s11,s12,c11,c12},{s12,s22,c21,c22},{c11,c21,d11,d12},{c12,c22,d12,d22}};
+Sel = {{1,0,1,0},{0,1,0,1}};
+covLift = Dot[Sel,bigCov,Transpose[Sel]];
+covTerms = Szz + Cng + CngT + Sdd;
+covDiff = covLift - covTerms;
+AssertZero["ngq_step10_frechet_cov_evolution", Simplify[Tr[Dot[Transpose[covDiff],covDiff]]]];

@@ -1,0 +1,13 @@
+DeclarePositive["Ndim", "Mdim", "hatw", "hatp", "kc1", "kc2", "ka1", "ka2"];
+j1 = {{j1w0}, {j1w1}, {j1p0}, {j1p1}, {j1m0}, {j1m1}};
+j2 = {{j2w0}, {j2w1}, {j2p0}, {j2p1}, {j2m0}, {j2m1}};
+Lvec = {{Lw0}, {Lw1}, {Lp0}, {Lp1}, {Lm0}, {Lm1}};
+Jsum = j1 + j2;
+diff = Lvec - Jsum;
+Spair = -(1/2)*Dot[Transpose[Lvec], Lvec][[1,1]];
+SAC = (1/2)*Dot[Transpose[diff], diff][[1,1]];
+q1 = (kc1*hatw/Sqrt[Ndim] + ka1*hatp/Sqrt[Mdim])^2;
+q2 = (kc2*hatw/Sqrt[Ndim] + ka2*hatp/Sqrt[Mdim])^2;
+Straj = Dot[Transpose[Lvec], j1][[1,1]] + Dot[Transpose[Lvec], j2][[1,1]] + q1 + q2;
+SGA = (1/2)*Dot[Transpose[j1], Jsum][[1,1]] + (1/2)*Dot[Transpose[j2], Jsum][[1,1]] + q1 + q2;
+AssertZero["ngq_step06_weighted_three_part_split", Simplify[Spair + SAC + Straj - SGA]];

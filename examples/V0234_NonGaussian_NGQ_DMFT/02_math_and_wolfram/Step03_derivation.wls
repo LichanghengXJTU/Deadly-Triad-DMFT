@@ -1,0 +1,5 @@
+Ifac = I;
+StotLHS = Ifac*(tauhat*(tauval - bmu + bpi) + tauhat*dpsidiff + Delhat*(DelVal - rew) + Delhat*(wPhiCur - gamma*wPhiNext) + Fhat*(Fnext - inext - gamma*rho*Fcur) + xhatw*(wnext - wcur) - (etaw/Bdim)*Fcur*rho*DelVal*xhatwPhi + xhatpi*(thpiNext - (1 - etapi*lam)*thpi - etapi*lam*thmu) - (etapi/Bdim)*fetaCur*rho*DelVal*Ract/sigpisq*xhatpiPsi + xhatmu*(thmuNext - etamu*thpi - (1 - etamu)*thmu) + xhateta*(etaNext - etaCur) - (etaf/Bdim)*(inext + gamma*rho*fetaCur - fetaNext)*xhatetaPsiNext);
+SkinNGQ = Ifac*(tauhat*(tauval - bmu + bpi) + Delhat*(DelVal - rew) + Fhat*(Fnext - inext - gamma*rho*Fcur) + xhatw*(wnext - wcur) + xhatpi*(thpiNext - (1 - etapi*lam)*thpi - etapi*lam*thmu) + xhatmu*(thmuNext - etamu*thpi - (1 - etamu)*thmu) + xhateta*(etaNext - etaCur));
+SfeatNGQ = Ifac*(tauhat*dpsidiff + Delhat*(wPhiCur - gamma*wPhiNext) - (etaw/Bdim)*Fcur*rho*DelVal*xhatwPhi - (etapi/Bdim)*fetaCur*rho*DelVal*Ract/sigpisq*xhatpiPsi - (etaf/Bdim)*(inext + gamma*rho*fetaCur - fetaNext)*xhatetaPsiNext);
+AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

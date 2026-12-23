@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Aggregate every certified experimental condition (198 configurations x 104 conditions) into the
+Aggregate every certified experimental condition (264 configurations x 104 conditions) into the
 statistics reported in the top-level README.
 
 Reads   examples/<Vxxxx>_*/04_compute_and_curves/results/<Vxxxx>_macro_micro_averaged_curves.json.gz
-Writes  data/v0001_v0198_suite_summary.csv   (one row per configuration x suite)
+Writes  data/v0001_v0264_suite_summary.csv   (one row per configuration x suite)
 Prints  the README tables: valid-window accuracy by route and by suite, and the
         predictability-horizon comparison (t <= T_max versus t > T_max).
 
@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = REPO_ROOT / "examples"
-OUT_CSV = REPO_ROOT / "data" / "v0001_v0198_suite_summary.csv"
+OUT_CSV = REPO_ROOT / "data" / "v0001_v0264_suite_summary.csv"
 SUITES = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
 
 

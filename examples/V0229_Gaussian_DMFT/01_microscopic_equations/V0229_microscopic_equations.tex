@@ -1,0 +1,25 @@
+% V0229 Certified Microscopic RL Equation System (7 Equations)
+% M1: Critic parameter vector batch update w_{n+1} with 1/sqrt(N) scaling and exact occupancy multiplier f_n^*
+w_{n+1}=w_n+\frac{\eta_w}{B\sqrt{N}}\sum_{b=1}^B\rho_{n,b}f_n^*(s_{n,b})\Delta_{n,b}\phi(s_{n,b}),\quad f_n^*(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)}
+
+% M2: Target actor parameter vector batch update theta_{n+1}^pi with 1/sigma_pi^2 and 1/sqrt(M) scaling, plus offset b_{pi,n}
+\theta_{n+1}^\pi=\theta_n^\pi+\frac{\eta_\pi}{B\sqrt{M}}\sum_{b=1}^B\rho_{n,b}f_{\eta,n}(s_{n,b})\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\psi(s_{n,b})
++\eta_\pi\lambda(\theta_n^\mu-\theta_n^\pi),\quad b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\quad b_{\pi,0}=0,\quad \lambda=0.05
+
+% M3: Behavior policy parameter vector update theta_{n+1}^mu and offset b_{mu,n}
+\theta_{n+1}^\mu=\theta_n^\mu+\eta_\mu(\theta_n^\pi-\theta_n^\mu),\quad b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n}),\quad b_{\mu,0}=b_\mu=0.3,\quad \eta_\mu=0.10
+
+% M4: Learned emphatic state-multiplier update eta_{n+1} with explicit f_{eta,n}=1+eta_n^T psi/sqrt(M)
+\eta_{n+1}=\eta_n+\frac{\eta_f}{B\sqrt{M}}\sum_{b=1}^B\left(i_n(s'_{n,b})
++\gamma\rho_{n,b}f_{\eta,n}(s_{n,b})-f_{\eta,n}(s'_{n,b})\right)\psi(s'_{n,b}),\quad f_{\eta,n}(s)=1+\frac{\eta_n^\top\psi(s)}{\sqrt{M}},\quad i_n(s)=\frac{1-\gamma}{S q_{\mu_n}(s)}
+
+% M5: One-step high-dimensional TD residual projection Delta_{n,b} with explicit 1/sqrt(N) phi scaling and M sampling law
+\Delta_{n,b}=r(s_{n,b},a_{n,b})+\frac{\gamma w_n^\top\phi(s_{n,b+1})}{\sqrt{N}}
+-\frac{w_n^\top\phi(s_{n,b})}{\sqrt{N}},\quad a_{n,b}\sim\mu_n(\cdot\mid s_{n,b}),\ s_{n,b+1}\sim P(\cdot\mid s_{n,b},a_{n,b}),\ s_{n+1,1}=s_{n,B+1}
+
+% M6: Policy fields m_pi,m_mu, unique gap tau=m_mu-m_pi, and target action residual R=a-m_pi
+m_{\pi,n}(s)=b_{\pi,n}+\frac{(\theta_n^\pi)^\top\psi(s)}{\sqrt{M}},\quad m_{\mu,n}(s)=b_{\mu,n}+\frac{(\theta_n^\mu)^\top\psi(s)}{\sqrt{M}},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})
+-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})
+
+% M7: Off-policy action importance sampling ratio rho for Gaussian behavior D with pre-update pi_n and mu_n
+\rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right)

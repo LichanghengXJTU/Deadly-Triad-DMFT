@@ -1,0 +1,17 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "sigmu"];
+lhsTD = (wR*phis)/Sqrt[Ndim] + gamma*(wn*phisp)/Sqrt[Ndim] - (wn*phis)/Sqrt[Ndim];
+rhsTD = ((wR - wn)*phis + gamma*wn*phisp)/Sqrt[Ndim];
+AssertZero["step02_td_residual_decomp", Simplify[lhsTD - rhsTD]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cp = etap/(Bbatch*Sqrt[Mdim]);
+ceta = etaf/(Bbatch*Sqrt[Mdim]);
+kw = Sqrt[Bbatch]*cw;
+kwAlt = etaw/(Sqrt[Bbatch]*Sqrt[Ndim]);
+criticBatchLHS = cw*(Bbatch*fetaS*rho*Deltaval*phis);
+criticBatchRHS = kw*Sqrt[Bbatch]*fetaS*rho*Deltaval*phis;
+actorBatchLHS = cp*(Bbatch*fstar*rho*Deltaval*Ract*psi/sigpi^2);
+actorBatchRHS = (etap/Sqrt[Mdim])*(fstar*rho*Deltaval*(Ract/sigpi^2)*psi);
+etaBatchLHS = ceta*(Bbatch*(incur + gamma*rho*fetaS - fetaSp)*psiSp);
+etaBatchRHS = (etaf/Sqrt[Mdim])*(incur*psiSp + gamma*rho*fetaS*psiSp - fetaSp*psiSp);
+resScale = (kw - kwAlt)^2 + (criticBatchLHS - criticBatchRHS)^2 + (actorBatchLHS - actorBatchRHS)^2 + (etaBatchLHS - etaBatchRHS)^2;
+AssertZero["step02_force_and_coupling_scaling", FullSimplify[resScale]];

@@ -1,0 +1,16 @@
+DeclarePositive["Bbatch", "Ndim", "Mdim", "sigpi"];
+feta = 1 + etaV*psiCur/Sqrt[Mdim];
+fetaNext = 1 + etaV*psiNext/Sqrt[Mdim];
+Fpi = FtraceV;
+Fw = feta;
+Feta = iNext + gammaV*rhoV*feta - fetaNext;
+Fmu = 0;
+kc = feta;
+ka = Fpi;
+Qww = Fw*Fw;
+Qpp = Fpi*Fpi;
+Qwp = Fw*Fpi;
+Qetaeta = Feta*Feta;
+Qweta = Fw*Feta;
+Qpieta = Fpi*Feta;
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[(Qww - kc^2)^2 + (Qpp - ka^2)^2 + (Qwp - kc*ka)^2 + (Qetaeta - Feta^2)^2 + (Qweta - Fw*Feta)^2 + (Qpieta - Fpi*Feta)^2 + (Qww - feta^2)^2 + (Qpp - FtraceV^2)^2 + (Qwp - feta*FtraceV)^2 + (Qetaeta - (iNext + gammaV*rhoV*feta - fetaNext)^2)^2 + (Qweta - feta*(iNext + gammaV*rhoV*feta - fetaNext))^2 + (Qpieta - FtraceV*(iNext + gammaV*rhoV*feta - fetaNext))^2]];

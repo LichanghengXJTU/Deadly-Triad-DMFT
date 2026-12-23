@@ -1,0 +1,18 @@
+kc = feta;
+ka = Ftrace;
+Fw = kc*Wbase;
+Fpi = ka*Pbase;
+Qww = kc^2*Wbase^2;
+Qpp = ka^2*Pbase^2;
+Qwp = kc*ka*Wbase*Pbase;
+Qetaeta = Feta^2;
+Qweta = Fw*Feta;
+Qpieta = Fpi*Feta;
+Vwp = {{Fw}, {Fpi}};
+Gwp = Dot[Vwp, Transpose[Vwp]];
+Vwe = {{Fw}, {Feta}};
+Gwe = Dot[Vwe, Transpose[Vwe]];
+Vpe = {{Fpi}, {Feta}};
+Gpe = Dot[Vpe, Transpose[Vpe]];
+Residual = (Tr[Gwp] - (Qww + Qpp)) + 2*(Gwp[[1, 2]] - Qwp) + (Tr[Gwe] - (Qww + Qetaeta)) + 2*(Gwe[[1, 2]] - Qweta) + (Tr[Gpe] - (Qpp + Qetaeta)) + 2*(Gpe[[1, 2]] - Qpieta);
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[Residual]];

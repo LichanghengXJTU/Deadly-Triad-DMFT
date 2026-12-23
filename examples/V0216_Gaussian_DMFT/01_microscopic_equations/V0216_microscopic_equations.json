@@ -1,0 +1,154 @@
+{
+  "config_id": "V0216",
+  "dmft_route": "GAUSSIAN_10_STEP",
+  "active_sectors": [
+    "w",
+    "theta_pi",
+    "theta_mu"
+  ],
+  "equation_count": 6,
+  "new_subscripted_symbols": [
+    {
+      "symbol": "w_n",
+      "base_root": "w",
+      "meaning": "Critic parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^{\\pi}",
+      "base_root": "theta",
+      "meaning": "Target actor residual parameter vector at outer step n"
+    },
+    {
+      "symbol": "\\theta_n^{\\mu}",
+      "base_root": "theta",
+      "meaning": "Behavior policy residual parameter vector at outer step n"
+    },
+    {
+      "symbol": "b_{\\pi,n}",
+      "base_root": "b",
+      "meaning": "Target actor deterministic mean offset at outer step n"
+    },
+    {
+      "symbol": "b_{\\mu,n}",
+      "base_root": "b",
+      "meaning": "Behavior policy deterministic mean offset at outer step n"
+    },
+    {
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "One-step high-dimensional TD residual at batch n, step b"
+    },
+    {
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "Off-policy action importance sampling ratio"
+    },
+    {
+      "symbol": "m_{\\pi,n}",
+      "base_root": "m",
+      "meaning": "Target actor policy mean field"
+    },
+    {
+      "symbol": "m_{\\mu,n}",
+      "base_root": "m",
+      "meaning": "Behavior policy mean field"
+    },
+    {
+      "symbol": "\\tau_{n,b}",
+      "base_root": "tau",
+      "meaning": "Policy mean gap m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "Target action residual a_{n,b} - m_{\\pi,n}(s_{n,b})"
+    },
+    {
+      "symbol": "L_{n,b}",
+      "base_root": "L",
+      "meaning": "Gaussian likelihood ratio between target and behavior action densities"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "Markov state at batch n, step b"
+    },
+    {
+      "symbol": "s'_{n,b}",
+      "base_root": "s",
+      "meaning": "Next state sampled under the induced behavior kernel at batch n, step b"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "Unit-scale Gaussian action noise under behavior policy"
+    },
+    {
+      "symbol": "\\sigma_\\pi",
+      "base_root": "sigma",
+      "meaning": "Target actor policy standard deviation"
+    },
+    {
+      "symbol": "\\sigma_\\mu",
+      "base_root": "sigma",
+      "meaning": "Behavior policy standard deviation"
+    },
+    {
+      "symbol": "\\eta_w",
+      "base_root": "eta",
+      "meaning": "Critic learning rate"
+    },
+    {
+      "symbol": "\\eta_\\pi",
+      "base_root": "eta",
+      "meaning": "Target actor learning rate"
+    },
+    {
+      "symbol": "\\eta_\\mu",
+      "base_root": "eta",
+      "meaning": "Behavior policy coupling learning rate"
+    },
+    {
+      "symbol": "k_0(s_{n,b})",
+      "base_root": "k",
+      "meaning": "Frozen actor state multiplier 1 + 0.5 x_{s_{n,b}}"
+    },
+    {
+      "symbol": "q_{\\mu_n}(s)",
+      "base_root": "q",
+      "meaning": "Dynamic per-step state density induced by current behavior kernel P_{\\mu_n}"
+    }
+  ],
+  "equations": [
+    {
+      "eq_id": "M1",
+      "role": "critic_batch_update",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\phi(s_{n,b})"
+    },
+    {
+      "eq_id": "M2",
+      "role": "target_actor_batch_update_with_sync_offset",
+      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\psi(s_{n,b})+\\eta_\\pi\\lambda(\\theta_n^{\\mu}-\\theta_n^{\\pi}),\\quad b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}),\\ b_{\\pi,0}=0"
+    },
+    {
+      "eq_id": "M3",
+      "role": "behavior_policy_update",
+      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu}+\\eta_\\mu(\\theta_n^{\\pi}-\\theta_n^{\\mu}),\\quad b_{\\mu,n+1}=b_{\\mu,n}+\\eta_\\mu(b_{\\pi,n}-b_{\\mu,n}),\\ b_{\\mu,0}=b_\\mu=0.3"
+    },
+    {
+      "eq_id": "M4",
+      "role": "td_residual_and_sampling",
+      "latex": "\\Delta_{n,b}=r(s_{n,b},a_{n,b})+\\gamma\\frac{w_n^\\top\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}},\\quad s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b}),\\ P_{\\mu_n}(s'\\mid s)=\\sum_a\\mu_n(a\\mid s)P(s'\\mid s,a),\\ s_{n+1,1}=s_{n,B+1},\\ q_{\\mu_n}\\ \\text{dynamic per step}"
+    },
+    {
+      "eq_id": "M5",
+      "role": "policy_fields_gap_and_action_residual",
+      "latex": "m_{\\pi,n}(s)=b_{\\pi,n}+\\frac{(\\theta_n^{\\pi})^\\top\\psi(s)}{\\sqrt{M}},\\quad m_{\\mu,n}(s)=b_{\\mu,n}+\\frac{(\\theta_n^{\\mu})^\\top\\psi(s)}{\\sqrt{M}},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})=\\tau_{n,b}+\\sigma_\\mu\\xi_{n,b}"
+    },
+    {
+      "eq_id": "M6",
+      "role": "off_policy_importance_ratio",
+      "latex": "L_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right),\\quad \\rho_{n,b}=\\frac{\\pi_n(a_{n,b}\\mid s_{n,b})}{\\mu_n(a_{n,b}\\mid s_{n,b})}=L_{n,b}"
+    }
+  ]
+}

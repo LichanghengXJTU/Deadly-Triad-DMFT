@@ -1,0 +1,10 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "Fcur", "rho", "Delta", "Ract", "etaw", "etap", "kzero", "gamma"];
+g1 = (DeltaHat*wCur - etaw*kzero*rho*Delta*wHat/Bbatch)/Sqrt[Ndim];
+g2 = -gamma*DeltaHat*wCur/Sqrt[Ndim];
+g3 = tauHat*(thetaPi - thetaMu)/Sqrt[Mdim];
+g4 = -etap*Fcur*rho*Delta*Ract*thetaHat/(Bbatch*Sqrt[Mdim]*sigpi^2);
+g5 = xcur*g1 + xnext*g2;
+g6 = xcur*g3 + xnext*g4;
+ScompactNG = (1/2)*(g1 + g2 + g3 + g4 + g5 + g6)*(g1 + g2 + g3 + g4 + g5 + g6);
+SexplicitNG = (1/2)*(g1*g1 + g1*g2 + g1*g3 + g1*g4 + g1*g5 + g1*g6 + g2*g1 + g2*g2 + g2*g3 + g2*g4 + g2*g5 + g2*g6 + g3*g1 + g3*g2 + g3*g3 + g3*g4 + g3*g5 + g3*g6 + g4*g1 + g4*g2 + g4*g3 + g4*g4 + g4*g5 + g4*g6 + g5*g1 + g5*g2 + g5*g3 + g5*g4 + g5*g5 + g5*g6 + g6*g1 + g6*g2 + g6*g3 + g6*g4 + g6*g5 + g6*g6);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

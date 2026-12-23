@@ -1,0 +1,13 @@
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi2"];
+p1 = Dhat*w;
+p2 = -(etaW/Bbatch)*fstar*rho*Delt*what;
+p3 = -gam*Dhat*w;
+q1 = -tauhat*thetaMu;
+q2 = tauhat*thetaPi;
+q3 = -(etaPi/(Bbatch*sigpi2))*Ftr*rho*Delt*Ract*hatThPi;
+dSS = deltaSS;
+dSP = deltaSP;
+dSPSP = deltaSPSP;
+ScompactNG = (1/Ndim)*((1 + xs*xs + dSS)*(p1 + p2)^2 + 2*(1 + xs*xsp + dSP)*(p1 + p2)*p3 + (1 + xsp*xsp + dSPSP)*p3^2) + (1/Mdim)*(1 + xs*xs + dSS)*(q1 + q2 + q3)^2;
+SexplicitNG = (1/Ndim)*(p1^2 + p1^2*xs^2 + p1^2*dSS + 2*p1*p2 + 2*p1*p2*xs^2 + 2*p1*p2*dSS + p2^2 + p2^2*xs^2 + p2^2*dSS + 2*p1*p3 + 2*p1*p3*xs*xsp + 2*p1*p3*dSP + 2*p2*p3 + 2*p2*p3*xs*xsp + 2*p2*p3*dSP + p3^2 + p3^2*xsp^2 + p3^2*dSPSP) + (1/Mdim)*(q1^2 + q1^2*xs^2 + q1^2*dSS + 2*q1*q2 + 2*q1*q2*xs^2 + 2*q1*q2*dSS + 2*q1*q3 + 2*q1*q3*xs^2 + 2*q1*q3*dSS + q2^2 + q2^2*xs^2 + q2^2*dSS + 2*q2*q3 + 2*q2*q3*xs^2 + 2*q2*q3*dSS + q3^2 + q3^2*xs^2 + q3^2*dSS);
+AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

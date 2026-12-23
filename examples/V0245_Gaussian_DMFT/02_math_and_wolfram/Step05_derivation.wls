@@ -1,0 +1,13 @@
+Avec = {{ad}, {at}};
+Cvec = {{cw}, {cp}};
+Hmat = {{HDD, HDt}, {HDt, Htt}};
+Umat = {{UwD, Uwt}, {UpD, Upt}};
+Qmat = {{Qww, Qwp}, {Qwp, Qpp}};
+Scompact = -(1/2)*(Dot[Transpose[Avec], Hmat, Avec] + 2*Dot[Transpose[Cvec], Umat, Avec] + Dot[Transpose[Cvec], Qmat, Cvec]);
+Sgrouped = -(1/2)*(ad^2*HDD + 2*ad*at*HDt + at^2*Htt + 2*cw*(ad*UwD + at*Uwt) + 2*cp*(ad*UpD + at*Upt) + cw^2*Qww + 2*cw*cp*Qwp + cp^2*Qpp);
+AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
+Fvec = {{kc*Gw}, {ka*Gpi}};
+Qkernel = {{1, 1}, {1, 1}};
+QmatrixForm = Dot[Transpose[Fvec], Qkernel, Fvec][[1, 1]];
+QblocksForm = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2;
+AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[QmatrixForm - QblocksForm]];
