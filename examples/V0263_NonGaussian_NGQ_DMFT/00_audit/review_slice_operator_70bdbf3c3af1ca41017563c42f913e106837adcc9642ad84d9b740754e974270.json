@@ -1,0 +1,66 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "70bdbf3c3af1ca41017563c42f913e106837adcc9642ad84d9b740754e974270",
+  "review": {
+    "config_id": "V0263",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the one-sample TD critic force f_eta(s)*rho*delta*phi(s) and its synchronous equal-weight mean over all T-rollout transitions."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the trace-weighted Gaussian score F_t*rho*delta*(a-m_pi)/0.8^2, the lambda pull, and use of the pre-update target/behavior pair; the offset score omission is recorded below."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked that D behavior tracks the old target parameter at rate 0.1, initializes the offset to 0.3, and is tracking rather than the behavior-1 mixture."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked that the first T transition uses F=i(s_1), each recursion is F_next=i(s')+gamma*rho*F, and every path and fresh batch resets the trace."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked that eta accumulates successor-feature weights psi(s') with multiplier arguments f(s) and f(s'); the fixed-baseline mismatch is recorded below."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked that the TD residual r+0.995*V(s')-V(s) uses the same sampled successor and reward as all other forces."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the policy means, the gap tau=m_mu-m_pi, and the residual R=a-m_pi in the active D branch."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked rho=(1/0.8)*exp(-(a-m_pi)^2/(2*0.8^2)+(a-m_mu)^2/2), which matches the stated Gaussian ratio and signs."
+      },
+      {
+        "unit": "M9",
+        "checked": "Checked i(s)=0.005/(128*q(s)), uniform initial-state draws, behavior action draws, successor interest indexing, and successor recursion."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked v2 expansion, unique IDs and contrast references, separate R/Q fields, S6 eta and S7 width/kernel/seed overrides, 104 cells, positive horizons divisible by batch_B, and the 1000 return-eval constraint."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M7 makes m_pi=b_pi+theta_pi^T psi/sqrt(M), so the Gaussian score derivative with respect to b_pi is R/sigma_pi^2. In CUDA the offset can only be carried by the constant feature coordinate j=0 (initialized as beta[0]=0.3; otherwise even the stated b_mu initial value is absent). The active force puts F*rho*delta*R/0.8^2 into o.actor, and dtheta += stored[2][s]*psi[s,j] includes j=0 with psi_0=1. Thus a one-transition batch with nonzero F, rho, delta and R updates that offset by eta_pi*F*rho*delta*R/sigma_pi^2 plus pull, whereas the displayed b_pi update has only pull.",
+        "correction": "Add the missing offset score to the b_pi update: + eta_pi/B sum_b F_{n,b} rho_{n,b} Delta_{n,b} R_{n,b}/sigma_pi^2."
+      },
+      {
+        "unit": "M5",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s)=1+\\eta_n^\\top\\psi(s)/\\sqrt{M}",
+        "contradiction": "The original multiplier rule and active CUDA use psi^T eta, not 1+psi^T eta. In the sampling==2 branch CUDA sets f=0 and accumulates f+=psi*eta before assigning z.f=f, with no additive 1, and it updates every eta coordinate including any coordinate supplying the constant feature. The micro definition fixes an extra 1 forever. After one nontrivial batch with nonzero mean W=i(s')+gamma*rho*f(s)-f(s'), CUDA changes the constant eta coordinate by eta_f*mean(W), shifting next-batch f(s) by eta_f*mean(W) in addition to the feature updates; the micro baseline remains fixed at 1. If there is no constant feature coordinate, the same expression already differs by 1 at the first batch.",
+        "correction": "Use f_{eta,n}(s)=eta_n^T psi(s)/sqrt(M), with the constant baseline carried as an ordinary initialized feature coordinate of eta and updated; remove the fixed 1+."
+      }
+    ]
+  }
+}

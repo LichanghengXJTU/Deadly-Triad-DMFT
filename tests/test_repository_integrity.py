@@ -132,7 +132,12 @@ class TestDeadlyTriadDMFTRepository(unittest.TestCase):
         for d in ex_dirs:
             cid = d.name.split("_", 1)[0]
             mf = json.loads((d / "00_audit" / "workflow_run_manifest.json").read_text(encoding="utf-8"))
-            self.assertTrue(mf["all_gatekeepers_passed"], f"{cid} gatekeepers not marked passed")
+            if "review_status" in mf:
+                from core.manual_review import verify_tracked
+                verify_tracked(d)
+                self.assertNotIn("accuracy_alert", mf)
+                self.assertTrue(mf["supervisor"]["digest"])
+            self.assertIs(mf["all_gatekeepers_passed"], True, f"{cid} gatekeepers not marked passed")
             self.assertTrue(mf["zero_memory_sharing_enforced"], f"{cid} isolation flag false")
             self.assertTrue((d / "05_pdf_derivation" / f"{cid}_DMFT_Derivation_Conclusions.pdf").exists())
             self.assertTrue((d / "04_compute_and_curves" / "results" / f"{cid}_macro_vs_micro_verification.png").exists())

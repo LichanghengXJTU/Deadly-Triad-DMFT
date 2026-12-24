@@ -1,0 +1,113 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "aed87f119c3bb75ea9a8330703415eb08cf2d08092d4ed800c4ee9d28c8f46e1",
+  "review": {
+    "config_id": "V0245",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the TD residual sign, k_0(s)=1+0.5x_s, and eta_w/(B sqrt(N)) averaging of the critic force over frozen T transitions."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor score force rho*delta*R/sigma_pi^2, the round-start proximal pull, and the offset tracking; the constant-feature contribution combines additively with b_pi, so the separate offset recursion is not a missing-force contradiction."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked the single-Gaussian behavior D, eta_mu=0.10 tracking toward theta_pi, and synchronized b_mu tracking from initial offset 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked delta=r+gamma*w.phi(s')/sqrt(N)-w.phi(s)/sqrt(N), p0 reset at each batch, sequential successor chaining, and frozen round-start controls."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked that m_pi, m_mu, tau=m_mu-m_pi, and R=a-m_pi=tau+sigma_mu*xi all use the pre-update fields."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked rho=(sigma_mu/sigma_pi)*exp[-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2)] and its behavior-D Gaussian specialization."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the T path law with B transitions and B+1 reset-chain states, N+2M parameter response dimension, rho exponent split, K tracking, and conservation of the reset marginals."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked update and local-field delta signs, c_w and c_pi scalings, the k_0 critic and unit actor multipliers, and the N+2M+2 plus 2B constraint count."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the phi, phi-prime and psi Fourier current signs, 2*pi scalar normalization, terminal-state and parameter terms, and consistency with the WLS declarations."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked d_phi=d_psi=-i, A_z=-i times the Step03 currents, the negative-half Gram action, inclusion of both visited states in A_phi, and the Coq/Lean identities."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the alpha-beta grouping, both mixed cross terms, B and k_c/k_a factors, Q^(1) versus Q^(B), and K tracking under T sampling."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked symmetric-K re-expansion, the B factor in Q, the three-part saddle cancellation, and the zero-residual WLS identity."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked causal support for m<=n and m>n, the six saddle variations, zero-source response identities, and the K_blk kernel projection."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine (delta,tau) covariance blocks, 2x2 inverse and Gaussian completion, singular-covariance guard, conditional batch covariance, and K-coupled zero theta_mu noise."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the rho^2 moment with h=2*sigma_mu^2-sigma_pi^2, tilted Gaussian mean and covariance, Wick degree-four term, and the h>2*C_tautau domain."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the charge operator, U_w=Phi and U_pi/U_mu=Psi, L versus I+A, the C_XG/C_GG covariance identity, Jacobian J, and final Gram projection."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked that the Coq and Lean master conjunctions cover Step01 through Step10 with T sampling, behavior-D tracking, and the final charge/projection identities."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active T/TD/D rollout reset, frozen old-state controls, k_0, rho, delta, R/sigma_pi^2, 1/B averaging, synchronous updates, gap variance, and finite-failure recording."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked old-policy edge marks, K_blk with roles phi, psi, psi, ordered same-edge and cross-edge moments, pre-batch bidirectional tracking, gap covariance, and the next-batch reset law."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked grid expansion and runner cuts; reproduced the finite 1e200 charge-norm overflow, the (last_common, inf) tie choosing a later pole, and the omitted innate_gauss_pole predicate."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For finite c=(1e200,0,...) and positive Gram K=I+J, where J is all ones, sqrt(c^T(K-11^T)c)=sqrt(c^Tc)=1e200 is finite, but forming the quadratic first gives 1e400, overflows to inf, and triggers rejection as an invalid Gram mean norm.",
+        "correction": "Scale c by max(abs(c)) before forming the Gram quadratic, check the scaled quadratic, compute bulk as scale*sqrt(max(0, scaled_quadratic)), and combine it with sum(c)+offset using hypot while still rejecting nonfinite inputs."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bounds.append((last_common, math.inf, \"complete\" if last_common == horizon else \"truncated\"))",
+        "contradiction": "With batch=10, last_common=10, horizon>10 and macro_pole_cross_t=15, the pole candidate (10,15) sorts before the boundary candidate (10,inf) by pair[:2], so a Gaussian pole is reported even though the common curve became truncated at 10 before the pole at 15.",
+        "correction": "Use last_common instead of math.inf as the second tuple coordinate for the complete/truncated boundary."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and both dynamic and macro pole cross times None is treated by the comparison window as an innate pole and classified INNATE_NARROW_MU_POLE, yet has_finite_window_or_pole returns False and excludes it from super_or_pole_sub and pole summaries.",
+        "correction": "Include row.get('innate_gauss_pole', False) in the return expression of has_finite_window_or_pole."
+      }
+    ]
+  }
+}

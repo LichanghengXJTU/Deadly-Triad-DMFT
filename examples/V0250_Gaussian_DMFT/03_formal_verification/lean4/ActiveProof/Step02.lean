@@ -1,57 +1,62 @@
 import DMFTFoundations
 
 noncomputable section
-
 namespace V0250Cert
-
 open DMFTFoundations
 
+-- Condition on the sampled batch. Critic exact, actor unit, sampling t.
 theorem v0250_step02_dirac_embedding_and_td_decomp
-    {Y1 Y2 : Type*} (t1 : Y1) (t2 : Y1 → Y2) (G : Y1 → Y2 → ℝ)
-    (N M B : ℕ) (hN : 0 < N) (hM : 0 < M) (hB : 0 < B)
-    (gamma etaw etapi sig_pi rho Delta R_act fstar : ℝ)
-    (hsig : 0 < sig_pi)
-    (phi : ℕ → Vec) (w w_R : Vec) (s s_next : ℕ)
-    (b_pi b_mu : ℝ) (theta_pi theta_mu : Vec) (psi : ℕ → Vec) (s_tau : ℕ) :
-    (dirac_eval t1 (fun y1 => dirac_eval (t2 y1) (fun y2 => G y1 y2)) = G t1 (t2 t1)) ∧
-    (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
-      (Real.sqrt (N : ℝ))⁻¹ *
-        (dot N (fun j => w_R j - w j) (phi s) +
-          gamma * dot N w (phi s_next))) ∧
-    ((b_mu - b_pi) +
-        (Real.sqrt (M : ℝ))⁻¹ * dot M (fun j => theta_mu j - theta_pi j) (psi s_tau) =
-      (b_mu - b_pi) +
-        dot M (fun j => theta_mu j - theta_pi j) (psi s_tau) / Real.sqrt (M : ℝ)) ∧
-    (etapi * force_pi sig_pi rho Delta R_act =
-      etapi * rho * Delta * R_act / (sig_pi ^ 2)) ∧
-    ((B : ℝ) *
-        (((etaw / ((B : ℝ) * Real.sqrt (N : ℝ))) * (fstar * rho * Delta)) +
-          ((etapi / ((B : ℝ) * Real.sqrt (M : ℝ))) * force_pi sig_pi rho Delta R_act)) =
-      etaw * (fstar * rho * Delta) / Real.sqrt (N : ℝ) +
-        etapi * force_pi sig_pi rho Delta R_act / Real.sqrt (M : ℝ)) := by
+    (Fields : Type) (target : Fields) (update : Fields → Param3)
+    (test : Fields → Param3 → ℝ)
+    (N M B j a : ℕ) (s s_next : ℕ → ℕ) (phi psi : ℕ → Vec)
+    (w theta_pi theta_mu : Vec) (sampleReward rho R_act : Vec)
+    (gamma sig_pi eta_w eta_pi eta_mu lam b_mu b_pi : ℝ)
+    (d_pi : Vec)
+    (q_mu : Vec) :
+    (dirac_eval target (fun y => dirac_eval (update y) (fun z => test y z)) =
+      test target (update target)) ∧
+    ((sampleReward a + gamma * proj_V N phi w (s_next a) - proj_V N phi w (s a)) =
+      sampleReward a + (gamma * dot N w (phi (s_next a)) - dot N w (phi (s a))) / Real.sqrt (N : ℝ)) ∧
+    ((b_mu + dot M theta_mu (psi (s a)) / Real.sqrt (M : ℝ)) -
+      (b_pi + dot M theta_pi (psi (s a)) / Real.sqrt (M : ℝ)) =
+      b_mu - b_pi + (dot M theta_mu (psi (s a)) - dot M theta_pi (psi (s a))) / Real.sqrt (M : ℝ)) ∧
+    (theta_mu j + eta_mu * (theta_pi j - theta_mu j) =
+      eta_mu * theta_pi j + (1 - eta_mu) * theta_mu j) ∧
+    (theta_pi j - eta_pi * lam * (theta_pi j - theta_mu j) =
+      (1 - eta_pi * lam) * theta_pi j + eta_pi * lam * theta_mu j) ∧
+    ((eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * sumN B (fun b =>
+      (d_pi (s b) / q_mu (s b)) * force_w (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j) =
+      sumN B (fun b => (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * (d_pi (s b) / q_mu (s b)) * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j)) ∧
+    ((eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * sumN B (fun b =>
+      1 * force_pi sig_pi (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) (R_act b) * psi (s b) j) =
+      sumN B (fun b => (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * 1 * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) *
+        R_act b / sig_pi ^ 2 * psi (s b) j)) := by
   constructor
-  · exact eq06_dirac_embedding_elimination t1 t2 G
-  · constructor
-    · exact eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next
-    · constructor
-      · simp only [div_eq_mul_inv]
-        ring
-      · constructor
-        · unfold force_pi
-          simp only [div_eq_mul_inv]
-          ring
-        · have hBpos : (0 : ℝ) < (B : ℝ) := by exact_mod_cast hB
-          have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hN
-          have hMpos : (0 : ℝ) < (M : ℝ) := by exact_mod_cast hM
-          have hBne : (B : ℝ) ≠ 0 := ne_of_gt hBpos
-          have hsqrtNne : Real.sqrt (N : ℝ) ≠ 0 :=
-            ne_of_gt (Real.sqrt_pos.mpr hNpos)
-          have hsqrtMne : Real.sqrt (M : ℝ) ≠ 0 :=
-            ne_of_gt (Real.sqrt_pos.mpr hMpos)
-          have hBNne : (B : ℝ) * Real.sqrt (N : ℝ) ≠ 0 :=
-            mul_ne_zero hBne hsqrtNne
-          have hBMne : (B : ℝ) * Real.sqrt (M : ℝ) ≠ 0 :=
-            mul_ne_zero hBne hsqrtMne
-          field_simp [hBNne, hBMne, hBne, hsqrtNne, hsqrtMne] <;> ring
+  · exact eq06_dirac_embedding_elimination target update test
+  constructor
+  · unfold proj_V
+    ring
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_w
+    ring
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_pi
+    ring
 
 end V0250Cert
+end

@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "b94711f22f82228c3dad91ce2cafbac191edd162fccf54db30ddc75d76efbe90",
+  "review": {
+    "config_id": "V0241",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked active unit critic multiplier k=1 and TD solver=0: the batch histogram records rho*delta*phi at the current state, gives zero successor force, averages over all segment transitions, and updates w synchronously from round-start values, matching M1 up to the declared feature scaling."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the R/sigma_pi^2 action score, k0(s)=1+x_s/2 evaluated at the current state, and synchronous old-pair pull; the bias-offset discrepancy is reported in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked synchronous behavior tracking using old (theta,beta), initial offset .3, and that behavior D uses the tracked Gaussian rather than a mixture, matching M3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked delta=r+gamma*V(s')-V(s) with gamma=.995, first-state draw floor(initial*128) giving uniform 1/128, within-segment chaining, a fresh initial state at each next batch, and one shared successor and reward per action."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked that target and behavior means are formed from their own parameter vectors under the offset coordinate convention, and that R=a-m_pi and tau=m_mu-m_pi still use round-start policies."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the pure D-branch importance ratio with sigma_pi=.8 and sigma_mu=1: log rho equals log pi minus log mu and R-tau equals a-m_mu, including the mean-shift cross term."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked deterministic suite and contrast-ID expansion, inherited defaults and S6/S7 parameter overrides, the whole-batch T horizon validation, unique cell IDs, and the sigma_pi/sigma_mu=sqrt(2) pole classification."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "In the active TD/D/unit/fixed branch the offset is represented by coordinate 0: beta is initialized by `beta=j==0?.3:0.`, and reproducing b_mu=.3 without an additive scalar offset requires psi(s,0)=1. In train_kernels.cu the T branch accumulates `dtheta+=stored[2][s]*tpsi` for every j<DIM and then updates theta for j=0, while forces computes actor=ka*rho*delta*(a-m_pi)/.8^2. Thus whenever a sampled transition has rho, delta and R nonzero, b_pi receives eta_pi/B times sum k0(s)*rho*delta*R/sigma_pi^2 in addition to the proximal term, but the quoted M2 equation has no such actor-gradient term.",
+        "correction": "Add the bias score average to the M2 offset update: b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}R_{n,b}/\\sigma_\\pi^2."
+      }
+    ]
+  }
+}

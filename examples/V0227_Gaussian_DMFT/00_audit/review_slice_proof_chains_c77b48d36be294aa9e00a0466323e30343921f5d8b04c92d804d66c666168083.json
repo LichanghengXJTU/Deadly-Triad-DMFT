@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "c77b48d36be294aa9e00a0466323e30343921f5d8b04c92d804d66c666168083",
+  "review": {
+    "config_id": "V0227",
+    "checks": [
+      {
+        "unit": "MasterChain",
+        "checked": "Checked both MasterChain.v and MasterChain.lean against the Step01-Step10 mappings: the shared pre-update pi/mu tracking, zero behavior score draw, M-sampling TD residual and handoff, both cross terms in the Gaussian gap variance, and non-diagonal covariance recurrences agree; the rectangular final-projection conjunct collapses the critic and actor feature widths into one N."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "MasterChain",
+        "file": "MasterChain.v",
+        "excerpt": "let K_R := gram_from_Phi N inv_N Psi in",
+        "contradiction": "The rectangular projection conjunct uses the same feature count N and normalizer inv_N for Phi and Psi and uses frob_inner N. In the active Step10 conclusion, Phi has width N and normalization 1/sqrt(N), whereas Psi has independent width M and normalization 1/sqrt(M), and the final projection covers cross-sector blocks such as (w,pi). Take N=1, M=2, one state, Psi=(1,2), and nonzero P_{w,pi}: the actual cross projection has coefficient (1^2+2^2)/2=5/2 from U_w^T P U_pi, while this conjunct can only use the single N coordinate with the chosen inv_N. Choosing inv_N=1 preserves the critic Gram but yields 1 for the actor Gram; choosing 1/2 fixes the actor normalization but corrupts the critic Gram. Thus no single N and inv_N represents the required cross-sector projection when N != M.",
+        "correction": "Parameterize the rectangular conjunct by both widths and normalizers, using gram_from_Phi N inv_N Phi for the critic and gram_from_Phi M inv_M Psi for the actor, and replace frob_inner N by a rectangular N-by-M Frobenius inner product for U_w^T P U_a."
+      },
+      {
+        "unit": "MasterChain",
+        "file": "MasterChain.lean",
+        "excerpt": "let K_R := gram_from_Phi N inv_N Psi",
+        "contradiction": "The rectangular projection conjunct uses the same width N and normalizer inv_N for both Phi and Psi and computes frob_inner N, although the active Step10 projection requires critic width N, actor width M, and cross-sector blocks such as (w,pi). For N=1, M=2, one state, Psi=(1,2), and nonzero P_{w,pi}, the actual U_w^T P U_pi has squared coefficient (1^2+2^2)/2=5/2, while specialization forced by the critic Gram uses only the single N coordinate with inv_N=1 and gives 1. Setting inv_N=1/2 to match the actor instead breaks the critic Gram, so the required cross-sector projection is not represented when N != M.",
+        "correction": "Use separate N and M parameters with separate inv_N and inv_M normalizers, set K_R through gram_from_Phi M inv_M Psi, and use a rectangular N-by-M Frobenius inner product for the cross-sector projection."
+      }
+    ]
+  }
+}

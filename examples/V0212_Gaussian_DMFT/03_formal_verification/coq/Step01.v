@@ -4,25 +4,27 @@ From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
 Open Scope R_scope.
 
 Theorem v0212_step01_fgf_and_rho_identity :
-  forall {Omega : Type} (E : NormExpectation Omega)
-         (L N M D4 : nat)
-         (X_traj : Omega -> nat -> Param4)
-         (m_pi m_mu sig_pi sig_mu xi : R)
-         (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
-    0 < sig_pi ->
-    0 < sig_mu ->
-    (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
+  forall (Omega : Type) (E : NormExpectation Omega) (L N M D4 : nat)
+         (X_traj : Omega -> nat -> Param4),
+    E_val Omega E (fun _ => 1) = 1 ->
     FGF_Z4 E L N M D4 X_traj zero_sources4 = mkC 1 0 /\
-    rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
-      rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi /\
-    sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
-      sumN S_cnt p_cur.
+    E_val Omega E (fun _ => 1) = 1 /\
+    (forall (m_pi m_mu sig_pi sig_mu xi : R),
+       0 < sig_pi -> 0 < sig_mu ->
+       rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+       rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi) /\
+    (forall (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
+       (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
+       sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
+       sumN S_cnt p_cur).
 Proof.
-  intros Omega E L N M D4 X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu Hsigpi Hsigmu Hmarkov.
+  intros Omega E L N M D4 X_traj HE.
   repeat match goal with |- _ /\ _ => split end.
   - apply eq40_fgf4_zero_source_normalization.
-  - destruct (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi Hsigpi Hsigmu) as [H1 H2].
+  - exact HE.
+  - intros m_pi m_mu sig_pi sig_mu xi Hspi Hsm.
+    destruct (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi Hspi Hsm) as [H1 H2].
     exact (eq_trans H1 H2).
-  - apply v0032_eq00_markov_marginal_mass_conservation.
-    exact Hmarkov.
+  - intros S_cnt p_cur P_mu HP.
+    exact (v0032_eq00_markov_marginal_mass_conservation S_cnt p_cur P_mu HP).
 Qed.

@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "3699b051d48cefc63d5216faea1b87e49b64c4eefd5730630d3be2d42a572561",
+  "review": {
+    "config_id": "V0250",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Recovered J/TD/T/D with critic multiplier exact and actor multiplier unit; the active T branch averages f*(s)*rho*Delta*phi over frozen segment transitions, with w1=0 for TD and f*=m/q evaluated under the round-start policy pair."
+      },
+      {
+        "unit": "M2",
+        "checked": "CUDA uses the old pair for the Gaussian score rho*Delta*R/sigma_pi^2 and for the lambda pull toward beta; the intercept-score mismatch is recorded in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D is tracked purely, not mixed: beta advances by 0.10*(theta-beta) from the old theta,beta pair, with initial offset 0.3 at coordinate zero and initial theta zero."
+      },
+      {
+        "unit": "M4",
+        "checked": "Delta is reward+gamma*w.phi(s')-w.phi(s), using the same model_step successor that produces the reward; each T batch and path starts from a fresh floor(initial*128) state and follows successors within the segment."
+      },
+      {
+        "unit": "M5",
+        "checked": "The current policy means define R=a-m_pi for the score and a-m_mu=R-tau for the behavior density; the behavior offset is included, and both policies are frozen through the segment."
+      },
+      {
+        "unit": "M6",
+        "checked": "For D, CUDA uses the pure Gaussian pi/mu ratio with sigma_pi=0.8 and sigma_mu=1, without the behavior-B mixture log-sum or the mixture flag."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells preserves S6 eta_y/eta_f overrides and S7 feature_dim_N, macro_kernel_mode and seed overrides, resolves the suite cells and contrast IDs, and enforces the 1000/batch-size and return-horizon checks; the declared 0.9345 reference is consistent with the offset-inclusive Gaussian second moment."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "CUDA represents the scalar policy offset in coordinate j=0 (`beta=j==0?.3`); the required initial state-independent behavior offset 0.3 forces psi(s,0)=1. In the active T/D branch, train_kernels.cu adds dtheta=one.actor*psi[s*DIM+j] for every j<DIM and then does theta+=0.1*(dtheta+pull). Substituting one reachable transition with rho>0 and R*Delta != 0 gives the offset coordinate an additional 0.1*(average rho*Delta*R/0.8^2), whereas the quoted b_pi update contains only the lambda pull. If psi(s,0) is not 1, the required initial offset 0.3 already fails for some state.",
+        "correction": "Include the intercept score in the b_pi update: b_pi,n+1 = b_pi,n + (eta_pi/B) sum_b rho_n,b*Delta_n,b*R_n,b/sigma_pi^2 + eta_pi*lambda*(b_mu,n-b_pi,n)."
+      }
+    ]
+  }
+}

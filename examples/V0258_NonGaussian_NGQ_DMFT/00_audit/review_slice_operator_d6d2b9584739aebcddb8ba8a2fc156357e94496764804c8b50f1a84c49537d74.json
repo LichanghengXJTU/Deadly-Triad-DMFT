@@ -1,0 +1,69 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "d6d2b9584739aebcddb8ba8a2fc156357e94496764804c8b50f1a84c49537d74",
+  "review": {
+    "config_id": "V0258",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Compared the active TD/trace critic force and synchronous batch mean with the CUDA T branch; M1 omits the average over parallel trajectory segments."
+      },
+      {
+        "unit": "M2",
+        "checked": "Compared the off-policy actor score, proximal pull, and target offset with CUDA; M2 omits both the per-trajectory mean and the actor-score update of the offset."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked D tracking: behavior parameters and offset track the target pair from initial 0.3 and are not a mixture, using old values in the simultaneous map."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked that each segment starts with F=i_n(s), recurses as i_n(s')+gamma*rho*F, and uses the successor-state interest."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the TD residual reward+gamma*V(s')-V(s) and that actor and critic share the same sampled successor and reward."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the projected policy means, R=a-m_pi, and tau=m_mu-m_pi against the frozen old policy pair."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the Gaussian importance ratio for D tracking, including the sigma ratio and both quadratic terms."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked the uniform initial law, interest (1-gamma)/(128*q), and stationary q under the integrated behavior policy."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked suite expansion, N/mode/seed and eta_y/eta_f overrides, distinct R and Q fields, batch divisibility, and contrast-line references; no contradiction was found."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M1",
+        "file": "micro.tex",
+        "excerpt": "\\frac{\\eta_w}{B}\\sum_{b=1}^{B}F_{n,b}",
+        "contradiction": "In active T sampling the CUDA branch takes a fresh initial state for every one of the `paths` trajectories and divides accumulated forces by `paths*horizon`. With horizon=B and paths=R>1, the displayed sum over one length-B trajectory omits the other trajectory forces; for R=2 and B=1 it retains only one force instead of their mean.",
+        "correction": "Average over all R trajectory segments: use \\frac{\\eta_w}{R B}\\sum_{r=1}^{R}\\sum_{b=1}^{B}F_{n,r,b}\\rho_{n,r,b}\\Delta_{n,r,b}(1/\\sqrt{N})\\phi(s_{n,r,b})."
+      },
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "\\frac{\\eta_{\\pi}}{B}\\sum_{b=1}^{B}F_{n,b}",
+        "contradiction": "The active CUDA T batch accumulates actor forces over `paths` trajectory segments and divides by `paths*horizon`. With horizon=B and paths=R>1, M2's single b-indexed average omits R-1 segment contributions and cannot reproduce the synchronous update.",
+        "correction": "Replace the actor-force average by \\frac{\\eta_{\\pi}}{R B}\\sum_{r=1}^{R}\\sum_{b=1}^{B}F_{n,r,b}\\rho_{n,r,b}\\Delta_{n,r,b}(R_{n,r,b}/\\sigma_{\\pi}^{2})(1/\\sqrt{M})\\psi(s_{n,r,b}), leaving the proximal pull outside the sample sum."
+      },
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_{\\pi}\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "CUDA has no separate offset variable: the constant-feature coordinate is included in the same `theta` vector, and `dtheta` includes the actor force multiplied by `psi[s*DIM+j]` before `theta += .1*(dtheta+pull)` for every active coordinate. For a sample with nonzero F*rho*Delta*R, the code changes the target offset through the actor score, whereas this equation permits only the proximal pull.",
+        "correction": "Add the constant-feature actor-score contribution to the offset update: +\\frac{\\eta_{\\pi}}{R B}\\sum_{r=1}^{R}\\sum_{b=1}^{B}F_{n,r,b}\\rho_{n,r,b}\\Delta_{n,r,b}R_{n,r,b}/\\sigma_{\\pi}^{2}, followed by the existing +\\eta_{\\pi}\\lambda(b_{\\mu,n}-b_{\\pi,n}) term."
+      }
+    ]
+  }
+}

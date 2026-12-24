@@ -1,41 +1,79 @@
 import DMFTFoundations
 
 noncomputable section
-
 namespace V0228Cert
-
 open DMFTFoundations
 
+-- Condition on the sampled batch. Critic exact, actor trace, sampling m.
 theorem v0228_ngq_step02_dirac_and_kesten_step
-    {Y1 Y2 : Type*}
-    (N M B : ℕ)
-    (t1 : Y1) (t2 : Y1 → Y2) (G : Y1 → Y2 → ℝ)
-    (sig_pi rho Delta R_act i_t gamma F c_i c_j u_i u_j v_i v_j : ℝ)
-    (hsig : sig_pi ≠ 0) :
-    (dirac_eval t1 (fun y1 => dirac_eval (t2 y1) (fun y2 => G y1 y2)) = G t1 (t2 t1)) ∧
-    (force_pi sig_pi rho Delta R_act = rho * Delta * R_act * (1 / (sig_pi ^ 2))) ∧
-    ((i_t + gamma * rho * F) ^ 2 =
-      i_t ^ 2 + 2 * gamma * i_t * rho * F + gamma ^ 2 * rho ^ 2 * F ^ 2) ∧
-    (((c_i + u_i + v_i * F) * (i_t + gamma * rho * F)) =
-      (c_i + u_i) * i_t +
-        ((c_i + u_i) * gamma * rho + v_i * i_t) * F +
-        (v_i * gamma * rho) * F ^ 2) ∧
-    (((c_i + u_i + v_i * F) * (c_j + u_j + v_j * F)) =
-      (c_i + u_i) * (c_j + u_j) +
-        ((c_i + u_i) * v_j + v_i * (c_j + u_j)) * F +
-        (v_i * v_j) * F ^ 2) := by
-  have hk :=
-    eq39_kesten_emphatic_trace_step_and_supercritical_l2
-      i_t gamma rho F c_i c_j u_i u_j v_i v_j 0
+    (Fields : Type) (target : Fields) (update : Fields → Param3)
+    (test : Fields → Param3 → ℝ)
+    (N M B j a : ℕ) (s s_next : ℕ → ℕ) (phi psi : ℕ → Vec)
+    (w theta_pi theta_mu : Vec) (sampleReward rho R_act : Vec)
+    (gamma sig_pi eta_w eta_pi eta_mu lam b_mu b_pi : ℝ)
+    (d_pi : Vec)
+    (p_zero : Vec)
+    (q_mu : Vec)
+    (F : Vec) (c_i c_j u_i u_j v_i v_j : ℝ) :
+    (dirac_eval target (fun y => dirac_eval (update y) (fun z => test y z)) =
+      test target (update target)) ∧
+    ((sampleReward a + gamma * proj_V N phi w (s_next a) - proj_V N phi w (s a)) =
+      sampleReward a + (gamma * dot N w (phi (s_next a)) - dot N w (phi (s a))) / Real.sqrt (N : ℝ)) ∧
+    ((b_mu + dot M theta_mu (psi (s a)) / Real.sqrt (M : ℝ)) -
+      (b_pi + dot M theta_pi (psi (s a)) / Real.sqrt (M : ℝ)) =
+      b_mu - b_pi + (dot M theta_mu (psi (s a)) - dot M theta_pi (psi (s a))) / Real.sqrt (M : ℝ)) ∧
+    (theta_mu j + eta_mu * (theta_pi j - theta_mu j) =
+      eta_mu * theta_pi j + (1 - eta_mu) * theta_mu j) ∧
+    (theta_pi j - eta_pi * lam * (theta_pi j - theta_mu j) =
+      (1 - eta_pi * lam) * theta_pi j + eta_pi * lam * theta_mu j) ∧
+    ((eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * sumN B (fun b =>
+      (d_pi (s b) / q_mu (s b)) * force_w (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j) =
+      sumN B (fun b => (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * (d_pi (s b) / q_mu (s b)) * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j)) ∧
+    ((eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * sumN B (fun b =>
+      F b * force_pi sig_pi (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) (R_act b) * psi (s b) j) =
+      sumN B (fun b => (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * F b * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) *
+        R_act b / sig_pi ^ 2 * psi (s b) j)) ∧
+    (((((1 - gamma) * p_zero (s_next a) / q_mu (s_next a)) + gamma * rho a * F a) ^ 2 =
+      ((1 - gamma) * p_zero (s_next a) / q_mu (s_next a)) ^ 2 +
+      2 * gamma * ((1 - gamma) * p_zero (s_next a) / q_mu (s_next a)) * rho a * F a + gamma ^ 2 * rho a ^ 2 * F a ^ 2) ∧
+     ((c_i + u_i + v_i * F a) * (((1 - gamma) * p_zero (s_next a) / q_mu (s_next a)) + gamma * rho a * F a) =
+       (c_i + u_i) * ((1 - gamma) * p_zero (s_next a) / q_mu (s_next a)) +
+       ((c_i + u_i) * gamma * rho a + v_i * ((1 - gamma) * p_zero (s_next a) / q_mu (s_next a))) * F a +
+       (v_i * gamma * rho a) * F a ^ 2) ∧
+     ((c_i + u_i + v_i * F a) * (c_j + u_j + v_j * F a) =
+       (c_i + u_i) * (c_j + u_j) + ((c_i + u_i) * v_j + v_i * (c_j + u_j)) * F a +
+       (v_i * v_j) * F a ^ 2)) := by
   constructor
-  · exact eq06_dirac_embedding_elimination t1 t2 G
-  · constructor
-    · unfold force_pi
-      rw [one_div, div_eq_mul_inv]
-    · constructor
-      · exact hk.1
-      · constructor
-        · exact hk.2.1
-        · exact hk.2.2.1
+  · exact eq06_dirac_embedding_elimination target update test
+  constructor
+  · unfold proj_V
+    ring
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_w
+    ring
+  constructor
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_pi
+    ring
+  · have h := eq39_kesten_emphatic_trace_step_and_supercritical_l2
+      ((1 - gamma) * p_zero (s_next a) / q_mu (s_next a)) gamma (rho a) (F a) c_i c_j u_i u_j v_i v_j 0
+    dsimp only at h
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
 
 end V0228Cert
+end

@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "07c2a9652eea12e9526f817c126dd2dcccc85979b11077d9e6949693fa02c19b",
+  "review": {
+    "config_id": "V0216",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "With TD solver 0 and unit critic multiplier, CUDA uses w0=rho*delta, w1=0 and the .2 step, matching the one-sample rho*delta*phi/sqrt(N) term in M1."
+      },
+      {
+        "unit": "M2",
+        "checked": "The actor vector score uses k0(s)*rho*delta*R/sigma_pi^2 and the .05 synchronous pull, but CUDA also applies that score to the constant offset lane that M2's b_pi recursion omits."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D follows the tracking branch, not the mixture branch: CUDA uses beta += .1(theta-beta) and behavior mean += .1(pi-mu) from old values, with initial behavior offset .3, matching M3."
+      },
+      {
+        "unit": "M4",
+        "checked": "CUDA forms delta=reward+.995*V(s')-V(s) from one shared successor/reward and carries state=to into the next M transition, matching M4 signs and the continuing-state boundary."
+      },
+      {
+        "unit": "M5",
+        "checked": "CUDA generates action=m_mu+xi and uses R=a-m_pi=tau+xi with sigma_mu=1; behavior D has no mixture component, matching M5's Gaussian means and residual."
+      },
+      {
+        "unit": "M6",
+        "checked": "CUDA computes rho=exp(log_pi-log_mu) with log_pi=-(a-m_pi)^2/(2*.8^2)-log(.8) and log_mu=-(a-m_mu)^2/2, matching M6's factor and signs."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells preserves global defaults and cell overrides such as S7 feature_dim_N/macro_kernel_mode/seeds and S6 eta_y/eta_f, maps E3+/E3- to E3p/E3m, and all contrast-line cell IDs resolve with T divisible by batch_B."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "On the first active M draw, take xi=0 in env 0: then action=m_mu=.3, the target residual is R=.3, reward>0, rho>0 and k0(s)>0, so CUDA's one.actor is nonzero. CUDA initializes parameter lane 0 as beta[0]=.3 and projects behavior mean as psi·beta, so lane 0 is the constant offset direction; its active update adds .1*one.actor to that lane and, through gs[s,j], to the constant part of z.pi. Starting from b_pi,0=0, M2's b_pi update adds only eta_pi*lambda*.3, so the target offsets already differ by .1*one.actor after the first step.",
+        "correction": "Add the bias component of the Gaussian score to the b_pi recursion: b_{pi,n+1}=b_{pi,n}+(eta_pi/B) sum_b k0(s_{n,b}) rho_{n,b} Delta_{n,b} R_{n,b}/sigma_pi^2 + eta_pi lambda(b_{mu,n}-b_{pi,n}), with b_{pi,0}=0; the derivative with respect to the offset is 1, so no feature factor is included."
+      }
+    ]
+  }
+}

@@ -43,11 +43,27 @@ HARD GATEKEEPER CONSTRAINTS (ANY VIOLATION TRIGGERS IMMEDIATE REJECTION):
    - If multiple independent equations are joined by `,\\quad` and exceed ~185 characters combined, place each independent equation on its OWN single aligned line (`\\\\`), one equation per line!
    - ONLY when a SINGLE equation is physically wider than one line (`> 185` LaTeX characters) may you wrap that equation ONCE into TWO lines at a main binary operator (`=`, `+`, `-`) via `\\\\ &\\quad + ...` (only multi-sector block matrices `\\begin{pmatrix}...\\end{pmatrix}` / `\\begin{bmatrix}...\\end{bmatrix}` or `\\begin{cases}...\\end{cases}` may naturally span matrix rows).
    - NEVER fragment a short or medium single equation across 3+ lines (deterministic anti-fragmentation gatekeeper rejects `>= 3` lines for one non-matrix equation!), and NEVER exceed the margin (`Overfull \\hbox > 1.0pt` is rejected)!
-5. EXPLICIT DUAL CORE FINAL BOX (`SLOT_STEP_10` for Gaussian / `SLOT_STEP_11` for NGQ):
-   - Preserve both clearly labeled self-contained core equations in the final slot:
-     `&\\textbf{(I) Closed Macroscopic Dynamical Evolution Equation:}` (`\\bar{X}_{n+1}^{\\mathrm{macro}}` and `\\bar{m}_{n+1}^{\\mathrm{macro}}`) and
-     `&\\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}` (`P_{n+1}^{\\mathrm{macro}} = (I + A_n) P_n^{\\mathrm{macro}} (I + A_n)^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` with explicit sector blocks).
+5. Preserve all certified math tokens in order. Only whitespace, alignment, line breaks outside matrices
+and delimiter sizing may change. Preserve the actual final equations of the configured route.
 """
+
+
+def formula_tokens(tex: str) -> list[str]:
+    """Ignore display layout only. Matrix rows and columns carry mathematical content."""
+    result = []
+    depth = 0
+    layout = {r"\quad", r"\qquad", r"\,", r"\!", r"\;", r"\:", r"\ ", r"\left", r"\right"}
+    for token in re.findall(r"\\[a-zA-Z]+|\\.|[^\s]", tex):
+        if token == r"\begin":
+            depth += 1
+        if token == r"\end":
+            depth -= 1
+        if token in layout or re.fullmatch(r"\\(?:big|Big|bigg|Bigg)[lr]?", token):
+            continue
+        if not depth and token in (r"\\", "&"):
+            continue
+        result.append(token)
+    return result
 
 
 def build_formula_slots(
@@ -108,6 +124,11 @@ def run_latex_pdf_slot_agent(
             return False, "Output JSON must contain a `slots` dictionary!", None
         clean_slots = {str(k): str(v).strip() for k, v in slots.items()}
 
+        if set(clean_slots) != set(expected_slots):
+            return False, "Missing or extra formula slot", None
+        for name, source in direct_slots.items():
+            if formula_tokens(source) != formula_tokens(clean_slots[name]):
+                return False, f"Formatting changed mathematical content in {name}", None
         prev_slot_ltx = ""
         for r in math_results:
             sk = r["slot_key"]

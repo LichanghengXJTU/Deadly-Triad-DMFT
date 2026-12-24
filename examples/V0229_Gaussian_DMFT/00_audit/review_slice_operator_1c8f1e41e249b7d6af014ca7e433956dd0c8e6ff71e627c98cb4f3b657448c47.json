@@ -1,0 +1,58 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "1c8f1e41e249b7d6af014ca7e433956dd0c8e6ff71e627c98cb4f3b657448c47",
+  "review": {
+    "config_id": "V0229",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "V0229 recovers J/TD/D/M/exact/learned; the active TD branch uses f*(s)rho delta phi(s), and the CUDA occupancy solve transposes the kernel correctly so f*=(1-gamma)[p0^T(I-gamma P_pi)^-1]_s/q(s)."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the Gaussian actor score R/0.8^2 via distance_pi/0.8 and the synchronous lambda(beta-theta) pull; the omitted score contribution to the policy offset is recorded as a finding."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D is tracking, not the behavior==1 mixture; CUDA updates the behavior mean and its tracked parameter from the old target/behavior pair at rate 0.10 and reads both before the synchronous write."
+      },
+      {
+        "unit": "M4",
+        "checked": "CUDA uses successor interest 0.005/(128 q(s')), f_eta(s), f_eta(s') and psi(s'), including the learned multiplier in the actor score; the treatment of the constant multiplier coordinate is recorded as a finding."
+      },
+      {
+        "unit": "M5",
+        "checked": "One realized model_step supplies the shared successor and reward; the TD residual is r+gamma v(s')-v(s), the first state is floor(initial[0]*128), and sampling M carries the final successor into the next update."
+      },
+      {
+        "unit": "M6",
+        "checked": "The policy means, tau=m_mu-m_pi and R=a-m_pi are read from the pre-update policy pair; R-tau=a-m_mu, and behavior D samples the pure behavior Gaussian rather than a mixture."
+      },
+      {
+        "unit": "M7",
+        "checked": "Action sampling a=m_mu+1.0*xi and the active Gaussian density ratio rho=(1/0.8)exp[-R^2/(2*0.8^2)+(R-tau)^2/2] match M7 and CUDA."
+      },
+      {
+        "unit": "grid",
+        "checked": "The runner expands all seven suites to 104 unique cells in order; per-cell feature_dim_N, horizon, R, Q, sigma, eta_y/eta_f, macro_kernel_mode and seed overrides are preserved; batch divisibility holds; the declared N=10000 etc. grid overrides are treated as replacing the classification sizes."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M6 defines m_pi=b_pi+theta_pi^T psi/sqrt(M), so for a Gaussian policy partial log pi/partial b_pi=R/sigma_pi^2. Take b_mu=b_pi with a nonzero one-sample actor score and b_mu-b_pi=0: the displayed recursion leaves b_pi unchanged although the actor term is nonzero. The raw H_theta operator and active CUDA actor update include the unit-intercept coordinate in the same score update.",
+        "correction": "Add the offset score term to the recursion: b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})+\\eta_\\pi/B\\sum_b f_{\\eta,n}(s_{n,b})\\rho_{n,b}\\Delta_{n,b}R_{n,b}/\\sigma_\\pi^2 (no sqrt(M) divisor for the offset)."
+      },
+      {
+        "unit": "M4",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s)=1+\\eta_n^\\top\\psi(s)/\\sqrt{M}",
+        "contradiction": "The active raw multiplier is psi^T eta and CUDA initializes the first/intercept eta component to 1 and updates every eta component from psi(s'). After any sample with nonzero multiplier residual w, CUDA changes that constant coordinate by 0.1*w and changes z.f by w*0.1 through the Gram constant term, whereas M4 keeps the coefficient of 1 fixed at one and updates only the feature slopes. The two f_eta values and the M2 actor multiplier then differ by the accumulated intercept increment.",
+        "correction": "Use a trainable multiplier intercept c_eta initialized to 1, with f_eta(s)=c_eta+eta^T psi(s)/sqrt(M) and c_eta^+=c_eta+(eta_f/B)sum_b w_{n,b}; equivalently use an augmented unit feature with f_eta=psi_aug^T eta_aug and update all components as CUDA and H_eta do."
+      }
+    ]
+  }
+}

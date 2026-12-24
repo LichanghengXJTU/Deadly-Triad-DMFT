@@ -1,16 +1,14 @@
 r"""
 Two Strictly Isolated Compute Code Agents (`Agent_Code_MicroMC` ⊥ `Agent_Code_MacroDMFT`)
-with Decoupled Post-Stage-1 Asynchronous Micro-MC Support & Pre-SSH Cross-Module Gatekeeping.
+with isolated code synthesis and pre-SSH cross-module validation.
 
   1. `run_isolated_micro_mc_code_agent(...)`:
      Synthesizes `microscopic_batch_step_gpu` in `micro_mc_impl.py` directly from ONLY the
      Stage-1 certified Microscopic RL Equation System (`M1..M_K`) and the MDP transition
-     contract (`model.cuh` / `env_gpu` schema). Callable immediately after Stage 1 passes
-     so the remote server can compute all 104 conditions of 10,000-trajectory Monte Carlo
-     while Stages 2, 3A, and 3B derive and formally verify the macroscopic equations locally!
+     contract (`model.cuh` / `env_gpu` schema). Local synthesis can begin after Stage 1. Remote simulation waits for review.
   2. `run_isolated_macro_dmft_code_agent(...)`:
      Synthesizes `ClosedGaussianMacroDMFT(_LockedGaussianRuntimeBase)` (for `GAUSSIAN_10_STEP`)
-     or `_cramer_quenched_functional_moments` + `_ngq_functional_pushforward_step` (for
+     or `_ngq_functional_pushforward_step` (for
      `NGQ_11_STEP`) in `macro_dmft_impl.py` directly from the Stage-2 derived Macroscopic
      Dynamical & Noise Evolution Matrix Equations.
   3. `verify_pre_ssh_cross_module_gate(...)`:
@@ -31,6 +29,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from core.config_catalog import RLConfigSpec
 from core.stateless_agent import StatelessAgentEngine
 from validators.code_validator import ComputeCodeValidator
+from validators.residual_alignment import stabilize_d_residual
+from validators.trace_observation import normalize_trace_observation
 
 
 SYSTEM_PROMPT_MICRO_CODE = r"""You are Agent_Code_MicroMC, an isolated scientific computing agent in a tightly constrained DMFT workflow.
@@ -88,14 +88,14 @@ HARD GATEKEEPER CONSTRAINTS:
 
 SYSTEM_PROMPT_MACRO_NGQ_CODE = r"""You are Agent_Code_MacroDMFT, an isolated scientific computing agent in a tightly constrained DMFT workflow.
 You have ZERO shared memory with any other agent and ZERO access to the microscopic Monte Carlo code.
-Your task is to synthesize `def _cramer_quenched_functional_moments(...)` and `def _ngq_functional_pushforward_step(...)` for `macro_dmft_impl.py` implementing the Stage-2 derived 11-step Non-Gaussian Single-Site Functional Measure Pushforward & Cramér Quenched Noise Matrix Evolution in pure PyTorch FP64.
+The locked runtime computes the Step 11 weighted moments. Synthesize only `def _ngq_functional_pushforward_step(...)` for `macro_dmft_impl.py` implementing the Stage-2 derived 11-step Non-Gaussian Single-Site Functional Measure Pushforward & Cramér Quenched Noise Matrix Evolution in pure PyTorch FP64.
 
 Output strict JSON ONLY (keep summary strings concise — 1-2 sentences each):
 {
   "config_id": "Vxxxx",
   "macro_dynamical_eq_summary": "<1-2 sentence summary>",
   "macro_noise_matrix_eq_summary": "<1-2 sentence summary>",
-  "slot_code": "@torch.no_grad()\ndef _cramer_quenched_functional_moments(...):\n    ...\n\n@torch.no_grad()\ndef _ngq_functional_pushforward_step(...):\n    ..."
+  "slot_code": "@torch.no_grad()\ndef _ngq_functional_pushforward_step(...):\n    ..."
 }
 
 HARD GATEKEEPER CONSTRAINTS:
@@ -120,6 +120,31 @@ def _bind_skeleton_constants(template_src: str, spec: RLConfigSpec) -> str:
     out = template_src
     for k, v in reps.items():
         out = out.replace(k, v)
+    # Keep the quenched particle integrator's FP64 safeguards local to NGQ.
+    if spec.dmft_route != "NGQ_11_STEP":
+        out = re.sub(
+            r"(?ms)^ *# BEGIN_NGQ_SCALED_NORMS\n.*?^ *# END_NGQ_SCALED_NORMS\n",
+            "", out,
+        )
+    # Continuing TD/D Gaussian integration is not part of an IID, reset, or
+    # NGQ solver. Keep the dedicated implementation out of their review packets.
+    if not (spec.objective == "J" and spec.behavior == "D" and spec.solver == "TD"
+            and spec.sampling == "M" and spec.dmft_route == "GAUSSIAN_10_STEP"):
+        out = re.sub(
+            r"(?ms)^# BEGIN_TRACKED_MARKOV_HELPERS\n.*?^# END_TRACKED_MARKOV_HELPERS\n",
+            "_tracked_markov_response = _tracked_single_edge = _advance_tracked_markov = None\n",
+            out,
+        )
+        out = re.sub(
+            r"(?ms)^ *# BEGIN_TRACKED_MERGE_POLE\n.*?^ *# END_TRACKED_MERGE_POLE\n",
+            "", out,
+        )
+    if not (spec.objective == "J" and spec.behavior == "D" and spec.solver == "TD"
+            and spec.sampling == "T" and spec.dmft_route == "GAUSSIAN_10_STEP"):
+        out = re.sub(
+            r"(?ms)^ *# BEGIN_TRACKED_ROLLOUT_OBSERVATION\n.*?^ *# END_TRACKED_ROLLOUT_OBSERVATION\n",
+            "", out,
+        )
     return out
 
 
@@ -132,6 +157,15 @@ def _inject_slot(bound_src: str, begin_marker: str, end_marker: str, new_slot: s
 
 
 def _build_micro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
+    action_rule = (
+        "4) Draw u_mix after u2. For behavior B choose a=m_pi_s+sigma_pi*xi when u_mix>=0.25, "
+        "else a=m_mu_s+sigma_mu*xi. Use rho=p_pi/(0.75*p_pi+0.25*p_mu0) with both normalized "
+        "Gaussian densities, including their 1/sigma prefactors. Set u_pi=a-m_pi_s for the score. The resulting bound is 4/3.\n"
+        if spec.behavior == "B" else
+        "4) Draw a=m_mu_s+sigma_mu*xi. Keep the Gaussian innovation when computing "
+        "u_pi=(m_mu_s-m_pi_s)+sigma_mu*xi and use it in both ratio and score. Compute rho=exp(log(sigma_mu/sigma_pi) "
+        "+ 0.5*(xi^2 - u_pi^2/sigma_pi^2)). Never clip the ratio or log-ratio.\n"
+    )
     return {
         "module_globals_available": {
             "S": 128,
@@ -192,23 +226,18 @@ def _build_micro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                 "s_b = sample_iid_states_gpu(q_cdf_cur, u_s); else s_b = s_work.\n"
                 "2) Random draws (exact order): xi = torch.randn((R_cnt,), ...), then u0, u1, u2 = three torch.rand((R_cnt,), ...) with `generator=gen`.\n"
                 "3) Gather m_pi_s = Mpi_cur.gather(1, s_b.unsqueeze(1)).squeeze(1), m_mu_s = Mmu_cur.gather(1, s_b.unsqueeze(1)).squeeze(1).\n"
-                "4) Action & importance ratio rho: if BEHAVIOR_MODE == 'B' (eps_mix=0.25), draw u_mix = torch.rand((R_cnt,), dtype=torch.float64, device=device, generator=gen), "
-                "sample a = torch.where(u_mix >= eps_mix, m_pi_s + sigma_pi * xi, m_mu_s + sigma_mu * xi), compute normalized densities "
-                "p_pi = (1.0 / sigma_pi) * torch.exp(-0.5 * ((a - m_pi_s) / sigma_pi) ** 2) and p_mu0 = (1.0 / sigma_mu) * torch.exp(-0.5 * ((a - m_mu_s) / sigma_mu) ** 2) "
-                "(CRITICAL: NEVER omit `1.0 / sigma_pi` and `1.0 / sigma_mu`, and exact upper bound is `rho <= 1/(1 - eps_mix) = 4/3`!), "
-                "and rho = p_pi / torch.clamp((1.0 - eps_mix) * p_pi + eps_mix * p_mu0, min=1e-30); otherwise a = m_mu_s + sigma_mu * xi, u_pi = a - m_pi_s, "
-                "rho = exp(clamp(log(sigma_mu/sigma_pi) + 0.5*(xi^2 - u_pi^2/sigma_pi^2), max=80.0)).\n"
-                "5) Successor state sp_b & reward rwd:\n"
-                "   - If env_idx == 0 (E1): x_s = env_gpu['states'][s_b]; slope = where(u1 < ndtr(a), 0.8, -0.8); ic = 1.0 - slope; "
+                + action_rule
+                + "5) Successor state sp_b & reward rwd:\n"
+                "   - If env_idx == 0 (E1): x_s = env_gpu['states'][s_b]; slope = torch.where(u1 < torch.special.ndtr(a), torch.full_like(a, 0.8), torch.full_like(a, -0.8)); ic = 1.0 - slope; "
                 "t_val = 2.0*u2 / (ic + sqrt(ic*ic + 4.0*slope*u2)); prop = clamp((t_val*S).to(int64), 0, S-1); sp_b = where(u0 < 0.75, s_b, prop); rwd = exp(-0.5*(a - x_s)^2).\n"
                 "   - If env_idx != 0 (E2, E3+, E3-): right = u2 < (0.1 + 0.8*ndtr(direction[s_b]*a + bias[s_b])); "
                 "step_dir = where(u1 < speed[s_b], where(right, 1, -1), 0); reset_sp = clamp((u2*S).to(int64), 0, S-1); "
                 "local_sp = clamp(s_b + step_dir, 0, S-1); sp_b = where(u0 < reset_prob, reset_sp, local_sp); rwd = env_gpu['rewards'][sp_b].\n"
                 "6) TD error & multipliers: delta = rwd + gamma * V_cur.gather(sp_b) - V_cur.gather(s_b); evaluate kc_val, ka_val for ('unit','fixed','exact','trace','learned') using Feta_cur.gather(1, s_b.unsqueeze(1)).squeeze(1) directly for 'learned' (NO `1.0 +`!).\n"
                 "7) Charge updates via scatter_add_: TD scatters (eta_w/batch_B)*kc_val*rho*delta to dC_w at s_b "
-                "(G2 scatters +(eta_w/batch_B)*kc_val*rho*y_s at s_b and -gamma*(...) at sp_b, plus fy=(eta_y/batch_B)*(kc_val*rho*delta - y_s) to dC_y at s_b; "
+                "(G2 scatters +(eta_w/batch_B)*kc_val*rho*y_s at s_b and -gamma*(...) at sp_b, plus fy=(eta_y/batch_B)*kc_val*(rho*delta - y_s) to dC_y at s_b; "
                 "TC scatters +(eta_w/batch_B)*kc_val*rho*delta at s_b and -(eta_w/batch_B)*gamma*kc_val*rho*y_s at sp_b, plus fy to dC_y at s_b); "
-                "Actor scatters (eta_pi/batch_B)*ka_val*rho*delta*((a - m_pi_s)/(sigma_pi*sigma_pi)) to dC_pi at s_b; "
+                "Actor scatters torch.where(rho == 0.0, 0.0, (eta_pi/batch_B)*ka_val*rho*delta*(u_pi/(sigma_pi*sigma_pi))) to dC_pi at s_b; "
                 "If learned: i_sp = gather_state_vec_gpu(interest_cur, sp_b); f_eta_inc = (eta_f/batch_B)*(i_sp + gamma*rho*Feta_cur.gather(1, s_b.unsqueeze(1)).squeeze(1) - Feta_cur.gather(1, sp_b.unsqueeze(1)).squeeze(1)) scattered to dC_eta at SUCCESSOR sp_b! "
                 "If trace: F_work = gather_state_vec_gpu(interest_cur, sp_b) + gamma*rho*F_work. Set s_work = sp_b."
             ),
@@ -306,9 +335,10 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                 "step": (
                     "@torch.no_grad()\n"
                     "def step(self) -> bool:\n"
-                    "  1. If `self.diverged`: return `False`. If `BEHAVIOR_MODE != 'B'`: check pole threshold `self.v_crit <= 1e-12` or "
-                    "(`self.step_num >= 1` and `self.max_cond_vs >= self.v_crit - 1e-12`); if crossed, set `self.diverged = True` and return `False`.\n"
-                    "  2. Let `det0 = (self.step_num == 0)`. If `self.max_vs < max(0.02, 0.08 * (self.v_crit / 0.68) if math.isfinite(self.v_crit) else 0.08)`, "
+                    "  1. If `self.diverged`: return `False`. If `BEHAVIOR_MODE != 'B'`: check pole threshold `self.v_crit <= 0.0` or "
+                    "(`self.step_num >= 1` and `self.max_cond_vs >= self.v_crit`); if crossed, set `self.diverged = True` and return `False`.\n"
+                    "  2. Let `det0 = (self.step_num == 0)`. For D use only the Gaussian component laws for observables. "
+                    "If `BEHAVIOR_MODE != 'D' and self.max_vs < max(0.02, 0.08 * (self.v_crit / 0.68) if math.isfinite(self.v_crit) else 0.08)`, "
                     "evaluate mean fields `vb = self.K_phi @ self.cbar[:S]`, `mb = self.alpha_pi_e0 + (self.K_psi @ self.cbar[S:2*S])`, "
                     "`mmub = self.alpha_mu * self.b_mu + (self.K_psi @ self.cbar[o_mu:o_mu+S] if self.has_beta else zeros_like(mb))`, "
                     "`fb = (1.0 + self.K_psi @ self.cbar[o_eta:o_eta+S]) if self.has_eta else None`, state weights `p_tot_pre` (`p0_vec + p1_vec` or `p1_vec` for Markov; `self.env['q']` for i.i.d.), "
@@ -324,9 +354,9 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
                     "update `self.p0_vec = p_00`, `(self.mu0_mat, self.W0_ten) = self._moments_to_cond(p_00, M1_00, M2_00)`, `self.p1_vec = p_11 + p_01`, and `(self.mu1_mat, self.W1_ten) = self._moments_to_cond(self.p1_vec, M1_11 + M1_01, M2_11 + M2_01)`.\n"
                     "     - If `self.is_markov` and single-phase (`not self.use_two_phase` and `SAMPLING_MODE == 'M'`): propagate `(p1_vec, mu1_mat, W1_ten)` via `propagate_markov_bridge_runtime(..., zero_reward_only=False, deterministic_c0=det0)` and `self._moments_to_cond`.\n"
                     "     - If `not self.is_markov` (`SAMPLING_MODE == 'I'`): if `not self.use_two_phase`, propagate `(self.mu1_vec, self.W1_mat)` via `propagate_iid_gaussian_runtime(..., zero_reward_only=False, deterministic=det0)` -> `(mu_n, W_n, _)` and assign `self.mu1_vec, self.W1_mat = mu_n, W_n` directly (do NOT wrap `W_n` in `project_psd_sym_torch` inside the inner step). "
-                    "If `self.use_two_phase`: if `self.p1_sc > 1e-28`, propagate `(self.mu1_vec, self.W1_mat)` with `zero_reward_only=False, deterministic=False` -> `(mu_11, W_11)` and set `M1_11_v = self.p1_sc * mu_11`, `M2_11_m = self.p1_sc * (W_11 + torch.outer(mu_11, mu_11))` (else zeros); "
-                    "if `self.p0_sc > 1e-28`, set `det_p0 = det0 or ((not self.has_eta) and (not self.has_y) and (not self.has_beta))`, propagate `(self.mu0_vec, self.W0_mat)` twice — once with `zero_reward_only=False, deterministic=det_p0` -> `(mu_0_all, W_0_all)` and once with `zero_reward_only=True, deterministic=det_p0` -> `(mu_00, W_00)` "
-                    "(recording `first_hit_mu, first_hit_W` when `det0 and self.B > 1`) — and compute EXACT probability-weighted unnormalized moments: `p_00_s = self.p0_sc * self.alpha0`, `p_01_s = self.p0_sc * (1.0 - self.alpha0)`, "
+                    "If `self.use_two_phase`: if `self.p1_sc > 0.0`, propagate `(self.mu1_vec, self.W1_mat)` with `zero_reward_only=False, deterministic=False` -> `(mu_11, W_11)` and set `M1_11_v = self.p1_sc * mu_11`, `M2_11_m = self.p1_sc * (W_11 + torch.outer(mu_11, mu_11))` (else zeros); "
+                    "if `self.p0_sc > 0.0`, set `det_p0 = det0 or ((not self.has_eta) and (not self.has_y) and (not self.has_beta))`, propagate `(self.mu0_vec, self.W0_mat)` twice — once with `zero_reward_only=False, deterministic=det_p0` -> `(mu_0_all, W_0_all)` and once with `zero_reward_only=True, deterministic=det_p0` -> `(mu_00, W_00)` "
+                    "(recording `first_hit_mu, first_hit_W` only when `BEHAVIOR_MODE != 'D' and det0 and self.B > 1`) — and compute EXACT probability-weighted unnormalized moments: `p_00_s = self.p0_sc * self.alpha0`, `p_01_s = self.p0_sc * (1.0 - self.alpha0)`, "
                     "`M1_0_all_v = self.p0_sc * mu_0_all`, `M2_0_all_m = self.p0_sc * (W_0_all + torch.outer(mu_0_all, mu_0_all))`, `M1_00_v = p_00_s * mu_00`, `M2_00_m = p_00_s * (W_00 + torch.outer(mu_00, mu_00))`, "
                     "`M1_01_v = M1_0_all_v - M1_00_v`, `M2_01_m = M2_0_all_m - M2_00_m`, then combine `p1_next = self.p1_sc + p_01_s`, `mu1_next = (M1_11_v + M1_01_v) / max(p1_next, 1e-30)`, "
                     "`W1_next = project_psd_sym_torch((M2_11_m + M2_01_m) / max(p1_next, 1e-30) - torch.outer(mu1_next, mu1_next))`, updating `(self.p0_sc, self.mu0_vec, self.W0_mat) = (p_00_s, mu_00, W_00)` and `(self.p1_sc, self.mu1_vec, self.W1_mat) = (p1_next, mu1_next, W1_next)`!\n"
@@ -338,8 +368,7 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
 
     micro_ref = _build_micro_runtime_contract(spec)
     physics = micro_ref["mdp_transition_and_sampling_physics"]
-    if spec.behavior in ("T", "D"):
-        physics["outer_batch_init"] = physics["outer_batch_init"].replace("Mmu_cur=Mmu_cur", "M_mu=Mmu_cur")
+    physics["outer_batch_init"] = physics["outer_batch_init"].replace("Mmu_cur=Mmu_cur", "M_mu=Mmu_cur")
     return {
         "module_globals_and_helpers_available": {
             "constants": (
@@ -367,24 +396,12 @@ def _build_macro_runtime_contract(spec: RLConfigSpec) -> Dict[str, Any]:
             "`Y_field = (cy @ K_phi) if has_y else None`, `Feta_field = (1.0 + ceta @ K_psi) if has_eta else None` (gather directly for `'learned'`, NO extra `1.0 +`), "
             "`Fexact_field = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi, M_mu=Mmu_cur, q_override=q_cur) if has_exact else None`."
         ),
+        "locked_step11": (
+            "The runtime integrates |F| and sqrt(cw.T @ K_phi @ cw) with the Step 11 normalized "
+            "hinge weights and weighted Bessel covariance. Q is independent of R. Pass the original "
+            "particles to the next update. Do not damp, truncate or resample any particle."
+        ),
         "required_functions": {
-            "_cramer_quenched_functional_moments": (
-                "def _cramer_quenched_functional_moments(z_particles: torch.Tensor, quenched_R: int, step_idx: int, has_trace: bool) "
-                "-> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:\n"
-                "  MUST return 4-tuple `(mean, cov, z_quenched, weights)` with exact shapes:\n"
-                "  - `mean`: 1D `(D_tot,)`, `cov`: symmetric 2D `(D_tot, D_tot)`, `z_quenched`: 2D `(Q, D_tot)` (NEVER 1D!), `weights`: 1D `(Q,)` summing to 1.\n"
-                "  - At `step_idx == 0`: uniform weights `1/Q`, `mean0 = z_particles.mean(dim=0)`, sample cov `(d0.T @ d0)/max(Q-1, 1)`, `z_quenched = z_particles`.\n"
-                "  - At `step_idx > 0`: `D_charge = z_particles.shape[1] - (1 if has_trace else 0)`, "
-                "`q_star = min((Q - 1.5)/Q, max(0.95, 1.0 - math.log(2.0)/max(quenched_R, 2)))`, "
-                "`c_norm = torch.linalg.norm(z_particles[:, :D_charge], dim=1)`, `c_star = torch.quantile(c_norm, q_star).clamp_min(1e-8)`, "
-                "`ratio_c = (c_norm / c_star - 1.0).clamp_min(0.0)`, and if `has_trace`: `f_abs = z_particles[:, -1].abs()`, "
-                "`f_star = torch.quantile(f_abs, q_star).clamp_min(1e-8)`, `ratio_f = (f_abs / f_star - 1.0).clamp_min(0.0)` else zeros. "
-                "`raw_w = 1.0 / (1.0 + ratio_f.square() + ratio_c.square())`, `weights = raw_w / raw_w.sum()`, `mean = weights @ z_particles`, "
-                "`centered = z_particles - mean.unsqueeze(0)`, `bessel_denom = max(1.0 - float(weights.square().sum().item()), 1e-6)`, "
-                "`cov = 0.5 * (cov + cov.T)` where `cov = (centered.T @ (centered * weights.unsqueeze(1))) / bessel_denom`. "
-                "For `extreme = (ratio_f > 0.5) | (ratio_c > 0.5)`, damp `z_quenched[extreme] = mean.unsqueeze(0) + (z_particles[extreme] - mean.unsqueeze(0)) * weights[extreme].sqrt().unsqueeze(1)` "
-                "(clamping `z_quenched[:, -1].clamp_min(1e-6)` when `has_trace`)."
-            ),
             "_ngq_functional_pushforward_step": (
                 "def _ngq_functional_pushforward_step(*, env_idx: int, env_gpu: Dict[str, Any], K_phi: torch.Tensor, K_psi: torch.Tensor, "
                 "s_q: torch.Tensor, z_q: torch.Tensor, alpha_mu: float, alpha_pi_e0: float, gamma: float, delta_m: float, "
@@ -414,11 +431,12 @@ def run_isolated_micro_mc_code_agent(
     code_validator: ComputeCodeValidator,
     output_compute_dir: Path,
     model: Optional[str] = None,
+    prior_micro_stats: Optional[Tuple[int, int, float, int]] = None,
 ) -> Dict[str, Any]:
     """
     Isolated Microscopic Monte Carlo synthesis & parameter verification.
-    Depends ONLY on `spec` and Stage-1 `micro_eqs` (zero Stage-2/3 dependency), so it can run
-    asynchronously right after Stage 1 passes and immediately launch remote GPU Micro-MC.
+    Revalidate an existing micro implementation after a downstream interruption.
+    Remote work starts only after the paired implementation has been reviewed.
     """
     output_compute_dir.mkdir(parents=True, exist_ok=True)
     bound_micro = _bind_skeleton_constants(micro_template_path.read_text(encoding="utf-8"), spec)
@@ -439,13 +457,19 @@ def run_isolated_micro_mc_code_agent(
     }
 
     def _validate_micro(parsed: Dict[str, Any]) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
-        slot_code = str(parsed.get("slot_code", "")).strip()
+        if parsed.get("config_id") != spec.config_id:
+            return False, f"Expected config_id {spec.config_id}.", None
+        slot_code = stabilize_d_residual(str(parsed.get("slot_code", "")).strip(), spec)
         ok_sem, msg_sem = code_validator.validate_micro_semantics(slot_code, spec)
         if not ok_sem:
             return False, msg_sem, None
         candidate_full = _inject_slot(
             bound_micro, "# === BEGIN_AGENT_MICRO_SLOT ===", "# === END_AGENT_MICRO_SLOT ===", slot_code
         )
+        try:
+            candidate_full = normalize_trace_observation(candidate_full, spec, "micro")
+        except ValueError as exc:
+            return False, str(exc), None
         ok_ast, msg_ast = code_validator.validate_ast(
             candidate_full, "run_micro_mc_condition", "macro_dmft_impl", f"{spec.config_id}_micro"
         )
@@ -454,20 +478,47 @@ def run_isolated_micro_mc_code_agent(
         ok_pm, msg_pm = code_validator.validate_parameter_mathematics(candidate_full, slot_code, "micro", spec)
         if not ok_pm:
             return False, msg_pm, None
-        return True, f"{msg_sem} | {msg_pm.splitlines()[-1]}", {"full_code": candidate_full, "parameter_check": msg_pm}
-
-    micro_res = engine.invoke_validated_agent(
-        agent_id=f"Agent_Code_MicroMC_{spec.config_id}",
-        stage="Stage4_ComputeCodeGeneration",
-        role="Independent 10,000-Trajectory Microscopic Monte Carlo Code Synthesis Agent",
-        system_prompt=SYSTEM_PROMPT_MICRO_CODE,
-        input_payload=micro_payload,
-        validator_fn=_validate_micro,
-        model=model,
-        fallback_builder=None,
-    )
+        with tempfile.TemporaryDirectory(prefix="micro_preflight_") as td:
+            tmp = Path(td)
+            (tmp / "micro_mc_impl.py").write_text(candidate_full, encoding="utf-8")
+            ok, diagnostic = code_validator.run_local_smoke_test(tmp, "micro", spec)
+            if not ok:
+                return False, diagnostic, None
+        return True, f"{msg_sem} | {msg_pm.splitlines()[-1]}", {
+            "full_code": candidate_full, "parameter_check": msg_pm, "preflight": diagnostic,
+        }
 
     micro_file = output_compute_dir / "micro_mc_impl.py"
+    micro_res = None
+    if prior_micro_stats and micro_file.is_file():
+        cached = micro_file.read_text(encoding="utf-8")
+        begin, end = "# === BEGIN_AGENT_MICRO_SLOT ===", "# === END_AGENT_MICRO_SLOT ==="
+        if cached.count(begin) == cached.count(end) == 1 and cached.index(begin) < cached.index(end):
+            slot = cached.split(begin, 1)[1].split(end, 1)[0].strip()
+            valid, diagnostic, candidate = _validate_micro({"config_id": spec.config_id, "slot_code": slot})
+            if valid and candidate:
+                pt, ct, latency, attempts = prior_micro_stats
+                engine.record_verified_checkpoint_agent(
+                    agent_id=f"Agent_Code_MicroMC_{spec.config_id}",
+                    stage="Stage4_ComputeCodeGeneration",
+                    role="Independent 10,000-Trajectory Microscopic Monte Carlo Code Synthesis Agent",
+                    output_text=candidate["full_code"], validator_notes=diagnostic,
+                    prompt_tokens=pt, completion_tokens=ct, latency_seconds=latency,
+                    attempt_count=attempts,
+                )
+                micro_res = candidate
+    if micro_res is None:
+        micro_res = engine.invoke_validated_agent(
+            agent_id=f"Agent_Code_MicroMC_{spec.config_id}",
+            stage="Stage4_ComputeCodeGeneration",
+            role="Independent 10,000-Trajectory Microscopic Monte Carlo Code Synthesis Agent",
+            system_prompt=SYSTEM_PROMPT_MICRO_CODE,
+            input_payload=micro_payload,
+            validator_fn=_validate_micro,
+            model=model,
+            fallback_builder=None,
+        )
+
     full_code_str = str(micro_res["full_code"])
     tmp_micro = output_compute_dir / f".micro_mc_impl.py.tmp.{id(micro_res)}"
     tmp_micro.write_text(full_code_str, encoding="utf-8")
@@ -477,6 +528,7 @@ def run_isolated_micro_mc_code_agent(
     return {
         "micro_code_file": str(micro_file),
         "micro_code_sha256": micro_sha256,
+        "micro_preflight": micro_res["preflight"],
         "micro_parameter_check_output": str(micro_res.get("parameter_check", "")).strip(),
     }
 
@@ -562,11 +614,19 @@ def run_isolated_macro_dmft_code_agent(
     }
 
     def _validate_macro(parsed: Dict[str, Any]) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+        if parsed.get("config_id") != spec.config_id:
+            return False, f"Expected config_id {spec.config_id}.", None
         slot_code = str(parsed.get("slot_code", "")).strip()
+        if not is_gaussian_route:
+            slot_code = stabilize_d_residual(slot_code, spec)
         ok_sem, msg_sem = code_validator.validate_macro_semantics(slot_code, spec)
         if not ok_sem:
             return False, msg_sem, None
         candidate_full = _inject_slot(bound_macro, macro_begin, macro_end, slot_code)
+        try:
+            candidate_full = normalize_trace_observation(candidate_full, spec, "macro")
+        except ValueError as exc:
+            return False, str(exc), None
         ok_ast, msg_ast = code_validator.validate_ast(
             candidate_full, "run_macro_dmft_condition", "micro_mc_impl", f"{spec.config_id}_macro"
         )
@@ -579,6 +639,9 @@ def run_isolated_macro_dmft_code_agent(
         with tempfile.TemporaryDirectory(prefix="cross_module_") as td:
             tdp = Path(td)
             (tdp / "macro_dmft_impl.py").write_text(candidate_full, encoding="utf-8")
+            ok, diagnostic = code_validator.run_local_smoke_test(tdp, "macro", spec)
+            if not ok:
+                return False, diagnostic, None
             if certified_micro_code_path is not None and certified_micro_code_path.exists():
                 shutil.copy2(certified_micro_code_path, tdp / "micro_mc_impl.py")
                 ok_cr, msg_cr = code_validator.run_cross_module_consistency_gate(tdp, spec)
@@ -588,7 +651,7 @@ def run_isolated_macro_dmft_code_agent(
         note = f"{msg_sem} | {msg_pm.splitlines()[-1]}"
         if cross_msg_opt:
             note = f"{note} | {cross_msg_opt}"
-        return True, note, {"full_code": candidate_full, "parameter_check": msg_pm, "cross_msg": cross_msg_opt}
+        return True, note, {"full_code": candidate_full, "parameter_check": msg_pm, "cross_msg": cross_msg_opt, "preflight": diagnostic}
 
     macro_res = engine.invoke_validated_agent(
         agent_id=f"Agent_Code_MacroDMFT_{spec.config_id}",
@@ -609,6 +672,7 @@ def run_isolated_macro_dmft_code_agent(
 
     return {
         "macro_code_file": str(macro_file),
+        "macro_preflight": macro_res["preflight"],
         "macro_parameter_check_output": str(macro_res.get("parameter_check", "")).strip(),
         "pre_ssh_consistency_output": macro_res.get("cross_msg"),
     }
@@ -637,11 +701,13 @@ def run_two_independent_compute_code_agents(
     code_validator: ComputeCodeValidator,
     output_compute_dir: Path,
     model: Optional[str] = None,
+    prior_micro_stats: Optional[Tuple[int, int, float, int]] = None,
 ) -> Dict[str, Any]:
     micro_info = run_isolated_micro_mc_code_agent(
         engine=engine,
         spec=spec,
         micro_eqs=micro_eqs,
+        prior_micro_stats=prior_micro_stats,
         micro_template_path=micro_template_path,
         code_validator=code_validator,
         output_compute_dir=output_compute_dir,
@@ -669,4 +735,5 @@ def run_two_independent_compute_code_agents(
         "micro_parameter_check_output": micro_info["micro_parameter_check_output"],
         "macro_parameter_check_output": macro_info["macro_parameter_check_output"],
         "pre_ssh_consistency_output": msg_cross,
+        "preflight": {"micro": micro_info["micro_preflight"], "macro": macro_info["macro_preflight"]},
     }

@@ -11,15 +11,10 @@ and writes
 Seven observables are drawn for every condition (solid = micro average, dashed = macro DMFT):
     E[||w_t||_2], sqrt(E[||w_t||_2^2]), E[||theta_t^pi||_2], sqrt(E[||theta_t^pi||_2^2]),
     J(pi_t), J(mu_t), max_s Var[m_pi,t(s)].
-In the atlas the seven curves share one axis after scaling each observable by the range of its micro
-curve over the valid window; per-suite figures give each observable its own axis in physical units.
-
-Shading marks t > T_max, colored by its origin:
-    gray : finite-ensemble quenched Cramer horizon T_max(R) = ln R / I(v_2) of a supercritical emphatic
-           trace (theorem-backed; micro averages beyond it are not reproducible across ensembles).
-    pink : Gaussian second-moment pole of the behavior importance weight (dynamic pole crossing, or
-           innate pole sigma_pi^2 >= 2 sigma_mu^2 with T_max = 0); beyond it the importance-weighted
-           update has unbounded variance and the closed Gaussian prediction diverges.
+In the atlas the seven curves share one axis, each scaled by the joint range of
+both arms. The suite figures use physical units. Shading identifies the first
+comparison cutoff, distinguishing a theoretical horizon, a Gaussian pole,
+an unstable half split, and numerical failure.
 
 Usage:
     python3 scripts/render_all_conditions_atlas.py                       # atlas + suite figures, all configs
@@ -37,17 +32,22 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+if __package__:
+    from .summarize_all_conditions import window_info
+else:
+    from summarize_all_conditions import window_info
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = REPO_ROOT / "examples"
 
 SUITE_ORDER = [
     ("S1_EnvFeature_4x4", "S1  Environment x Feature Family (4 x 4)"),
     ("S2_CrossEnv_TriadArchetypes_4x5", "S2  Environment x Deadly-Triad Archetype (4 x 5)"),
-    ("S3_CrossFeature_PhaseBoundary_4x3", "S3  Feature Family Across the C2 Phase Boundary in E2 (4 x 3)"),
+    ("S3_CrossFeature_PhaseBoundary_4x3", "S3  Feature family and discount in E2 (origin trace reference near 0.9345)"),
     ("S4_Gamma_And_Batch_Sweeps", "S4  Discount gamma Sweep (8) + Batch Size B Sweep (6)"),
     ("S5_BehaviorMismatch_Mean_And_Sigma", "S5  Behavior Mean Gap delta_m Sweep (7) + sigma_pi Sweep (9)"),
     ("S6_StepSize_And_Timescale_Imbalance", "S6  Actor/Critic Step-Size Ratio (7) + Joint Learning Rate (5)"),
-    ("S7_LowDim_Scaling_And_RankCollapse", "S7  Finite-Width N Scaling (7) + Underparameterized Rank Collapse (7)"),
+    ("S7_LowDim_Scaling_And_RankCollapse", "S7  Finite widths with asymptotic kernels (7) and matched Gram matrices (7)"),
 ]
 SUITE_SLUG = {
     "S1_EnvFeature_4x4": "S1_env_x_feature",
@@ -62,7 +62,7 @@ SUITE_ROW_TITLES = {
     "GAM": "discount gamma sweep", "BAT": "batch size B sweep",
     "DM": "behavior mean gap delta_m sweep", "SIG": "target policy width sigma_pi sweep",
     "TS": "actor/critic step-size ratio sweep", "LR": "joint learning-rate sweep",
-    "INF": "finite-width N scaling", "RNK": "underparameterized rank collapse (N <= S)",
+    "INF": "finite-width N scaling", "RNK": "matched Gram matrices (N <= S)",
 }
 # (curve key, short label, legend label, color)
 METRICS: List[Tuple[str, str, str, str]] = [
@@ -72,11 +72,14 @@ METRICS: List[Tuple[str, str, str, str]] = [
     ("theta_rms", "RMS th", "Actor RMS sqrt(E[||theta_t^pi||^2])", "#e67e22"),
     ("return_pi", "J(pi)", "Target return J(pi_t)", "#1e8449"),
     ("return_mu", "J(mu)", "Behavior return J(mu_t)", "#9ccc3c"),
-    ("max_vs", "maxVar", "Max policy variance max_s Var[m_pi(s)]", "#8e44ad"),
+    ("max_vs", "actorVar", "Actor only, max_s Var[m_pi(s)]", "#8e44ad"),
 ]
 SHADE = {
-    "horizon": ("#9a9a9a", 0.20, "Gray: t > T_max(R), quenched Cramer horizon (micro not reproducible)"),
-    "pole": ("#f06292", 0.17, "Pink: t > T_max, Gaussian second-moment pole of rho (unbounded update variance)"),
+    "horizon": ("#9a9a9a", 0.20, "Quenched horizon (exclude later batches)"),
+    "pole": ("#f06292", 0.17, "Gaussian pole (exclude event batch)"),
+    "split": ("#f1ac3c", 0.22, "Half-split discrepancy >50% (exclude event batch)"),
+    "numerical": ("#9d82e5", 0.22, "Numerical failure (exclude event batch)"),
+    "truncated": ("#a8c6d0", 0.24, "Common data end"),
 }
 NCOLS_ATLAS = 8
 
@@ -108,30 +111,12 @@ def _series(curve: List[Dict[str, Any]], key: str):
             continue
         ts.append(t)
         ys.append(y)
-    if key.startswith("return") and len(ys) > 2:
-        # Returns are re-evaluated on a stride and held in between; keep only the evaluation points.
-        keep_t, keep_y = [ts[0]], [ys[0]]
-        for t, y in zip(ts[1:], ys[1:]):
-            if y != keep_y[-1]:
-                keep_t.append(t)
-                keep_y.append(y)
-        if keep_t[-1] != ts[-1]:
-            keep_t.append(ts[-1])
-            keep_y.append(ys[-1])
-        ts, ys = keep_t, keep_y
     return ts, ys
 
 
 def shade_info(meta: Dict[str, Any]) -> Optional[Tuple[str, float]]:
-    """Return (kind, T_max) for conditions with T_max < 1000, else None."""
-    t_max = _num(meta.get("theoretical_T_max"))
-    if t_max is None or t_max >= 1000.0:
-        return None
-    if meta.get("innate_gauss_pole"):
-        return ("pole", max(t_max, 0.0))
-    if meta.get("c2_satisfied_at_origin") is False:
-        return ("horizon", max(t_max, 0.0))
-    return ("pole", max(t_max, 0.0))
+    kind, boundary, _ = window_info(meta)
+    return (kind, boundary) if kind else None
 
 
 def _cell_label(meta: Dict[str, Any]) -> str:
@@ -160,49 +145,38 @@ def _cell_subtitle(meta: Dict[str, Any]) -> str:
     return " ".join(bits)
 
 
-def _err_pair(meta: Dict[str, Any], pre_key: str, field_key: str) -> str:
-    v = _num(meta.get(pre_key))
-    if v is not None:
-        return _fmt_pct(v)
-    w = _num(meta.get(field_key))
-    return f"{_fmt_pct(w)}*" if w is not None else "n/a"
+def _window_error(meta: Dict[str, Any], key: str) -> str:
+    if window_info(meta)[2] < meta["batch_B"] or meta.get("valid_checkpoint_count") == 0:
+        return "n/a"
+    return _fmt_pct(meta.get(key))
 
 
 def _footer(meta: Dict[str, Any]) -> str:
-    return (f"Dyn {_err_pair(meta, 'pre_Tmax_dyn_l2_err_pct', 'full_T1000_field_dyn_l2_err_pct')} | "
-            f"Noise {_err_pair(meta, 'pre_Tmax_noise_frob_err_pct', 'full_T1000_field_noise_frob_err_pct')} | "
-            f"Ret {_fmt_pct(meta.get('return_pi_curve_l2_err_pct'))}")
+    return (f"Dyn {_window_error(meta, 'pre_Tmax_dyn_l2_err_pct')} | "
+            f"Noise {_window_error(meta, 'pre_Tmax_noise_frob_err_pct')} | "
+            f"Ret {_window_error(meta, 'return_pi_curve_l2_err_pct')}")
 
 
 def _apply_shading(ax, sh: Optional[Tuple[str, float]], t_end: float, label: bool, fs: float) -> None:
-    if sh is None or sh[1] >= t_end:
+    if sh is None or sh[1] > t_end:
         return
     kind, t_max = sh
     col, alpha, _ = SHADE[kind]
     ax.axvspan(t_max, t_end, color=col, alpha=alpha, lw=0)
-    ax.axvline(t_max, color="#555555" if kind == "horizon" else "#c2185b", lw=0.8, ls=":")
+    ax.axvline(t_max, color="#555555", lw=0.8, ls=":")
     if label:
-        ax.text(t_max, 0.97, " T_max", transform=ax.get_xaxis_transform(), fontsize=fs, va="top",
-                color="#333333" if kind == "horizon" else "#ad1457")
+        align = "left" if t_max < 0.8 * t_end else "right"
+        ax.text(t_max, 0.97, f" {t_max:.3g} ", transform=ax.get_xaxis_transform(), fontsize=fs,
+                va="top", ha=align, color="#333333")
 
 
-def _valid_mask_limit(sh: Optional[Tuple[str, float]]) -> float:
-    if sh is None or sh[1] <= 0.0:
-        return 1e12
-    return sh[1]
-
-
-def _scale_ref(t1: List[float], y1: List[float], t2: List[float], y2: List[float],
-               sh: Optional[Tuple[str, float]]) -> Tuple[float, float]:
-    """Scaling reference for the atlas: the smooth curve that defines the observable's range.
-    No horizon or pole: micro curve. Quenched horizon: macro curve (micro jumps beyond T_max are clipped).
-    Gaussian pole: micro curve (macro divergence beyond T_max is clipped)."""
-    ref = y2 if (sh is not None and sh[0] == "horizon" and y2) else y1
-    if not ref:
+def _scale_ref(y1: List[float], y2: List[float]) -> Tuple[float, float]:
+    """Include both curves in the displayed range, even when one diverges."""
+    values = y1 + y2
+    if not values:
         return 0.0, 1.0
-    lo, hi = min(ref), max(ref)
-    den = max(hi - lo, 0.05 * max(abs(hi), abs(lo)), 1e-12)
-    return lo, den
+    lo, hi = min(values), max(values)
+    return lo, max(hi - lo, 0.05 * max(abs(hi), abs(lo)), 1e-12)
 
 
 # ----------------------------------------------------------------------------- atlas (compact overview)
@@ -212,13 +186,13 @@ def _draw_atlas_panel(ax, entry: Dict[str, Any]) -> None:
     mic = entry.get("micro_averaged_curve") or []
     mac = entry.get("macro_dmft_curve") or []
     sh = shade_info(meta)
-    t_end = 1.0
+    t_end = float(meta.get("T_horizon", 1000))
     for key, _short, _lab, col in METRICS:
         t1, y1 = _series(mic, key)
         t2, y2 = _series(mac, key)
         if not t1:
             continue
-        lo, den = _scale_ref(t1, y1, t2, y2, sh)
+        lo, den = _scale_ref(y1, y2)
         ax.plot(t1, [(y - lo) / den for y in y1], color=col, lw=0.95)
         if t2:
             ax.plot(t2, [(y - lo) / den for y in y2], color=col, lw=0.9, ls="--")
@@ -243,7 +217,7 @@ def _legend_handles(payload: Dict[str, Any]):
         Line2D([], [], color="#333333", lw=1.4, ls="--", label="Dashed: Macro DMFT"),
     ]
     kinds = {shade_info(e["meta"])[0] for e in payload.values() if shade_info(e["meta"]) is not None}
-    for kind in ("horizon", "pole"):
+    for kind in SHADE:
         if kind in kinds:
             col, alpha, lab = SHADE[kind]
             handles.append(Patch(facecolor=col, alpha=min(1.0, alpha * 1.8), label=lab))
@@ -275,7 +249,13 @@ def _load(ex_dir: Path) -> Tuple[str, Path, Optional[Dict[str, Any]]]:
 
 
 def _route_txt(ex_dir: Path) -> str:
-    return "11-Step Non-Gaussian Quenched DMFT" if "NonGaussian" in ex_dir.name else "10-Step Closed Gaussian DMFT"
+    cid = ex_dir.name.split("_", 1)[0]
+    source = ex_dir / "01_microscopic_equations" / f"{cid}_microscopic_equations.json"
+    spec = json.loads(source.read_text(encoding="utf-8"))
+    if spec["config_id"] != cid:
+        raise ValueError(f"Mismatched figure source for {cid}")
+    return {"NGQ_11_STEP": "11-Step Non-Gaussian Quenched DMFT",
+            "GAUSSIAN_10_STEP": "10-Step Closed Gaussian DMFT"}[spec["dmft_route"]]
 
 
 def render_atlas(ex_dir: Path, dpi: int = 105) -> Dict[str, Any]:
@@ -292,7 +272,7 @@ def render_atlas(ex_dir: Path, dpi: int = 105) -> Dict[str, Any]:
     suites = [(sid, title) for sid, title in SUITE_ORDER if sid in by_suite]
     rows_per = [max(1, math.ceil(len(by_suite[sid]) / NCOLS_ATLAS)) for sid, _ in suites]
 
-    panel_w, panel_h, head_h, top_h = 2.45, 1.85, 0.42, 1.55
+    panel_w, panel_h, head_h, top_h = 2.75, 1.95, 0.42, 1.8
     fig_h = sum(r * panel_h + head_h for r in rows_per) + top_h
     fig = plt.figure(figsize=(NCOLS_ATLAS * panel_w, fig_h))
     all_sf = fig.subfigures(len(suites) + 1, 1, height_ratios=[top_h] + [r * panel_h + head_h for r in rows_per],
@@ -314,10 +294,12 @@ def render_atlas(ex_dir: Path, dpi: int = 105) -> Dict[str, Any]:
 
     top_sf.text(0.5, 0.95, f"{cid}: All {n_cells} Experimental Conditions, Macro DMFT vs 10k-Trajectory Micro MC "
                 f"({_route_txt(ex_dir)})", ha="center", va="top", fontsize=13, fontweight="bold")
-    top_sf.text(0.5, 0.74, "Seven observables per panel, each scaled to [0, 1] by its own range (micro curve; macro curve "
-                "for quenched-horizon conditions); values above 1.3 are clipped. x-axis: transition step t. Footer: "
-                "dynamics L2 / noise-covariance Frobenius / return L2 relative errors over t <= T_max "
-                "(* = full-horizon field metric when T_max = 0).", ha="center", va="top", fontsize=8.6, wrap=True)
+    top_sf.text(0.5, 0.74, "Each observable uses the joint range of both curves. The x-axis counts transitions. "
+                "Errors use shared updates in the comparison window. Missing updates are marked n/a.",
+                ha="center", va="top", fontsize=8.6, wrap=True)
+    if any(e["meta"].get("return_protocol") == "J1000_uniform_gamma_0.995" for e in payload.values()):
+        top_sf.text(0.5, 0.57, "J uses 1000 rewards at discount 0.995. For tracking policies the Gaussian pole uses "
+                    "the variance of the target minus behavior mean.", ha="center", va="top", fontsize=8.6)
     top_sf.legend(handles=_legend_handles(payload), loc="lower center", ncol=6, fontsize=8.0, frameon=False,
                   bbox_to_anchor=(0.5, 0.0))
     out = res_dir / f"{cid}_all_conditions_atlas.png"
@@ -342,9 +324,8 @@ def _draw_metric_block(fig, spec, entry: Dict[str, Any]) -> None:
     mic = entry.get("micro_averaged_curve") or []
     mac = entry.get("macro_dmft_curve") or []
     sh = shade_info(meta)
-    t_lim = _valid_mask_limit(sh)
     inner = spec.subgridspec(4, 2, hspace=0.12, wspace=0.30)
-    t_end = max([1.0] + [_num(p.get("t")) or 0.0 for p in mic])
+    t_end = float(meta.get("T_horizon", 1000))
     first_ax = None
     for i, (key, short, _lab, col) in enumerate(METRICS):
         ax = fig.add_subplot(inner[i // 2, i % 2], sharex=first_ax) if first_ax else fig.add_subplot(inner[0, 0])
@@ -354,14 +335,14 @@ def _draw_metric_block(fig, spec, entry: Dict[str, Any]) -> None:
         ax.plot(t1, y1, color=col, lw=1.25)
         if t2:
             ax.plot(t2, y2, color=col, lw=1.15, ls="--")
-        vals = list(y1) + [y for t, y in zip(t2, y2) if t <= t_lim]
+        vals = y1 + y2
         if vals:
             lo, hi = min(vals), max(vals)
-            pad = max(hi - lo, 0.02 * max(abs(hi), abs(lo)), 1e-9) * 0.10
-            ax.set_ylim(lo - pad, hi + pad)
+            span = max(hi - lo, 0.02 * max(abs(hi), abs(lo)), 1e-9)
+            ax.set_ylim(lo - span * 0.1, hi + span * 0.38)
         ax.set_xlim(0.0, t_end)
-        _apply_shading(ax, sh, t_end, label=(i == 0), fs=5.6)
-        ax.text(0.03, 0.93, short, transform=ax.transAxes, fontsize=6.3, color=col, va="top", fontweight="bold")
+        _apply_shading(ax, sh, t_end, label=False, fs=5.6)
+        ax.text(0.03, 0.96, short, transform=ax.transAxes, fontsize=6.3, color=col, va="top", fontweight="bold")
         ax.tick_params(axis="both", labelsize=5.2, pad=1)
         ax.yaxis.get_offset_text().set_fontsize(5)
         ax.grid(True, alpha=0.25, lw=0.45)
@@ -373,13 +354,15 @@ def _draw_metric_block(fig, spec, entry: Dict[str, Any]) -> None:
     box = fig.add_subplot(inner[3, 1])
     box.axis("off")
     lines = [
-        f"Dyn L2    {_err_pair(meta, 'pre_Tmax_dyn_l2_err_pct', 'full_T1000_field_dyn_l2_err_pct')}",
-        f"Noise Fro {_err_pair(meta, 'pre_Tmax_noise_frob_err_pct', 'full_T1000_field_noise_frob_err_pct')}",
-        f"Return    {_fmt_pct(meta.get('return_pi_curve_l2_err_pct'))}",
+        f"Dyn L2    {_window_error(meta, 'pre_Tmax_dyn_l2_err_pct')}",
+        f"Noise Fro {_window_error(meta, 'pre_Tmax_noise_frob_err_pct')}",
+        f"Return    {_window_error(meta, 'return_pi_curve_l2_err_pct')}",
     ]
     if sh is not None:
-        lines.append(f"T_max     {sh[1]:g} ({'horizon' if sh[0] == 'horizon' else 'pole'})")
-    box.text(0.04, 0.92, "\n".join(lines), transform=box.transAxes, fontsize=6.4, va="top", family="monospace",
+        lines.append(f"{sh[0]:<10}{sh[1]:.4g}")
+    if "valid_checkpoint_count" in meta:
+        lines.append(f"Checks    {meta['valid_checkpoint_count']}")
+    box.text(0.04, 0.92, "\n".join(lines), transform=box.transAxes, fontsize=6.1, va="top", family="monospace",
              color="#222222")
 
 
@@ -425,7 +408,7 @@ def render_suite_figures(ex_dir: Path, dpi: int = 110) -> Dict[str, Any]:
                  ha="center", va="top", fontsize=14, fontweight="bold")
         fig.text(0.5, 1.0 - 0.52 / fig_h,
                  f"{_route_txt(ex_dir)} vs 10k-trajectory Micro MC. Each condition: seven observables in physical "
-                 f"units (x-axis: transition step t) and its relative errors over the valid window t <= T_max.",
+                 f"units. Errors use paired updates in the comparison window. Missing updates are marked n/a.",
                  ha="center", va="top", fontsize=9.2)
         fig.legend(handles=_legend_handles(sub_payload), loc="upper center", ncol=5, fontsize=8.4, frameon=False,
                    bbox_to_anchor=(0.5, 1.0 - 0.78 / fig_h))
@@ -480,7 +463,7 @@ def main() -> int:
             bad = [r["config_id"] for r in sub if r["cells"] != 104]
             print(f"\n{kind}: {len(sub)} configs | total {sum(r['bytes'] for r in sub) / 2**20:.1f} MB | "
                   f"configs with != 104 conditions: {bad or 'none'}")
-    return 0 if len(ok) == len(results) else 2
+    return 0 if len(ok) == len(results) and all(r["cells"] == 104 for r in ok) else 2
 
 
 if __name__ == "__main__":

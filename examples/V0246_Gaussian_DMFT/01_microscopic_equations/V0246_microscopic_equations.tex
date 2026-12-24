@@ -1,18 +1,23 @@
 % V0246 Certified Microscopic RL Equation System (6 Equations)
-% M1: critic batch update with 1/sqrt(N) scaling on phi(s)
-w_{n+1} = w_n + \frac{\eta_w}{B} \sum_{b=1}^{B} k_0(s_{n,b}) \rho_{n,b} \Delta_{n,b} \frac{\phi(s_{n,b})}{\sqrt{N}}
+% M1: Critic batch parameter update with fixed state multiplier
+w_{n+1}=w_n+\frac{\eta_w}{B}\sum_{b=1}^{B}k_0(s_{n,b})\rho_{n,b}\Delta_{n,b}\phi(s_{n,b})/\sqrt{N},\quad k_0(s)=1+0.5x_s.
 
-% M2: target actor batch update with 1/sigma_pi^2 score scaling and 1/sqrt(M) scaling, plus tracked target offset
-\theta_{n+1}^\pi = \theta_n^\pi + \eta_\pi\lambda(\theta_n^\mu-\theta_n^\pi) + \frac{\eta_\pi}{B} \sum_{b=1}^{B} k_0(s_{n,b}) \rho_{n,b} \Delta_{n,b} \frac{R_{n,b}}{\sigma_\pi^2} \frac{\psi(s_{n,b})}{\sqrt{M}}, \quad b_{\pi,n+1} = b_{\pi,n} + \eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}), \quad b_{\pi,0}=0
+% M2: Target actor batch parameter update and scalar offset coupling
+\theta_{n+1}^{\pi}=\theta_n^{\pi}+\frac{\eta_\pi}{B}\sum_{b=1}^{B}k_0(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\psi(s_{n,b})/\sqrt{M}
++\eta_\pi\lambda(\theta_n^{\mu}-\theta_n^{\pi}),\quad b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\quad b_{\pi,0}=0,\quad\lambda=0.05.
 
-% M3: behavior policy residual parameter and tracked behavior offset update
-\theta_{n+1}^\mu = \theta_n^\mu + \eta_\mu(\theta_n^\pi-\theta_n^\mu), \quad b_{\mu,n+1} = b_{\mu,n} + \eta_\mu(b_{\pi,n}-b_{\mu,n}), \quad b_{\mu,0}=b_\mu
+% M3: Behavior actor parameter and scalar offset update
+\theta_{n+1}^{\mu}=\theta_n^{\mu}
++\eta_\mu(\theta_n^{\pi}-\theta_n^{\mu}),\quad b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n}),\quad b_{\mu,0}=b_\mu=\delta_m,\quad\eta_\mu=0.10,\quad\theta_0^{\pi}=\theta_0^{\mu}=0.,\quad \delta_m^{\mathrm{ref}}=0.3
 
-% M4: one-step TD residual projection with episodic reset and sampling laws
-\Delta_{n,b} = r_{n,b} + \gamma \frac{w_n^\top \phi(s^{\prime}_{n,b})}{\sqrt{N}} - \frac{w_n^\top \phi(s_{n,b})}{\sqrt{N}}, \quad s_{n,1}\sim p_0(s)=\frac{1}{S}, \quad a_{n,b}\sim\mu_n(\cdot\mid s_{n,b}), \quad s_{n,b+1}=s^{\prime}_{n,b}\sim P(\cdot\mid s_{n,b},a_{n,b}), \quad P_{\mu_n}(s^{\prime}\mid s)=\sum_a P(s^{\prime}\mid s,a)\mu_n(a\mid s)
+% M4: One-step TD residual with episodic reset and transition sampling
+\Delta_{n,b}=r_{n,b}+\gamma w_n^{\top}\phi(s'_{n,b})/\sqrt{N}
+-w_n^{\top}\phi(s_{n,b})/\sqrt{N},\quad s_{n,1}\sim p_0(s)=1/128,\quad a_{n,b}\sim\mu_n(\cdot|s_{n,b}),\quad s'_{n,b}\sim P(s'|s_{n,b},a_{n,b}),\quad s_{n,b+1}=s'_{n,b} (b<B).
 
-% M5: policy mean fields, unique mean gap, and target action residual
-m_{\pi,n}(s) = b_{\pi,n} + \frac{(\theta_n^\pi)^\top\psi(s)}{\sqrt{M}}, \quad m_{\mu,n}(s) = b_{\mu,n} + \frac{(\theta_n^\mu)^\top\psi(s)}{\sqrt{M}}, \quad \tau_{n,b} = m_{\mu,n}(s_{n,b}) - m_{\pi,n}(s_{n,b}), \quad R_{n,b} = a_{n,b} - m_{\pi,n}(s_{n,b}) = \tau_{n,b} + \sigma_\mu\xi_{n,b}
+% M5: Policy mean fields, unique mean gap, and target action residual
+m_{\pi,n}(s)=b_{\pi,n}+(\theta_n^{\pi})^{\top}\psi(s)/\sqrt{M},\quad m_{\mu,n}(s)=b_{\mu,n}+(\theta_n^{\mu})^{\top}\psi(s)/\sqrt{M},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})
+-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b}).
 
-% M6: off-policy Gaussian action importance sampling ratio for behavior D
-\rho_{n,b} = L_{n,b}, \quad L_{n,b} = \frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right)
+% M6: Gaussian behavior action sampling and off-policy importance ratio
+a_{n,b}\sim\mathcal{N}(m_{\mu,n}(s_{n,b}),\sigma_\mu^2),\quad \rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp(-\frac{R_{n,b}^2}{2\sigma_\pi^2}
++\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}).

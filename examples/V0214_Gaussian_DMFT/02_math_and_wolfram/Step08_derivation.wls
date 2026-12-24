@@ -1,8 +1,9 @@
 Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
 uVec = {{uD}, {utau}};
-quadInv = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
-quadClosed = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
-AssertZero["step08_2x2_hst_completion", Simplify[quadInv - quadClosed]];
-phaseLHS = Xhatw*(Xnextw - Xnw) + Xhatpi*(Xnextpi - Xnpi) + Xhatmu*(Xnextmu - Xnmu) + Xhateta*(Xnexteta - Xneta) - Xhatw*Driftw - Xhatpi*Driftpi - Xhatmu*Driftmu - Xhateta*Drifteta - Xhatw*Zetaw - Xhatpi*Zetapi - Xhatmu*Zetamu - Xhateta*Zetaeta;
-phaseRHS = Xhatw*(Xnextw - (Xnw + Driftw + Zetaw)) + Xhatpi*(Xnextpi - (Xnpi + Driftpi + Zetapi)) + Xhatmu*(Xnextmu - (Xnmu + Driftmu + Zetamu)) + Xhateta*(Xnexteta - (Xneta + Drifteta + Zetaeta));
-AssertZero["step08_langevin_phase_grouping", Expand[phaseLHS - phaseRHS]];
+quadInv = (Transpose[uVec] . Inverse[Hmat] . uVec)[[1, 1]];
+quadFormula = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["step08_2x2_hst_completion", Simplify[quadInv - quadFormula]];
+
+lhsPhase = Xhatw*(Xnextw - Xw) - Xhatw*Driftw - Xhatw*zetaw + Xhatpi*(Xnextpi - Xpi) - Xhatpi*Driftpi - Xhatpi*zetapi + Xhatmu*(Xnextmu - Xmu) - Xhatmu*Driftmu - Xhatmu*zetamu + Xhateta*(Xnexteta - Xeta) - Xhateta*Drifteta - Xhateta*zetaeta;
+rhsPhase = Xhatw*(Xnextw - (Xw + Driftw + zetaw)) + Xhatpi*(Xnextpi - (Xpi + Driftpi + zetapi)) + Xhatmu*(Xnextmu - (Xmu + Driftmu + zetamu)) + Xhateta*(Xnexteta - (Xeta + Drifteta + zetaeta));
+AssertZero["step08_langevin_phase_grouping", Simplify[lhsPhase - rhsPhase]];

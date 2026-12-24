@@ -1,0 +1,127 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "f31f8e76fec51cb81c940ade1bcc2e3ad579071c88e2cc5200a197e8600c3b30",
+  "review": {
+    "config_id": "V0225",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the exact critic multiplier f*=dπ/q, the TD residual sign, pre-update sampled state, B-average, and √N feature projection; the critic update matches M4 and the exact-kc configuration."
+      },
+      {
+        "unit": "M2",
+        "checked": "Rebuilt the synchronous actor and bias update from Hθ=ρδg+λ(β−θ); the feature-weight score matches, but the bπ intercept score is omitted (see finding)."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D tracking of both the Gaussian feature weights and bias toward the old target values with bμ initialized to 0.3 and no mixture component."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked shared behavior sampling, Δ=r+γV(s′)−V(s), and terminal-state carry s(n+1,1)=s(n,B+1) with no reset."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the mπ and mμ definitions with biases, the gap τ=mμ−mπ, and R=a−mπ consistently across M5–M6."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the Gaussian likelihood ratio ρ=(σμ/σπ)exp[−R²/(2σπ²)+(R−τ)²/(2σμ²)] and its split using R=τ+σμξ."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the joint path measure, p versus q distinction, terminal carry, bridge normalization, exact d/q multiplier, and ξ/R/lnρ expansion; only the inherited M2 bias omission remains."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the delta constraints, Δ and τ signs, synchronous old-state updates, batch scalings c_w and cπ, and state recursion; no new contradiction beyond the M2 bias omission appears."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Fourier current signs for φ, φ′, and ψ, the τ constraint, the L(N+2M+2B) count, boundary carry, and kinetic/current split."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the fixed Step03 currents, bridge path probabilities, centered auxiliary Gaussians, and S_GA=−1/2∑Kz(s,t)Az(s)^T Az(t) with correct state deltas."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the α/β coefficients, H/U/D role contractions, ordered Q blocks and vanished μ-force blocks, and the Qpath and B weighting against Steps 03–04."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked pair/AC/trajectory cancellation under H=h, U=u, and BQ=Σp Cpββ, recovering the ordered half quadratic and symmetric-kernel identity."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the saddle derivatives and B factors, complementary U and force-moment zeros, exact Gram charge map, kernel quotient, and both-sector offset tracking."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the fixed-edge affine map Y=d+TX, conditional batch mean G and covariance D, synchronous L map, and Gaussian completion as a moment closure rather than exact finite-sample law."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the E[ρ], E[ρR], and ρ² moments, h=2σμ²−σπ² integrability thresholds, tilted mean and covariance, and Wick moments."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked stationary q and dπ differentiation, the exact f* derivative, J drift, C_XG/C_GG covariance recurrence, and the Frobenius projection identity including both mixed-index terms."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the master jump maps against Steps 08–10: batch split, both cross-covariance terms, shared synchronous policy-behavior update, and final Gram/Frobenius orientation agree."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active J/TD/D/M exact-unit implementation path: frozen batch fields, shared transition and terminal carry, synchronous updates, ordered sectors, and finite/nonfinite handling agree with the derivation."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active three-sector Gaussian macro path: Kφ/Kψ roles, exact q divisor, synchronous D tracking, mixed moments, threshold h/2, both gap cross terms, and separate pole/failure classification agree."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked control/seed/phase overrides, cell references, T/B divisibility, the σπ=√2 pole and gamma threshold, and shared checkpoint/window summaries; the missing-window and nonfinite-summary defects in findings are reproducible."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 defines mπ,n(s)=bπ,n+(θπ,n^T ψ(s))/√M, so ∂ log π(a|s)/∂bπ=(a−mπ)/σπ²=R/σπ². With unit actor multiplier, Hθ therefore contains ρΔR/σπ² in the bias coordinate. M2 updates bπ only by the λ pull, so whenever ρΔR is nonzero the synchronous old-state update omits the ηπ/B-scaled actor score; the same omission is propagated in later steps.",
+        "correction": "Replace that bias line by b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}), keeping b_{\\pi,0}=0 and the synchronous old-pair pull."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For a row with theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, macro_pole_cross_t=None, and innate_gauss_pole=True, has_finite_window_or_pole returns False, although _comparison_window assigns the innate pole a zero comparison cap and classify_regime_category treats it as a theoretical-pole regime. The cell is therefore dropped from the super_or_pole selection.",
+        "correction": "Add `or bool(row[\"innate_gauss_pole\"])` to the disjunction in has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "When curve_cap_t>0 but neither w_norm nor theta_norm supplies a valid paired checkpoint in the window, curve_l2_rel_err_pct returns None and no valid pair is accumulated, yet norm_order_ratio retains its initializer 1.0. The row therefore reports 1.0 for missing data, indistinguishable from exactly equal norms, and summary maxima admit it as finite.",
+        "correction": "Initialize norm_order_ratio to None and update it only after at least one valid finite paired norm is accumulated, emitting None when no valid pair exists."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "If _comparison_window gives curve_cap_t=0 because of an innate pole or a cutoff before the first complete batch, the loop still evaluates _checkpoint_metrics for shared n>0 before testing in_window. A NaN/inf mean or covariance, or an unrepresentable relative percentage, at such an out-of-window checkpoint can raise in _matrix_norm, _state_norm, or _relative_pct and suppress the entire row even though the valid comparison window is empty.",
+        "correction": "Guard out-of-window checkpoint evaluation so it occurs only inside the window, and record unavailable metric fields as None for nonfinite or unrepresentable out-of-window checkpoints while retaining in-window validation."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "The generator filters out None but not nonfinite values. Python max([NaN,5.0]) returns NaN while max([5.0,NaN]) returns 5.0, and an inf value yields inf; thus max_mc_half_split_cov_pct and its reduction become order-dependent when any trajectory contains a nonfinite split diagnostic, including after an empirical breakdown cutoff.",
+        "correction": "Filter candidates with math.isfinite before calling max and return None if no finite split diagnostic remains."
+      }
+    ]
+  }
+}

@@ -1,12 +1,1 @@
-DeclarePositive["sigpi", "sigmu", "Ndim", "Mdim", "Bbatch"];
-cw = etaw/(Bbatch*Sqrt[Ndim]);
-cpi = etapi/(Bbatch*Sqrt[Mdim]);
-Fw = fstar*rho*Delta*phis;
-Fpi = kzero*rho*Delta*R*psis/sigpi^2;
-SfourierLHS = what*(wnext - wn) - cw*what*Fw + Xhatpi*(Xnextpi - Xnpi - Dpi) - cpi*Xhatpi*Fpi + Xhatmu*(Xnextmu - Xnmu - Dmu) + Deltahat*(Delta - r - gamma*wn*phisp/Sqrt[Ndim] + wn*phis/Sqrt[Ndim]) + tauhat*(tau - bmu - Xnmu*psis/Sqrt[Mdim] + bpi + Xnpi*psis/Sqrt[Mdim]);
-Skin = what*(wnext - wn) + Xhatpi*(Xnextpi - Xnpi - Dpi) + Xhatmu*(Xnextmu - Xnmu - Dmu) + Deltahat*(Delta - r) + tauhat*(tau + bpi - bmu);
-Jphi = -cw*fstar*rho*Delta*what + Deltahat*wn/Sqrt[Ndim];
-Jphip = -gamma*Deltahat*wn/Sqrt[Ndim];
-Jpsi = -cpi*kzero*rho*Delta*R*Xhatpi/sigpi^2 + tauhat*(Xnpi - Xnmu)/Sqrt[Mdim];
-Ssplit = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis;
-AssertZero["step03_fourier_current_split", Expand[SfourierLHS - Ssplit]];
+DeclarePositive["Ndim", "Bbatch", "Mdim", "sigpi"]; cw = etaw/(Bbatch*Sqrt[Ndim]); cpi = etap/(Bbatch*Sqrt[Mdim]); SfourierLHS = hatwn*(wnp1 - wn - cw*kc*rhon*Deln*phis) + hattpin*(tpip1 - (1 - etap*lam)*tpin - etap*lam*tmun - cpi*ka*rhon*Deln*Rres*psis/sigpi^2) + hattmun*(tmup1 - etamu*tpin - (1 - etamu)*tmun) + hatDeln*(Deln - rn - gamma*wn*phisp/Sqrt[Ndim] + wn*phis/Sqrt[Ndim]) + hattaun*(taun - betan - (tmun - tpin)*psis/Sqrt[Mdim]); Skin = hatwn*(wnp1 - wn) + hattpin*(tpip1 - (1 - etap*lam)*tpin - etap*lam*tmun) + hattmun*(tmup1 - etamu*tpin - (1 - etamu)*tmun) + hatDeln*(Deln - rn) + hattaun*(taun - betan); Jphi = hatDeln*wn/Sqrt[Ndim] - cw*hatwn*kc*rhon*Deln; Jphip = -gamma*hatDeln*wn/Sqrt[Ndim]; Jpsi = hattaun*(tpin - tmun)/Sqrt[Mdim] - cpi*hattpin*ka*rhon*Deln*Rres/sigpi^2; AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis)]];

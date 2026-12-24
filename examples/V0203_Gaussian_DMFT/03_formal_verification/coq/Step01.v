@@ -5,29 +5,35 @@ Open Scope R_scope.
 
 Theorem v0203_step01_fgf_and_rho_identity :
   forall {Omega : Type} (E : NormExpectation Omega)
-         (L Nsz Msz : nat)
-         (X_traj : Omega -> nat -> Param3)
+         (L N M : nat) (X_traj : Omega -> nat -> Param3)
          (m_pi m_mu sig_pi sig_mu xi : R)
          (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
+    E_val Omega E (fun _ => 1) = 1 ->
+    (forall s : nat,
+      (s < S_cnt)%nat ->
+      sumN S_cnt (fun sp : nat => P_mu s sp) = 1) ->
     0 < sig_pi ->
     0 < sig_mu ->
-    (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
-    (FGF_Z E L Nsz Msz X_traj zero_sources = mkC 1 0) /\
-    (rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
-       rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi) /\
-    (sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
-       sumN S_cnt p_cur).
+    FGF_Z E L N M X_traj zero_sources = mkC 1 0 /\
+    rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+      rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi /\
+    sumN S_cnt
+      (fun sp : nat =>
+         sumN S_cnt (fun s : nat => p_cur s * P_mu s sp)) =
+      sumN S_cnt p_cur.
 Proof.
-  intros Omega E L Nsz Msz X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu
-         Hsig_pi Hsig_mu Hmass.
+  intros Omega E L N M X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu
+         HE_norm HP_row Hsig_pi Hsig_mu.
   repeat match goal with
-         | |- _ /\ _ => split
-         end.
-  - exact (@eq05_fgf_zero_source_normalization Omega E L Nsz Msz X_traj).
-  - destruct (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi
-                Hsig_pi Hsig_mu) as [Hrho1 Hrho2].
-    rewrite Hrho1.
-    exact Hrho2.
-  - apply v0032_eq00_markov_marginal_mass_conservation.
-    exact Hmass.
+  | |- _ /\ _ => split
+  end.
+  - apply eq05_fgf_zero_source_normalization.
+  - destruct
+      (eq02_v0001_gaussian_importance_ratio
+         m_pi m_mu sig_pi sig_mu xi Hsig_pi Hsig_mu)
+      as [Hrho_compact Hrho_expand].
+    exact (eq_trans Hrho_compact Hrho_expand).
+  - exact
+      (v0032_eq00_markov_marginal_mass_conservation
+         S_cnt p_cur P_mu HP_row).
 Qed.

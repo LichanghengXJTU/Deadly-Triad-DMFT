@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "50172eea07d85260741e7c516bf6bb116b5134cf7ebc8e5ed9183c76d121a23f",
+  "review": {
+    "config_id": "V0211",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the weighted checkpoint metric against tr(K_a P_ab K_b P_ab^T), tested empty/early/checkpoint window cuts and finite/nonfinite handling, and traced split-sample, plot, missing-data and summary-selection logic."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "The row {\"innate_gauss_pole\": true, \"theoretical_T_max\": null, \"c2_satisfied_at_origin\": true, \"dynamic_c2_cross_t\": null, \"macro_pole_cross_t\": null} makes has_finite_window_or_pole return false, although _comparison_window caps an innate pole at t=0 and classifies that cells as INNATE_NARROW_MU_POLE. Thus an innate theoretical pole can be omitted from the supercritical-or-pole summary selection.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to the return predicate of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if pt.get(\"half_split_cov_discrepancy_pct\") is not None",
+        "contradiction": "A NaN or infinity in half_split_cov_discrepancy_pct passes this test. For example, with first non-None value NaN followed by 5.0, Python max returns NaN, while with infinity it returns infinity; the row then receives NaN/infinity, which the CSV retains and the JSON cleaner converts to null. This contradicts the finite-value rejection used by _relative_pct and curve_l2_rel_err_pct.",
+        "correction": "Validate that every included half_split_cov_discrepancy_pct is finite and raise FloatingPointError otherwise before taking the maximum."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "ref_scale = f_dyn[0] * math.sqrt(float(ns[0]))",
+        "contradiction": "For a finite first error f_dyn[0]=1e308 and N=10000, this intermediate is infinity even though the reference value plotted at the first N should be 1e308; all subsequent reference values then become infinity as well.",
+        "correction": "Avoid the overflowing intermediate and compute each reference value as `f_dyn[0] * math.sqrt(float(ns[0]) / float(n_v))`."
+      }
+    ]
+  }
+}

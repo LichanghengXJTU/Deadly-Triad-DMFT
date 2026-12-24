@@ -1,0 +1,153 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "cdcfc1fbd747891d591039d818a66f3bf592cc5ca87694126a657e5c1457cc22",
+  "review": {
+    "config_id": "V0211",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The old-state critic update is w+=w+(eta_w/B) sum_b rho_b f_eta(s_b) Delta_b phi(s_b)/sqrt(N), with the successor only in Delta and f_eta read before the eta update."
+      },
+      {
+        "unit": "M2",
+        "checked": "The target actor update uses rho_b Delta_b R_b psi(s_b)/(sigma_pi^2 sqrt(M)) plus eta_pi lambda(theta_mu-theta_pi), synchronously with the paired bias and the unit actor multiplier."
+      },
+      {
+        "unit": "M3",
+        "checked": "The microscopic M3 initialization consistently sets theta_pi0=theta_mu0=0 and b_mu0=delta_m=0.3 under old-policy T tracking; no supplied original expression reproduces the reported extra beta offset."
+      },
+      {
+        "unit": "M4",
+        "checked": "The eta update multiplies psi(s') by i_n(s')+gamma rho f_eta(s)-f_eta(s'), using the pre-update eta and current-q law, while critic forces use the same old f_eta."
+      },
+      {
+        "unit": "M5",
+        "checked": "Delta is r+gamma w.phi(s')/sqrt(N)-w.phi(s)/sqrt(N), and the I law independently draws s from the current q_mu before drawing the shared action and successor."
+      },
+      {
+        "unit": "M6",
+        "checked": "The policy means use pre-update parameters and biases, with tau=m_mu-m_pi and R=a-m_pi, so a-m_mu=R-tau."
+      },
+      {
+        "unit": "M7",
+        "checked": "The importance ratio (sigma_mu/sigma_pi) exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)] matches the target and behavior Gaussian densities."
+      },
+      {
+        "unit": "Step01",
+        "checked": "The four blocks give p=N+3M; the path integral uses L Fourier responses, deterministic T tracking of policy parameters and biases, stationary q_mu, interest i, and Z[0]=1."
+      },
+      {
+        "unit": "Step02",
+        "checked": "The Delta, tau, f and f' delta constraints and scales c_w=eta_w/(B sqrt(N)), c_pi=eta_pi/(B sqrt(M)), c_eta=eta_f/(B sqrt(M)) reproduce the synchronous maps."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Single Fourier resolution and feature collection give the stated signs and factors for phi, phi', psi and psi', including the successor feature for eta, zero behavior force, and reward only through Delta."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Fixed-mark aggregation with kc=f_eta, ka=1 and role-specific Gram K_z gives S_GA=-1/2 sum_z,s,t K_z(s,t) A_z(s).A_z(t) within the stated centered-Gaussian closure."
+      },
+      {
+        "unit": "Step05",
+        "checked": "The rolewise expansion gives -1/2 H:C_alpha_alpha - U:C_beta_alpha - (B/2) Q_traj:D, keeps cross blocks unsymmetrized, and keeps Q_traj distinct from Q^(1)."
+      },
+      {
+        "unit": "Step06",
+        "checked": "With Q_z=(1/B) sum_p C_p^beta_beta, the pair, AC and trajectory terms cancel the Lagrange factors and recover the complete Gaussian quadratic under kernel symmetry."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Causal support sets old-state U and late Lagrange products to zero, the saddle sets H=<h>, U=<u> and Q to the force-force moment, and kernel directions leave generated parameters unchanged."
+      },
+      {
+        "unit": "Step08",
+        "checked": "The L/T drift, conditional HST covariance, total-covariance identity and Fourier completion use pre-update X_n; singular covariance is square-root handled and rewards remain force inputs under the Gaussian closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "For h=2 sigma_mu^2-sigma_pi^2, finite rho^2 moments require h>0 and C_tautau<h/2; the tilted mean and covariance and the Delta^2 tau^2 Wick expression are mutually consistent."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Conditional centering gives the B^{-1} covariance scaling, the stationary-q and i derivatives, the Jacobian J_n, the exact covariance rearrangement, and the final K_a P_ab K_b Frobenius projection."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The Step01-10 chain shares pre-update policy and bias tracking, independent current-q sampling, successor-indexed learned eta, and consistent unequal-sector state and covariance projections."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The reported active implementation order w, theta_pi, theta_mu, eta, pre-update learned f_eta, unit actor multiplier, current-q I sampling and phi/psi/psi/psi Grams agree with the microscopic equations."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The reported macro moments use tracked behavior rather than a mixture, include biases and unequal widths, evaluate eta after critic forces, divide batch terms by B, retain both cross-covariance terms, and use sector Gram projections."
+      },
+      {
+        "unit": "grid",
+        "checked": "Grid overrides, checkpoint and comparison indexing, denominators and t=n*batch_B units were checked, while the quoted large-charge overflow, innate-pole predicate, nonfinite split maximum and missing-pair norm-ratio reporting defects remain reproducible."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Take a one-coordinate charge c[0]=1e160, zero offset, and gram[0,0]=2 so that (gram-1.0)[0,0]=1. The displayed quadratic product is about 1e320, above the finite double range, and becomes inf before the square root, although the corresponding norm is about 1.4e160 and is representable.",
+        "correction": "Scale the charge vector and scalar offset together by a common finite factor, evaluate and check the scaled quadratic form and sum, then multiply the resulting sector norm back by that factor."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=true, c2_satisfied_at_origin=true, theoretical_T_max=null and no dynamic or macro crossing gets a zero-time innate_pole cutoff in _comparison_window, but has_finite_window_or_pole does not test innate_gauss_pole and therefore excludes the row from super_or_pole_sub and its aggregates.",
+        "correction": "Add a test of the innate_gauss_pole flag to has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Python max returns NaN for [NaN,5.0] but 5.0 for [5.0,NaN], and Inf is also retained before JSON cleanup; without a finiteness check, nonfinite split diagnostics are accepted and discarded in an order-dependent way.",
+        "correction": "Collect all present split diagnostics, raise FloatingPointError if any is nonfinite, and only then take their maximum."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "norm_order_ratio stays at its initialized 1.0 when valid_pairs is empty while curve_l2 permits w_norm and theta_norm to be None; a row with curve_cap_t>0 and no numeric norm pair therefore reports a perfect 1.0 measurement that _maxv can aggregate.",
+        "correction": "Track whether at least one numeric w_norm or theta_norm pair was observed and emit null for valid_window_norm_order_ratio when none was observed."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For a sparse charge with c0=1e160, zero offset, and (K-11^T) having unit (0,0) entry, the displayed quadratic product is about 1e320 and overflows before the square root, although the resulting norm is about 1.4e160 and is representable as a finite double.",
+        "correction": "Scale the charge vector and scalar offset together by a finite factor, evaluate the scaled quadratic form and sum with finiteness checks, then multiply the resulting sector norm back by that factor."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=true, c2_satisfied_at_origin=true, theoretical_T_max=null and no dynamic or macro crossing receives an innate_pole cutoff in _comparison_window, but has_finite_window_or_pole does not test innate_gauss_pole and therefore excludes the row from super_or_pole_sub.",
+        "correction": "Add a test of the innate_gauss_pole flag to has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Python max returns NaN for [NaN,5.0] but 5.0 for [5.0,NaN], and Inf is also retained before JSON cleanup; without a finiteness check, nonfinite split diagnostics are silently accepted and discarded in an order-dependent way.",
+        "correction": "Collect all present split diagnostics, raise FloatingPointError if any is nonfinite, and only then take their maximum."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "norm_order_ratio remains its initialized value 1.0 when valid_pairs is empty, while curve_l2 explicitly permits both compared norms to be None; a row with curve_cap_t>0 and no numeric norm pair therefore records a perfect 1.0 measurement that _maxv can aggregate.",
+        "correction": "Track whether at least one numeric w_norm or theta_norm pair was observed and emit null for valid_window_norm_order_ratio when none was observed."
+      }
+    ]
+  },
+  "retries": "29ecc241a284ef06d15f06a50ed2db0998284d662c207bfa522def71aaa4a997"
+}

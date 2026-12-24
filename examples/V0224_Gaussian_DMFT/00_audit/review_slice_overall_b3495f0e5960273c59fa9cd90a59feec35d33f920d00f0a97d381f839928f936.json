@@ -1,0 +1,124 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "b3495f0e5960273c59fa9cd90a59feec35d33f920d00f0a97d381f839928f936",
+  "review": {
+    "config_id": "V0224",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked k0(s)=1+x_s/2 and the 1/(B√N) batch-scaled critic jump k0(s)ρΔφ(s) in the active fixed-critic TD branch."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor score R/σπ²·ψ/√M with the old target mean, learned fη, synchronous ηπλ pull toward the old θμ, and the matching offset pull."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked the old-state D behavior maps θμ⁺=ημθπ+(1−ημ)θμ and bμ⁺=ημbπ+(1−ημ)bμ with initial bπ=0 and bμ=0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the learned-multiplier update at successor ψ(s′), with interest i(s′), γρfη(s), and −fη(s′), using current q and synchronous pre-update η."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked Δ=r+γw·φ(s′)/√N−w·φ(s)/√N, one shared reward and successor, and the continuing-chain carry s_{n+1,1}=s_{n,B+1}."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the Gaussian policy fields mμ and mπ, τ=mμ−mπ, sampled action a=mμ+σμξ, and R=a−mπ=τ+σμξ."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked ρ=(σμ/σπ)·exp[−R²/(2σπ²)+(R−τ)²/(2σμ²)] against the Gaussian π/μ likelihood ratio."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked state definitions, the log-likelihood-ratio expansion, normalized bridge and path laws, parameter maps, residuals, and Z[0]=1 within the prescribed-kernel scope."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the Δ, τ and f deltas, parameter deltas, batch scalings, and synchronous pre-update signs against M1-M7."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked Fourier variables, signs in CΔ, Cτ and Cf, the φ, φ′, ψ and ψ′ current coefficients, and the successor placement of the learned-η term."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked repeated-visit currents Iφ and Iψ, successor terms, the learned-η constraint contribution, the Gaussian kernel exponent, and the ordered double-sum Gram form."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked sector-index tensors, α and β coefficients, H/U/D contractions, Q^(1) versus full Q, exact BQ=G Gᵀ products, and zero μ-sector force."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the symmetric-kernel factor 2, the BQ term cancellation, the three-part split, and the final equality with S_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked causal U zeros, saddle stationarity factors, the ΛQ/ΛH consequences, and the final four-sector finite-feature Gram projection."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine (Δ,τ) map, Cττ, Gaussian completion, exact covariance recurrence, conditional innovation covariance, and the qualified Gaussian closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked fresh-action moments, h>0 and variance conditions for ρ² integrability, the tilted Gaussian parameters, and the Δ²τ² Wick identity."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked projected c dynamics, q and i derivatives, J, the covariance reformulation, A=L−I+J, and the final Gram Frobenius projection identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the ordered composition of Steps 1-10 and the final tracked maps, successor η placement, M-chain carry, sector covariance symmetry, and both policy-gap cross terms."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active TD/D/M/fixed/learned single- and two-edge paths, old-field reads, B scaling, successor-scattered η, Gaussian ratio and score, and sector/Gram ordering."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the Gaussian TD/M/D macro multiplier, behavior tracking, interest, conditional and marked moments, and diagnostics; reproduced the low-only zero-atom omission noted below."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked grid construction, comparison windows, post-window failures, and empty-pair summaries; reproduced the innate-pole, post-cap, and undefined-ratio issues below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "For low_only=True and has_zero_atom=True, a zero-reward successor still gives Δ=γV(s′)−V(s). When V(s′) differs from V(s), M1/M2 give nonzero F_w=k0(s)ρΔφ(s) and F_π=fηρΔRψ(s)/σπ², but this guard skips the w/actor loop while retaining η terms; the B=1 zero-only tracked-single-edge path retains those w/actor terms.",
+        "correction": "Run the w/actor contribution for low_only with an exact zero reward as well, retaining successor masking in the loop and in the source factor g and η visit term."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For innate_gauss_pole=true, theoretical_T_max=None, c2_satisfied_at_origin=true, dynamic_c2_cross_t=None and macro_pole_cross_t=None, every disjunct is false, so has_finite_window_or_pole returns false although _comparison_window inserts the (0,0.0,'innate_pole') cutoff and classify_regime_category returns INNATE_NARROW_MU_POLE; super_or_pole_sub therefore omits that pole.",
+        "correction": "Append `or bool(row.get(\"innate_gauss_pole\", False))` to the return condition of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and macro_pole_cross_t=15 or numerical_overflow_t=20, curve_cap_t is 10, but the t=20 checkpoint is still passed to _checkpoint_metrics before the in-window test. If that checkpoint contains the expected nonfinite Vu entry, _matrix_norm raises FloatingPointError before the overflow can be returned or summarized.",
+        "correction": "Guard metric extraction by the window before calling _matrix_norm, emitting None metrics for nonfinite out-of-window checkpoints while continuing to raise for nonfinite in-window entries."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "If curve_cap_t>0 but every w_norm/theta_norm pair has both arms None, valid_pairs is empty and curve_l2_rel_err_pct is skipped, while norm_order_ratio remains its initial value 1.0 and is emitted as a valid ratio instead of an undefined value.",
+        "correction": "Initialize norm_order_ratio to None, set it to 1.0 only upon the first numeric valid pair, and emit it only when it is not None and curve_cap_t>0."
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "7796a5486e221bb124365d066e18c40d3d698e80b40541bb67be5c405b541694",
+  "review": {
+    "config_id": "V0263",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Checked shared Gram/Frobenius checkpoint metrics, transition-to-update cutoff rounding, empty and boundary windows, missing and nonfinite data paths, denominators, split diagnostics, plotting/summary selection, and separate pole and empirical-failure criteria."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "for n in shared_cks:",
+        "contradiction": "With batch_B=10, shared_cks={1,2}, and mic_res['numerical_overflow_t']=10, _comparison_window caps the window at t=0, but this loop still calls _checkpoint_metrics for n=1 at t=10. If that overflow leaves any Vc or Vu entry inf/nan, _matrix_norm raises FloatingPointError before a NUMERICAL_FAILURE row can be produced, so the recorded cutoff is not honored and the grid aborts.",
+        "correction": "Do not pass checkpoints at or after the earliest recorded numerical_overflow_t to _checkpoint_metrics; record them as unscored or skip them while retaining finite pre-overflow diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if math.isnan(log_m2):",
+        "contradiction": "If mac_res records numerical_overflow_t=10 and the t=10 curve point has tracked_log_m2=nan, _compute_dynamic_m2_crossing scans the entire macro curve and raises FloatingPointError here before _comparison_window can exclude the failing batch. A numerical-failure cell is therefore aborted even if a finite pre-overflow crossing existed.",
+        "correction": "Limit the tracked-Mellin scan to curve points before the earliest recorded macro numerical overflow, or treat a NaN only at/after that overflow as terminal; retain the NaN rejection before the overflow."
+      }
+    ]
+  }
+}

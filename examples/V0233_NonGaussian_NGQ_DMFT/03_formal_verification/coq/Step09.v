@@ -2,199 +2,92 @@ From Coq Require Import Reals Lra Psatz.
 From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition step09_D (sm sp : R) : R := sm ^ 2 - sp ^ 2.
+Lemma Step09_square (xi tau : R) :
+  xi^2/2 - (25/32)*(xi+tau)^2 =
+  -(9/32)*(xi+(25/9)*tau)^2 + (25/18)*tau^2.
+Proof. field. Qed.
+
+Lemma Step09_action_mass :
+  (forall sp sm t r x : R, 0 < sp -> 0 < sm -> 0 < r -> r^2 = 2*sm^2-sp^2 ->
+    ((sm/sp)^2) * exp (x^2/2 - (t+sm*x)^2/sp^2) =
+      ((sm^2/(sp*r)) * exp (t^2/r^2)) * ((r/sp) * exp ((-(((r/sp)*(x+2*sm*t/r^2))^2))/2))) /\
+  (forall sp sm t x : R, 0 < sp -> 0 < sm -> 2*sm^2-sp^2 <= 0 ->
+    x^2/2 - (t+sm*x)^2/sp^2 = ((sp^2-2*sm^2)/(2*sp^2))*x^2 - 2*sm*t*x/sp^2 - t^2/sp^2 /\ 0 <= (sp^2-2*sm^2)/(2*sp^2)).
+Proof.
+  split.
+  - intros sp sm t r x hp hm hr he.
+    assert (hx : x^2/2 - (t+sm*x)^2/sp^2 = t^2/r^2 + (-(((r/sp)*(x+2*sm*t/r^2))^2))/2).
+    { field_simplify_eq; try lra. replace (r^4) with ((r^2)^2) by ring. rewrite he; ring. }
+    assert (hk : (sm/sp)^2 = (sm^2/(sp*r)) * (r/sp)) by (field; lra).
+    rewrite hx, exp_plus, hk. ring.
+  - intros sp sm t x hp hm h. split.
+    + field; lra.
+    + unfold Rdiv. apply Rmult_le_pos. nra. left. apply Rinv_0_lt_compat. nra.
+Qed.
 
 Theorem v0233_ngq_step09_compact_measure_pole_elimination :
-  forall (Q : nat) (wq tau_v xi_v : nat -> R) (sigpi sigmu Btau : R),
-    0 < sigpi ->
-    0 < sigmu ->
-    0 < step09_D sigmu sigpi ->
-    0 <= Btau ->
-    (forall q, (q < Q)%nat -> 0 <= wq q) ->
+  ((forall sp sm t r x : R, 0 < sp -> 0 < sm -> 0 < r -> r^2 = 2*sm^2-sp^2 ->
+    ((sm/sp)^2) * exp (x^2/2 - (t+sm*x)^2/sp^2) =
+      ((sm^2/(sp*r)) * exp (t^2/r^2)) * ((r/sp) * exp ((-(((r/sp)*(x+2*sm*t/r^2))^2))/2))) /\
+  (forall sp sm t x : R, 0 < sp -> 0 < sm -> 2*sm^2-sp^2 <= 0 ->
+    x^2/2 - (t+sm*x)^2/sp^2 = ((sp^2-2*sm^2)/(2*sp^2))*x^2 - 2*sm*t*x/sp^2 - t^2/sp^2 /\ 0 <= (sp^2-2*sm^2)/(2*sp^2))) /\
+  (forall xi tau : R,
+    rho_from_densities 0 tau (4/5) 1 (tau+xi) =
+      (5/4)*exp (xi^2/2 - (25/32)*(xi+tau)^2)) /\
+  (forall xi tau : R,
+    xi^2/2 - (25/32)*(xi+tau)^2 =
+      -(9/32)*(xi+(25/9)*tau)^2 + (25/18)*tau^2) /\
+  (forall (Q : nat) (wq xi tau : nat -> R) (Btau : R),
     sumN Q wq = 1 ->
-    (forall q, (q < Q)%nat -> Rabs (tau_v q) <= Btau) ->
-    (forall (tau xi : R),
-      - ((tau + sigmu * xi) ^ 2 / (2 * sigpi ^ 2)) + xi ^ 2 / 2
-      =
-      - (step09_D sigmu sigpi / (2 * sigpi ^ 2) *
-          (xi + (sigmu / step09_D sigmu sigpi) * tau) ^ 2)
-      + tau ^ 2 / (2 * step09_D sigmu sigpi))
-    /\
-    (forall (xi tau : R),
-      (1 / 2) * xi ^ 2 - (25 / 32) * (xi + tau) ^ 2
-      =
-      - ((9 / 32) * (xi + (25 / 9) * tau) ^ 2)
-      + (25 / 18) * tau ^ 2)
-    /\
-    (forall q, (q < Q)%nat ->
-      ln (sigmu / sigpi)
-      - ((tau_v q + sigmu * xi_v q) ^ 2 / (2 * sigpi ^ 2))
-      + xi_v q ^ 2 / 2
-      <=
-      ln (sigmu / sigpi)
-      + Btau ^ 2 / (2 * step09_D sigmu sigpi))
-    /\
-    (sumN Q (fun q =>
-        wq q *
-        (ln (sigmu / sigpi)
-         - ((tau_v q + sigmu * xi_v q) ^ 2 / (2 * sigpi ^ 2))
-         + xi_v q ^ 2 / 2))
-     <=
-     ln (sigmu / sigpi)
-     + Btau ^ 2 / (2 * step09_D sigmu sigpi)).
+    (forall q, (q < Q)%nat -> 0 <= wq q) ->
+    (forall q, (q < Q)%nat -> Rabs (tau q) <= Btau) ->
+    sumN Q (fun q => wq q * ((5/4)*exp ((xi q)^2/2 - (25/32)*(xi q+tau q)^2))) <=
+      (5/4)*exp ((25/18)*Btau^2)) /\
+  (forall sp sm tau xi : R, 0 < sp -> 0 < sm -> 0 < sm^2-sp^2 ->
+    xi^2/2 - (tau+sm*xi)^2/(2*sp^2) =
+      -((sm^2-sp^2)/(2*sp^2))*(xi+sm*tau/(sm^2-sp^2))^2 + tau^2/(2*(sm^2-sp^2))) /\
+  (forall sp sm tau xi : R, 0 < sp -> 0 < sm -> 0 < 2*sm^2-sp^2 ->
+    2*(xi^2/2 - (tau+sm*xi)^2/(2*sp^2)) - xi^2/2 =
+      -((2*sm^2-sp^2)/(2*sp^2))*(xi+2*sm*tau/(2*sm^2-sp^2))^2 + tau^2/(2*sm^2-sp^2)) /\
+  (forall sp sm tau xi : R, 0 < sp -> 0 < sm -> 2*sm^2-sp^2 <= 0 ->
+    2*(xi^2/2 - (tau+sm*xi)^2/(2*sp^2)) - xi^2/2 =
+      (-(2*sm^2-sp^2)/(2*sp^2))*xi^2 - 2*sm*tau*xi/sp^2 - tau^2/sp^2 /\
+    0 <= -(2*sm^2-sp^2)/(2*sp^2)).
 Proof.
-  intros Q wq tau_v xi_v sigpi sigmu Btau Hs_pi Hs_mu HDpos HB0
-         Hw_nonneg Hw_sum Htau_b.
-
-  assert (Hsigpi_sq_pos : 0 < sigpi * sigpi).
-  { apply Rmult_lt_0_compat; [exact Hs_pi | exact Hs_pi]. }
-  assert (Hsigpi2 : 0 < sigpi ^ 2).
-  { replace (sigpi ^ 2) with (sigpi * sigpi) by ring; exact Hsigpi_sq_pos. }
-  assert (Hsp2_pos : 0 < 2 * sigpi ^ 2).
-  { apply Rmult_lt_0_compat; [lra | exact Hsigpi2]. }
-  assert (HD : 0 < sigmu ^ 2 - sigpi ^ 2).
-  { unfold step09_D in HDpos; exact HDpos. }
-
-  assert (Hid : forall (tau xi : R),
-      - ((tau + sigmu * xi) ^ 2 / (2 * sigpi ^ 2)) + xi ^ 2 / 2
-      =
-      - (step09_D sigmu sigpi / (2 * sigpi ^ 2) *
-          (xi + (sigmu / step09_D sigmu sigpi) * tau) ^ 2)
-      + tau ^ 2 / (2 * step09_D sigmu sigpi)).
-  {
-    intros tau xi.
-    unfold step09_D.
-    field; repeat match goal with |- _ /\ _ => split end;
-      try (apply Rgt_not_eq; assumption); try nra; try lra.
-  }
-
-  assert (Hcan : forall (xi tau : R),
-      (1 / 2) * xi ^ 2 - (25 / 32) * (xi + tau) ^ 2
-      =
-      - ((9 / 32) * (xi + (25 / 9) * tau) ^ 2)
-      + (25 / 18) * tau ^ 2).
-  {
-    intros xi tau.
-    field; repeat match goal with |- _ /\ _ => split end; try lra; try nra.
-  }
-
-  assert (Hpoint : forall q, (q < Q)%nat ->
-      ln (sigmu / sigpi)
-      - ((tau_v q + sigmu * xi_v q) ^ 2 / (2 * sigpi ^ 2))
-      + xi_v q ^ 2 / 2
-      <=
-      ln (sigmu / sigpi)
-      + Btau ^ 2 / (2 * step09_D sigmu sigpi)).
-  {
-    intros q Hq.
-    specialize (Htau_b q Hq).
-    set (L := ln (sigmu / sigpi)).
-    set (C := Btau ^ 2 / (2 * step09_D sigmu sigpi)).
-    set (A := ((tau_v q + sigmu * xi_v q) ^ 2 / (2 * sigpi ^ 2))).
-    set (B := xi_v q ^ 2 / 2).
-    assert (Hassoc : L - A + B = L + (- A + B)) by ring.
-    rewrite Hassoc.
-    unfold A, B.
-    rewrite (Hid (tau_v q) (xi_v q)).
-
-    set (u := xi_v q + (sigmu / step09_D sigmu sigpi) * tau_v q).
-    set (coef := step09_D sigmu sigpi / (2 * sigpi ^ 2)).
-    set (X := coef * u ^ 2).
-    set (Tdiv := tau_v q ^ 2 / (2 * step09_D sigmu sigpi)).
-
-    assert (Hu2 : 0 <= u ^ 2) by (simpl; nra).
-    assert (Hcoef_pos : 0 < coef).
-    {
-      unfold coef, Rdiv.
-      apply Rmult_lt_0_compat.
-      - exact HDpos.
-      - apply Rinv_0_lt_compat; exact Hsp2_pos.
-    }
-    assert (HX : 0 <= X).
-    { unfold X; apply Rmult_le_pos; [left; exact Hcoef_pos | exact Hu2]. }
-    assert (Hneg : - X <= 0) by lra.
-
-    assert (Htau_sq : tau_v q ^ 2 <= Btau ^ 2).
-    {
-      unfold Rabs in Htau_b.
-      destruct (Rcase_abs (tau_v q)); simpl in Htau_b; nra.
-    }
-
-    assert (H2D : 0 < 2 * step09_D sigmu sigpi).
-    { apply Rmult_lt_0_compat; [lra | exact HDpos]. }
-
-    assert (Hdiv : Tdiv <= C).
-    {
-      unfold Tdiv, C, Rdiv.
-      apply Rmult_le_compat_r.
-      - left; apply Rinv_0_lt_compat; exact H2D.
-      - exact Htau_sq.
-    }
-
-    assert (Hadd1 : - X + Tdiv <= Tdiv).
-    {
-      assert (Hadd1_raw : - X + Tdiv <= 0 + Tdiv).
-      { apply (Rplus_le_compat_r Tdiv (- X) 0 Hneg). }
-      rewrite Rplus_0_l in Hadd1_raw.
-      exact Hadd1_raw.
-    }
-
-    apply (Rplus_le_compat_l L (- X + Tdiv) C).
-    apply (Rle_trans (- X + Tdiv) Tdiv C Hadd1 Hdiv).
-  }
-
-  assert (Hweighted :
-      sumN Q (fun q =>
-        wq q *
-        (ln (sigmu / sigpi)
-         - ((tau_v q + sigmu * xi_v q) ^ 2 / (2 * sigpi ^ 2))
-         + xi_v q ^ 2 / 2))
-      <=
-      ln (sigmu / sigpi)
-      + Btau ^ 2 / (2 * step09_D sigmu sigpi)).
-  {
-    set (L := ln (sigmu / sigpi)).
-    set (C := Btau ^ 2 / (2 * step09_D sigmu sigpi)).
-    set (Fstep := fun q : nat =>
-      L - ((tau_v q + sigmu * xi_v q) ^ 2 / (2 * sigpi ^ 2))
-      + xi_v q ^ 2 / 2).
-
-    assert (HFpoint : forall q, (q < Q)%nat -> Fstep q <= L + C).
-    {
-      intros q Hq.
-      unfold Fstep, L, C.
-      exact (Hpoint q Hq).
-    }
-
-    assert (Hdiff :
-      0 <= sumN Q (fun q => wq q * (L + C) - wq q * Fstep q)).
-    {
-      apply sumN_nonneg_base.
-      intros q Hq.
-      specialize (Hw_nonneg q Hq).
-      specialize (HFpoint q Hq).
-      assert (Hdiffq : 0 <= (L + C) - Fstep q) by lra.
-      replace (wq q * (L + C) - wq q * Fstep q)
-        with (wq q * ((L + C) - Fstep q)) by ring.
-      apply Rmult_le_pos.
-      - exact Hw_nonneg.
-      - exact Hdiffq.
-    }
-
-    rewrite sumN_minus in Hdiff.
-    rewrite sumN_scale_r in Hdiff.
-    rewrite Hw_sum in Hdiff.
-    rewrite Rmult_1_l in Hdiff.
-
-    assert (Hs_le : sumN Q (fun q => wq q * Fstep q) <= L + C) by lra.
-    unfold Fstep, L, C in Hs_le.
-    unfold Fstep, L, C.
-    exact Hs_le.
-  }
-
-  repeat match goal with |- _ /\ _ => split end.
-  - exact Hid.
-  - exact Hcan.
-  - exact Hpoint.
-  - exact Hweighted.
+  split. { exact Step09_action_mass. }
+  split.
+  - intros xi tau.
+    pose proof (eq02_v0001_gaussian_importance_ratio 0 tau (4/5) 1 xi ltac:(lra) ltac:(lra)) as H.
+    cbv zeta in H. rewrite Rmult_1_l, Rminus_0_r in H.
+    rewrite (proj1 H). unfold rho_compact_R.
+    f_equal; [field|f_equal; field].
+  - split; [exact Step09_square|]. split.
+    + intros Q wq xi tau Btau Hsum Hw Htau.
+      set (C := (5/4)*exp ((25/18)*Btau^2)).
+      assert (H : 0 <= sumN Q (fun q => wq q * C -
+          wq q * ((5/4)*exp ((xi q)^2/2 - (25/32)*(xi q+tau q)^2)))).
+      { apply sumN_nonneg_base. intros q Hq.
+        assert (Hz : forall x y : R, x <= y -> 0 <= y-x) by (intros; lra).
+        apply Hz. apply Rmult_le_compat_l; [exact (Hw q Hq)|].
+        unfold C. apply Rmult_le_compat_l; [lra|].
+        assert (He : forall x y : R, x <= y -> exp x <= exp y).
+        { intros x y Hxy. destruct Hxy as [Hxy|Hxy].
+          - apply Rlt_le. apply exp_increasing. exact Hxy.
+          - rewrite Hxy. apply Rle_refl. }
+        apply He. rewrite Step09_square.
+        specialize (Htau q Hq).
+        assert (Ha : tau q <= Btau) by (pose proof (Rle_abs (tau q)); lra).
+        assert (Hb : -tau q <= Btau) by
+          (pose proof (Rle_abs (-tau q)) as H1; rewrite Rabs_Ropp in H1; lra).
+        assert (Ht : (tau q)^2 <= Btau^2) by nra.
+        pose proof (Rle_0_sqr (xi q + (25/9)*tau q)) as Hsq. unfold Rsqr in Hsq. nra. }
+      rewrite sumN_minus, sumN_scale_r, Hsum in H. lra.
+    + split.
+      * intros sp sm tau xi Hsp Hsm Hd. field; split; nra.
+      * split.
+        -- intros sp sm tau xi Hsp Hsm Hh. field; split; nra.
+        -- intros sp sm tau xi Hsp Hsm Hh. split.
+           ++ field; nra.
+           ++ unfold Rdiv. apply Rmult_le_pos; [lra|].
+              apply Rlt_le. apply Rinv_0_lt_compat. nra.
 Qed.

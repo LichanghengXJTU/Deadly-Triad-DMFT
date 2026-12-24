@@ -31,7 +31,10 @@ _MATRIX_ENV_RE = re.compile(
 _RELATIONAL_OR_HEADER_RE = re.compile(
     r"(?:=|\\equiv|\\approx|\\sim|\\propto|\\le\b|\\leq\b|\\ge\b|\\geq\b|<|>|\\to\b|\\mapsto\b|"
     r"\\rightarrow\b|\\Longrightarrow\b|\\Longleftrightarrow\b|\\iff\b|\\implies\b|"
-    r"\\textbf\s*\{|\\text\s*\{\s*\(M\d+\)|^\s*\\delta(?:\^\{[^{}]*\})?(?:\\!|\\left|\s)*\()"
+    r"\\in\b|\\notin\b|\\ne(?:q)?\b|\\subset(?:eq)?\b|\\perp\b|"
+    r"\\textbf\s*\{|\\text\s*\{\s*\(M\d+\)|\\text\s*\{\s*[A-Za-z][a-zA-Z ]{4,}|"
+    r"^\s*\\text\s*\{\s*[A-Za-z]|"
+    r"^\s*\\delta(?:\^\{[^{}]*\})?(?:\\!|\\left|\s)*\()"
 )
 
 
@@ -43,6 +46,35 @@ def extract_formula_slots(tex: str) -> List[str]:
 
 def _keep_related_rows(body: str) -> str:
     """Keep continuations, core headings and the last few rows together."""
+    body = re.sub(r"\n[ \t]*\n+", "\n", body)
+    # Flatten a left-aligned multiline micro update into the outer alignment.
+    # Keep matrix and cases environments intact.
+    body = re.sub(r"\\begin\{aligned\}\s*&((?:(?!\\(?:begin|end)\{)[\s\S])*?)\\end\{aligned\}",
+                  lambda m: m[1], body)
+    if body.count("&") == 1 and body.startswith(r"&\text{"):
+        body = body[1:]
+    # A leading alignment tab plus a second one before '=' would introduce
+    # a second equation column. Restrict the repair to top-level rows.
+    if r"\begin{" not in body:
+        body = re.sub(r"^&(?=[^&\n]+&=)", "", body, flags=re.MULTILINE)
+        # A long standalone row in an otherwise aligned set can reserve
+        # most of the page for the left column in every subsequent equation.
+        if "&=" in body and (body.startswith(r"&\text") or r"\text{" in body):
+            pieces = body.split(r"\\")
+            for i, row in enumerate(pieces):
+                if len(row) > 100 and "&" not in row and not row.lstrip().startswith("[") and (
+                        body.startswith(r"&\text") or row.lstrip().startswith(r"\text{")):
+                    pieces[i] = "&" + row
+            body = r"\\".join(pieces)
+    if body.startswith(r"\text{(M"):
+        rows = body.splitlines()
+        for i, row in enumerate(rows):
+            if len(row) > 365 and r"\begin{" not in row and r"\\" not in row.rstrip("\\ "):
+                cuts = list(re.finditer(r",\s*\\q?quad\b", row))
+                if cuts:
+                    split = min(cuts, key=lambda m: abs(len(row) / 2 - m.start())).start() + 1
+                    rows[i] = row[:split] + r"\\&" + row[split:]
+        body = "\n".join(rows)
     # TeX parses a bracketed matrix entry after \\ as an optional row height.
     # Protect indexed entries while preserving deliberate spacing such as \\[2pt].
     body = re.sub(r"(\\\\)(?=\s*\[[^\[\]\n]+\]\s*[_^])", r"\1{}", body)

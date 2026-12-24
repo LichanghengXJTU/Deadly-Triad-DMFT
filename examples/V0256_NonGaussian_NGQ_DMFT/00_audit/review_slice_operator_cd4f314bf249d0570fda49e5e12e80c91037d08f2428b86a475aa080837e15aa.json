@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "cd4f314bf249d0570fda49e5e12e80c91037d08f2428b86a475aa080837e15aa",
+  "review": {
+    "config_id": "V0256",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the TD/trace branch: each transition contributes F_t rho Delta phi(s), the T batch averages over its trajectory transitions, and w updates synchronously after the batch."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the fixed multiplier k0(s)=1+0.5x_s, actor score factor R/sigma_pi^2, and old-beta pull; the target bias update omits its required actor-score term."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked that behavior D uses tracking, not the B mixture; beta and its j=0 bias start at 0.3 and update by 0.1(theta-beta), while target theta receives the old-beta pull of 0.05."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked initialization F=i(s), recursion F_next=i(s')+gamma*rho*F with the same successor and ratio, and reset from the fresh initial state at every batch boundary."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked one model_step call supplies a shared reward and successor to Delta=r+gamma*w_dot_phi(next)-w_dot_phi(state), with parameters frozen during the batch."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked target and behavior means and the D branch's N(mu,1) action draw; this gives R=a-m_pi=tau+xi and does not enter the B mixture branch."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the behavior-D Gaussian likelihood ratio, including both quadratic mean terms and the log(sigma_mu/sigma_pi)=-log(0.8) term."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked fresh uniform initial states each batch, Markov successor chaining inside a batch, stationary behavior q built from marginalized Gaussian gates, and i=.005/(128 q)."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked v2 suite expansion, all S1-S7 overrides (including S7 N/seeds/modes and S6 eta values), default inheritance, contrast-line IDs, duplicate rejection, and T_horizon divisibility by batch_B."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M6 defines m_pi=b_pi+theta_dot_psi, so the score component with respect to b_pi is ∂log pi(a|s)/∂b_pi=(a-m_pi)/sigma_pi^2=R/sigma_pi^2. For a one-sample batch (B=1) with rho>0, Delta!=0 and R!=0, H_theta=k0*rho*Delta*grad_theta log pi has a nonzero bias component k0*rho*Delta*R/sigma_pi^2. The stated b_pi map adds only eta_pi*lambda(b_mu-b_pi), while the active CUDA path applies the actor score to the j=0 bias coordinate initialized with the 0.3 offset; the batch update is therefore not reproduced from n=0 onward.",
+        "correction": "Replace it with b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}."
+      }
+    ]
+  }
+}

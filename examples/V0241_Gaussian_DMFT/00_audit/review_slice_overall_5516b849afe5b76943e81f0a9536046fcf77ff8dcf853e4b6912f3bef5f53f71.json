@@ -1,0 +1,113 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "5516b849afe5b76943e81f0a9536046fcf77ff8dcf853e4b6912f3bef5f53f71",
+  "review": {
+    "config_id": "V0241",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the unit critic multiplier with TD: w is updated synchronously from round-start values by the batch mean of rho*delta*phi(s) at the current state, with zero successor critic force."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the target actor force k0(s)*rho*delta*R*psi/(sqrt(M)*sigma_pi^2), synchronous lambda*(theta_mu-theta_pi) pull, and offset pair; coordinate 0 can carry the constant-feature actor score while the deterministic scalar offset carries only its pull, so adding the actor score again to the scalar offset would double count."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked theta_mu'=(1-eta_mu)theta_mu+eta_mu*theta_pi and b_mu'=(1-eta_mu)b_mu+eta_mu*b_pi from old values, with b_mu,0=0.3 and behavior D using that tracked Gaussian rather than a mixture."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked delta=r+gamma*V_w(s')-V_w(s) using round-start w, uniform 1/128 initial states, fresh T resets, ordered within-segment chaining, terminal state at b=B, and one shared successor and reward per action."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked m_pi=b_pi+theta_pi^T psi/sqrt(M), m_mu=b_mu+theta_mu^T psi/sqrt(M), tau=m_mu-m_pi, and R=a-m_pi all using the round-start policy pair."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked rho=(sigma_mu/sigma_pi)*exp[-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2)] as the Gaussian pi/mu ratio, with R-tau=a-m_mu and sigma_pi=0.8, sigma_mu=1."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked that D_mu acts once on theta and bias pairs, g_n^pi enters only the target, the T path weight resets at p0 and chains B transitions, stationary q is distinct from path marginals, and Z[0]=1."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the Delta and tau constraint signs, c_w and c_pi factors, target-only F_pi, synchronous critic and behavior maps, D_mu bias update, and normalized nonnegative path weights."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the five kinetic terms and Fourier sources; regrouping gives phi current DeltaHat*w/sqrt(N)-c_w*rho*delta*wHat, phi-prime current -gamma*DeltaHat*w/sqrt(N), and psi current tauHat*(theta_pi-theta_mu)/sqrt(M)-c_pi*k0*rho*delta*R*thetaHat_pi/sigma_pi^2."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked that independent auxiliary feature fields give exp(-Q_GA/2), equivalently iS_GA=-Q_GA/2, including shared-state visits, deterministic constant and x_s Gram columns, and both ordered cross-visit sums."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked alpha/beta source coefficients, C and Q B-scalings, ordered U:H and D contractions, force definitions, and the distinction between path Q, one-step Q^(1), and batch Q^(B)."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked pair, AC, and trajectory split signs and factors, BQ=sum C_beta-beta, symmetry C_alpha-beta=(C_beta-alpha)^T, and exact cancellation to minus one half of Q_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the saddle derivatives, causal support U=0 for m<=n and C_beta-alpha=0 for m>n, vanishing quadratic Fourier responses, and lossless charge and Gram reduction modulo the block kernel."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked singular-safe Gaussian pushforward for (Delta,tau), HST covariance split into conditional and p0-covariance parts, square-root noise, old-state drift d_n, and inherited theta_mu covariance through L without claiming HST exactness."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked h=2*sigma_mu^2-sigma_pi^2, v_s=C_pipi+C_mumu-2*C_pimu, the finite condition v_s<h/2 when h>0, tilted mean/covariance completion, the 2D Wick identity, A2 action-density transform, and both divergence tails."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked c_{n+1}=L*c_n+G_n, conditional centering, C_GG and C_XG definitions, response Jacobian with zero mu row, D=N*C_XG-P*J^T, covariance decomposition, J-residual, and the Gram-Frobenius projection identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the Step01 through Step10 chain reproduces the old-state mean and second-moment update, synchronous D tracking, stationary q, and projective lossless reduction within the stated closure scope."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active T/D/TD route redraws p0, freezes round-start fields, uses tracked Gaussian D behavior, fixed k0, strict resets, synchronous w and policy/offset updates, and first-failure diagnostics."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active route uses diag(K_phi,K_psi,K_psi), source k0(s), behavior-D transitions, zero-trace T restarts, retained theta_pi/theta_mu cross-covariance, and a pole variance including both cross blocks."
+      },
+      {
+        "unit": "grid",
+        "checked": "Recomputed the comparison windows, checkpoint and finite/nonfinite cutoffs, missing diagnostics, and pole strata; the innate-pole membership, finite-pair overflow ratio, and empty norm-pair default are reproduced below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "With N_dim>=2048, a finite kernel width, innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and both dynamic_c2_cross_t and macro_pole_cross_t equal to None, classify_regime_category returns INNATE_NARROW_MU_POLE and the comparison window is cut at t=0, but has_finite_window_or_pole returns False because the innate pole is not tested; the row is then omitted from super_or_pole_sub and its summary.",
+        "correction": "Include the innate-pole flag in the final Boolean return of has_finite_window_or_pole, for example by adding `or row[\"innate_gauss_pole\"]`."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))",
+        "contradiction": "For the valid finite pair hi_n=1.797e308 and lo_n=1.0e308 with eps_scale=5.0e306, hi_n+eps_scale overflows to inf while lo_n+eps_scale=1.05e308 remains finite; the expression therefore yields an infinite ratio instead of the finite value about 1.76, and the nonfinite result is subsequently discarded.",
+        "correction": "Use an overflow-safe scaled ratio before taking the maximum, with q=max(hi_n,lo_n,eps_scale), evaluating (hi_n/q+eps_scale/q)/(lo_n/q+eps_scale/q)."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "When curve_cap_t>0 but no finite valid-window w_norm/theta_norm pair exists, the initialized value 1.0 survives and valid_window_norm_order_ratio is reported as 1.0, making an absent comparison indistinguishable from perfectly ordered matching norms.",
+        "correction": "Initialize norm_order_ratio to None, update it only after at least one finite pair is present, and emit valid_window_norm_order_ratio only when curve_cap_t>0 and the ratio is not None."
+      }
+    ]
+  }
+}

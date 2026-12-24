@@ -1,0 +1,44 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "a0ad0a18a8ddc82beee702a101abecc8272f66f937928912b715a15f46addb22",
+  "review": {
+    "config_id": "V0211",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the shared checkpoint contractions and offsets, the batch-indexed comparison window for empty, pre-batch, and checkpoint cutoffs, and the metrics' denominators and transition-time units t=n*batch_B; also checked missing-data, split-diagnostic, pole, and empirical-failure selection paths."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Take a finite sparse charge c0=1e160 in the w sector with zero offset and a Gram for which K-11^T has unit entry at (0,0); the true norm from c^T K c is finite (about 1.4e160), but the intermediate quadratic form evaluates to inf and raises FloatingPointError, rejecting an isolated large finite value whose norm is representable.",
+        "correction": "Scale c and its scalar offset by a common finite factor before forming the quadratic form and sum, check the scaled values, and multiply the resulting sector norm back by that factor."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "_comparison_window independently inserts the cutoff (0, 0.0, \"innate_pole\") whenever innate_gauss_pole is true, but has_finite_window_or_pole does not test that flag. A row with innate_gauss_pole=true, c2_satisfied_at_origin=true, theoretical_T_max=null, and no dynamic or macro crossing has a zero-length eligible window yet is excluded from super_or_pole_sub and its aggregate counts.",
+        "correction": "Add `or row[\"innate_gauss_pole\"]` to the has_finite_window_or_pole predicate."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "For present split diagnostics [NaN, 5.0], Python max returns NaN because 5.0 > NaN is false, whereas [5.0, NaN] returns 5.0; Inf is likewise retained and later converted to null by _clean_for_json. No finiteness check is made, so a nonfinite split trajectory is silently and order-dependently discarded rather than rejected.",
+        "correction": "Collect all present split diagnostics, raise FloatingPointError if any is nonfinite, and only then take their maximum."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "norm_order_ratio is initialized to 1.0 and changed only when valid_pairs is nonempty. curve_l2_rel_err_pct explicitly permits w_norm and theta_norm to be None in both arms and skip them; if all positive in-window pairs are absent for both keys while curve_cap_t>0, the row nevertheless records 1.0, which aggregate _maxv treats as a genuine perfect measurement instead of missing data.",
+        "correction": "Track whether at least one numeric w_norm or theta_norm pair was observed and emit valid_window_norm_order_ratio=null when none was observed."
+      }
+    ]
+  }
+}

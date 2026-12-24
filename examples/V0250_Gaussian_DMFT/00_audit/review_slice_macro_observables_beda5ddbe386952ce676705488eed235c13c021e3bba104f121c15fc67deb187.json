@@ -1,0 +1,27 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "beda5ddbe386952ce676705488eed235c13c021e3bba104f121c15fc67deb187",
+  "review": {
+    "config_id": "V0250",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active T/D/TD/J path: checkpoints are ordered [w, theta_pi, theta_mu] with K_phi/K_psi role Grams and stored bias offsets, theta_mu tracks old theta while max_gap_var is Var(m_pi-m_mu), and nonfinite failures remain distinct from finite half-split outliers."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked Gaussian rollout observables and matching checkpoints: quadrature weights are uniform, nonlinear norms average after taking square roots, exact ratios use joint (m_pi,m_mu), D uses tracking rather than a mixture, and T uses total Var(m_pi-m_mu) with both cross terms for the gap pole."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "stationary * mass + (0.5 - stationary) * transient",
+        "contradiction": "For env_idx 0, the E1 state tilt obeys f_{t+1}=a f_t+b with f_0=1/2, so the successor-state distribution is f_{t+1}, not f_t. The same return function's generic and sparse paths use successor rewards: block = transition @ env_gpu['rewards'] and left*r[s-1]+right*r[s+1]. Thus the E1 branch's first discounted reward uses u_minus+0.5*du instead of u_minus+(a/2+b)*du, and over RETURN_HORIZON=1000 the code differs from the successor-reward sum by (1-a)*(0.5-stationary)*transient*(reward @ du), which is nonzero for reachable E1 policies with reward @ du != 0.",
+        "correction": "Use the post-transition transient coefficient: replace `stationary * mass + (0.5 - stationary) * transient` with `stationary * mass + a * (0.5 - stationary) * transient` (equivalently, initialize the first summed distribution at f_1)."
+      }
+    ]
+  }
+}

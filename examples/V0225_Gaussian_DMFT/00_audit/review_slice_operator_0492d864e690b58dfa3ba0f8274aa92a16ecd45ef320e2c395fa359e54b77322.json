@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "0492d864e690b58dfa3ba0f8274aa92a16ecd45ef320e2c395fa359e54b77322",
+  "review": {
+    "config_id": "V0225",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the exact critic multiplier: CUDA computes the target discounted occupancy with gamma .995 and uniform initial source, divides by stationary behavior q, evaluates it at the pre-transition state, and applies rho*delta to phi(s) in the TD branch."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the Gaussian action score R/0.8^2, unit actor multiplier, and synchronous pull from the old behavior pair; the feature-coordinate update and pull match, but the policy-mean offset misses its actor-score increment (see finding)."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D tracking against the mixture branch: CUDA uses a pure Gaussian behavior draw and synchronously updates both beta and the behavior table toward the pre-update target pair, with offset beta initialized at 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked shared sampling: one action, successor, and reward are computed per transition, delta equals r+gamma*v(s')-v(s), and the final successor is carried into the next step/batch boundary without reset."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked policy mean fields and gap: CUDA uses pi and behavior mean tables with the 0.3 behavior offset, giving R=a-m_pi and R-tau=a-m_mu with tau=m_mu-m_pi."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the behavior-to-target Gaussian likelihood ratio in the D branch: CUDA gives rho=(1/0.8)*exp[-R^2/(2*0.8^2)+(R-tau)^2/2], with no mixture component added."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the v2.0 grid expansion: suite loops preserve control, archetype, phase, horizon, dimension, seed, eta_y, and eta_f overrides; generated cell IDs match every contrast-line reference; T is divisible by B; and the sigma_pi=sqrt(2) behavior-ratio pole and gamma≈0.9345 origin threshold are consistent with the Gaussian second moment."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 defines m_pi=b_pi+(theta_pi^T psi)/sqrt(M), so the policy score with respect to b_pi is d log pi(a|s)/db_pi=(a-m_pi)/sigma_pi^2=R/sigma_pi^2. Therefore H_theta contains rho*delta*R/sigma_pi^2 in the b_pi component. With unit actor multiplier and B samples, the synchronous increment to b_pi must include eta_pi/B sum rho*delta*R/sigma_pi^2; the stated update drops it. For example, with rho*delta*R nonzero and b_mu=b_pi, the written equation leaves b_pi unchanged while H_theta requires a nonzero increment. CUDA likewise applies its actor coefficient to every projected parameter coordinate, including the intercept coordinate.",
+        "correction": "Replace the b_pi line by b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}), keeping b_{\\pi,0}=0 and the synchronous old-pair pull."
+      }
+    ]
+  }
+}

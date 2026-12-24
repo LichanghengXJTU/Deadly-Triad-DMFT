@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "e5e51ae27d0bc5f341081f37a3dbbe08fefee1b092ada5b6fba022d1fff6fbca",
+  "review": {
+    "config_id": "V0230",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "For active M sampling, one pre-update trace F, importance ratio rho and TD residual Delta multiply phi(s), implementing the B=1 synchronous critic map w^+=w+eta_w*F*rho*Delta*phi(s)."
+      },
+      {
+        "unit": "M2",
+        "checked": "The active unit-multiplier actor vector uses rho*Delta*(a-m_pi)/sigma_pi^2 in theta and reads the old (theta,beta) pair synchronously, but the b_pi scalar score is missing as reported."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D is tracked Gaussian behavior rather than a mixture: it starts at b_mu=0.3, theta_mu=0, beta tracks theta, and b_mu updates toward the old b_pi by eta_mu."
+      },
+      {
+        "unit": "M4",
+        "checked": "At n=0 the active continuing sampler initializes F=i(s0), applies F^+=i(s')+0.995*rho*F, and carries both successor state and trace into the next transition."
+      },
+      {
+        "unit": "M5",
+        "checked": "A single shared action-successor-reward draw supplies Delta=r+gamma*v(s')-v(s), with v=w^T*phi(s)/sqrt(N); the active TD branch has no successor value-gradient term."
+      },
+      {
+        "unit": "M6",
+        "checked": "The two policy means give tau=m_mu-m_pi and R=a-m_pi=tau+sigma_mu*xi, and the active kernel formulates the action score as (a-m_pi)/0.8^2."
+      },
+      {
+        "unit": "M7",
+        "checked": "For D the kernel uses the pure behavior density and rho=exp(log_pi-log_mu), matching (sigma_mu/sigma_pi)*exp(-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2)) with the inactive mixture adjustment skipped."
+      },
+      {
+        "unit": "M8",
+        "checked": "The current behavior kernel solves q=qP, the active interest is 0.005/(128*q(s)), and M sampling continues the actual Markov state rather than redrawing from frozen q."
+      },
+      {
+        "unit": "grid",
+        "checked": "The v2 expansion copies global defaults and cell overrides for horizon, feature width, separate R and Q, learning rates, seeds and macro-kernel mode, while all generated IDs, contrast references, uniqueness and horizon-batch divisibility checks hold."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M6 defines m_pi=b_pi+theta^T*psi/sqrt(M), so the Gaussian-policy score derivative with respect to b_pi is R/sigma_pi^2. For a reachable one-sample transition with rho*Delta*R nonzero and b_mu=b_pi, the pull term vanishes yet this update leaves b_pi unchanged, omitting the required target-actor score; M2 is therefore not the stated policy-gradient actor update and does not match the active CUDA projected actor update, which applies one.actor within the policy-mean update.",
+        "correction": "Replace the b_pi update by b_{pi,n+1}=b_{pi,n}+(eta_pi/B)*sum_{b=1}^B rho_{n,b}*Delta_{n,b}*R_{n,b}/sigma_pi^2+eta_pi*lambda*(b_{mu,n}-b_{pi,n})."
+      }
+    ]
+  }
+}

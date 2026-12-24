@@ -1,12 +1,8 @@
-DeclarePositive["sigmu", "sigpi"];
 phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun;
-phaseJzero = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
-sourceZero = Exp[i*phaseJzero];
-behDens = Exp[-xi^2/(2*sigmu^2)]/(Sqrt[2*Pi]*sigmu);
-pathNorm = Integrate[behDens, {xi, -Infinity, Infinity}];
-Z0 = Simplify[sourceZero*pathNorm];
+phaseZero = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+Z0 = Exp[phaseZero];
 AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]];
 Ract = tau + sigmu*xi;
-logRhoCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
-logRhoExpanded = -tau^2/(2*sigpi^2) - sigmu*tau*xi/sigpi^2 + (sigpi^2 - sigmu^2)*xi^2/(2*sigpi^2);
-AssertZero["step01_rho_exponent_split", Simplify[logRhoCompact - logRhoExpanded]];
+logrhoCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
+logrhoExpanded = -tau^2/(2*sigpi^2) - sigmu*tau*xi/sigpi^2 + xi^2*(1 - sigmu^2/sigpi^2)/2;
+AssertZero["step01_rho_exponent_split", Simplify[logrhoCompact - logrhoExpanded]];

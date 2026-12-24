@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "57229caf5dfee908911f16e6778881ece52c332c34e2b4c3d829046af7bc14ae",
+  "review": {
+    "config_id": "V0223",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated shared checkpoint metrics, transition-based windowing and cutoffs, plot and summary selection, finite/missing-data handling, split-sample diagnostics, and separate theoretical-pole versus empirical-failure categories, including empty windows and checkpoint-boundary cutoffs."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if math.isnan(log_m2):",
+        "contradiction": "On V0223's active trace path, take batch_B=10, mac_res[\"numerical_overflow_t\"]=10, and a macro curve point at t=10 with tracked_log_m2=NaN. _evaluate_cell_pair calls _compute_dynamic_m2_crossing before _comparison_window; this line raises FloatingPointError, so the recorded numerical failure cannot be classified as NUMERICAL_FAILURE or capped at the preceding checkpoint.",
+        "correction": "Stop the scan at the first nonfinite/overflow checkpoint, or skip points at or after mac_res[\"numerical_overflow_t\"], and let the numerical-overflow cutoff classify the cell instead of raising."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "Take batch_B=10, a shared checkpoint n=1 at t=10, and mic_res[\"numerical_overflow_t\"]=10 with a NaN in that checkpoint, such as cbar[0]. _comparison_window caps the valid window at 0 and classification returns NUMERICAL_FAILURE, but this loop calls _checkpoint_metrics before filtering by in_window; _state_norm/_matrix_norm raises on the NaN and aborts the grid instead of producing the empty valid window and failure row.",
+        "correction": "Do not call _checkpoint_metrics for checkpoints at or after a numerical-failure cutoff, or return a missing diagnostic for nonfinite out-of-window checkpoint entries rather than raising."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "For split diagnostics [1.0, NaN], built-in max returns 1.0, while for [NaN, 1.0] it returns NaN (later converted to null). Thus the same nonfinite trajectory values produce order-dependent results because nonfinite entries are neither uniformly ignored nor propagated as an invalid diagnostic.",
+        "correction": "Require each candidate to be a finite numeric value before taking max, or explicitly mark the whole split diagnostic invalid when any entry is nonfinite."
+      }
+    ]
+  }
+}

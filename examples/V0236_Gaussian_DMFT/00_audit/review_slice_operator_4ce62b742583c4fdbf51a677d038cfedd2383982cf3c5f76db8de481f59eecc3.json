@@ -1,0 +1,58 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "4ce62b742583c4fdbf51a677d038cfedd2383982cf3c5f76db8de481f59eecc3",
+  "review": {
+    "config_id": "V0236",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active J/TD/M/learned-fixed branch: solver 0 removes the target term w1, and w uses z.f[s]*rho*delta times phi(s) before the synchronous write."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked k0(s)=1+0.5*x_s, the Gaussian score (a-m_pi)/0.8^2, and the lambda=0.05 pull against pre-update values; the offset mismatch is reported below."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D uses kappa*(theta-beta) tracking with kappa=0.1, including its offset coordinate, rather than the behavior==1 mixture branch."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked successor-indexed interest i(s'), the weight i(s')+gamma*rho*f(s)-f(s'), and the psi(s') update; the baseline/intercept mismatch is reported below."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked one shared reward and successor from model_step, delta=r+0.995*V(s')-V(s), and state=f carrying the final state into the next M draw and batch boundary."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the Gaussian means with offsets, tau=m_mu-m_pi, and R=a-m_pi on the pure D branch."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked a~N(m_mu,1) and rho=(1/0.8)*exp(-R^2/1.28+(R-tau)^2/2), with no mixture component active for D."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked all suite expansions, global fallbacks and cell/suite overrides, contrast-line IDs, and batch-divisibility constraints; the expanded cells match the declared grid."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "Since m_pi=b_pi+theta^T psi/sqrt(M), the Gaussian score derivative with respect to b_pi is R/sigma_pi^2=R/0.8^2, but the displayed offset update contains only the proximal pull. In the live CUDA branch lane 0 is the constant/offset coordinate (beta=e0*0.3 reproduces the all-state 0.3 behavior offset), and dtheta=one.actor*psi[s*DIM+j] with psi[s*DIM+0]=1 adds one.actor=k0*rho*Delta*R/0.8^2 to theta_0, hence to the offset. At the first transition with nonzero one.actor, CUDA's offset changes by 0.1*one.actor while the displayed b_pi recurrence omits that term.",
+        "correction": "Add the missing offset score term: b_{\\pi,n+1}=b_{\\pi,n}+(\\eta_\\pi/B)\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}R_{n,b}/\\sigma_\\pi^2+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})."
+      },
+      {
+        "unit": "M4",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s)=1+\\eta_n^\\top\\psi(s)/\\sqrt{M}",
+        "contradiction": "The entry and active CUDA branch represent the multiplier as psi^T eta with a free intercept: eta_0 is initialized to 1, z.f is initialized to 1, and every update applies deta=one.weight*psi(s') to all lanes, including the constant coordinate. Thus CUDA updates the intercept by 0.1*one.weight per step, whereas this formula fixes an extra unit baseline and gives eta no corresponding intercept update. If micro's eta excludes the intercept, after the first nonzero weight CUDA's multiplier differs by the evolving intercept coefficient; if micro's psi contains the constant coordinate, the explicit 1+ double-counts it. The entry's H_eta likewise contains gamma*rho*psi^T eta-psi'^T eta without an added 1.",
+        "correction": "Absorb the constant into a learnable intercept, e.g. f_{\\eta,n}(s)=a_{\\eta,n}+\\eta_n^\\top\\psi(s)/\\sqrt{M} with a_{\\eta,0}=1 and a_{\\eta,n+1}=a_{\\eta,n}+(\\eta_f/B)\\sum_{b}\\bigl(i_n(s')+\\gamma\\rho_{n,b}f_{\\eta,n}(s)-f_{\\eta,n}(s')\\bigr), equivalently augment psi by the constant coordinate and remove the fixed 1+."
+      }
+    ]
+  }
+}

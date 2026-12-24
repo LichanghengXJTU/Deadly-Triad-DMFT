@@ -1,0 +1,51 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "e12d7f60939dd4bdd18f3c0dc645870cb02a2ea5cb5ec1d8b61a0c47a1c3e84f",
+  "review": {
+    "config_id": "V0252",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recomputed the S=128 shared checkpoint norms and denominators, converted update batches to transition indices for the comparison window, and checked empty/missing windows, cutoff rounding, nonfinite trajectories, split diagnostics, regime selection, and summary/plot selection for the active three sectors."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "With innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None, _comparison_window sets a zero-length innate-pole window and classify_regime_category returns INNATE_NARROW_MU_POLE, but has_finite_window_or_pole returns False. The cell is therefore dropped from super_or_pole_sub and from the associated counts and full-horizon medians.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to the return predicate of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "For batch_B=10 and numerical_overflow_t=10, _comparison_window correctly sets curve_cap_t=0, but shared_cks still contains n=1 at t=10 and the diagnostic loop calls _checkpoint_metrics before checking in_window. If that failing checkpoint contains inf/NaN, _matrix_norm or _state_norm raises FloatingPointError, so the NUMERICAL_FAILURE case cannot complete.",
+        "correction": "For checkpoints with t > curve_cap_t, skip metric evaluation or record no derived metrics when any normalized checkpoint array is nonfinite; retain finite out-of-window checkpoints for the full-horizon diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If curve_cap_t is positive but both curves have only None values for w_norm and theta_norm in the window, valid_pairs remains empty in both loops and norm_order_ratio stays 1.0. The row then reports valid_window_norm_order_ratio=1.0, and global_valid_window_max_norm_order_ratio treats that missing observation as a real perfect-order ratio.",
+        "correction": "Initialize the ratio to None, set it to max(1.0, candidate) only when at least one finite pair exists, and emit None when no paired norm is available."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "end, _, reason = min(bounds, key=lambda pair: pair[:2])",
+        "contradiction": "With batch=10, last_common=100, and macro_pole_cross_t=101, the pole bound is (100,101,\"gaussian_pole\") while the fallback is (100,inf,\"truncated\" or \"complete\"). The key pair[:2] selects the pole bound, so valid_window_reason says gaussian_pole even though the event is after the common curve and does not shorten the window.",
+        "correction": "Do not append numerical, split, pole, or horizon cutoff bounds whose actual index exceeds last_common; only candidate cutoffs that can occur within the observed common interval should compete with the fallback reason."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "A nonfinite half_split_cov_discrepancy_pct in the trajectory is not filtered. If a NaN appears first, max returns NaN even when later finite discrepancies exist; an Inf similarly makes max_mc_half_split_cov_pct nonfinite, and the CSV row retains that value despite valid split diagnostics at other steps.",
+        "correction": "Include only values v for which v is not None and math.isfinite(v) when constructing max_split_pct, returning None if no finite diagnostic exists."
+      }
+    ]
+  }
+}

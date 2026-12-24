@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "e033a196c5f5525607891a5f7403f4a9484e83d161de7fbae63e06c74509bca1",
+  "review": {
+    "config_id": "V0248",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "With TD active, k0=1+0.5*model_s(s) multiplies rho*Delta at the current state and the T-batch histogram averages w0*phi(s) over all transitions; the TD branch leaves the w1 term zero."
+      },
+      {
+        "unit": "M2",
+        "checked": "The vector update uses the pre-transition trace F, rho*Delta, the Gaussian score R/sigma_pi^2 and the pull toward beta, but comparison of the offset update with the Gaussian mean exposes a missing offset-score term."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D uses beta tracking theta with coefficient 0.10, theta pull coefficient 0.05, old round-start theta/beta, zero vector initialization and beta offset 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "The first transition uses F=i(s_1), subsequent traces use i(s')+gamma*rho*F, and the T branch resets each local trace to the interest of the fresh trajectory state on every round."
+      },
+      {
+        "unit": "M5",
+        "checked": "One model_step call supplies the common reward and successor, and Delta uses gamma times the round-start value at that successor minus the round-start value at the current state."
+      },
+      {
+        "unit": "M6",
+        "checked": "The round-start mean pair m_pi and m_mu, residual R=a-m_pi and gap tau=m_mu-m_pi are consistent with z.pi and z.behavior and with the absorbed intercept coordinate."
+      },
+      {
+        "unit": "M7",
+        "checked": "For behavior D the behavior action draw is the pure N(m_mu,1) component, not the mixture branch, and the exponent in rho equals log pi minus log mu."
+      },
+      {
+        "unit": "M8",
+        "checked": "State interest is (1-gamma)/(128*q), q is obtained from the current behavior action marginal, every batch and trajectory starts from uniform p0, and the next batch does not carry over the prior terminal state or trace."
+      },
+      {
+        "unit": "grid",
+        "checked": "The v2 expansion yields the expected 104 unique cells, preserves separate R_traj and Q_particles fields, applies the S6 eta_y/eta_f and S7 N, seed and kernel-mode overrides, and every declared T_horizon is divisible by batch_B."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}),\\quad b_{\\pi,0}=0",
+        "contradiction": "M6 defines m_pi=b_pi+theta_pi^T psi/sqrt(M). Hence the Gaussian target-policy score derivative with respect to b_pi is (a-m_pi)/sigma_pi^2=R/sigma_pi^2, so raw H_theta=F*rho*delta*g+lambda*(beta-theta) and the CUDA actor update applied to the intercept coordinate both require a batch-averaged eta_pi*F*rho*Delta*R/sigma_pi^2 contribution to b_pi. On a reachable transition with F*rho*Delta*R nonzero, the displayed M2 update changes b_pi only by eta_pi*lambda*(b_mu-b_pi), so it differs from the required offset gradient by the entire actor-score term.",
+        "correction": "Replace the offset update by b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}F_{n,b}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}),\\quad b_{\\pi,0}=0."
+      }
+    ]
+  }
+}

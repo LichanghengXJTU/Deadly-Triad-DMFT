@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "5cbd9fce65305d092fa4ff930bdf0a1909a6c5fc0ae951a5dcda7f70e9d16e54",
+  "review": {
+    "config_id": "V0255",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The six choices are J/TD/D/T/trace/unit; in the T branch each TD term is multiplied by the pre-update trace and averaged over all path transitions, with the secondary TD weight inactive."
+      },
+      {
+        "unit": "M2",
+        "checked": "The actor score uses rho*delta*R/sigma_pi^2 and the simultaneous old-parameter pull uses 0.05*(beta-theta), but the scalar offset update omits its direct actor-score term; see the finding."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D updates beta toward the round-start target theta by 0.1*(theta-beta) for both ordinary and offset coordinates and uses no mixture branch."
+      },
+      {
+        "unit": "M4",
+        "checked": "Every fresh path starts with F=i(s), uses F at the current transition, and advances to i(s')+gamma*rho*F; the trace is reset again at the next batch boundary."
+      },
+      {
+        "unit": "M5",
+        "checked": "One model_step result supplies the shared reward and successor used by delta=r+0.995*w^T phi(s')-w^T phi(s), with w and the value table frozen for the batch."
+      },
+      {
+        "unit": "M6",
+        "checked": "m_pi and m_mu are formed from round-start policy parameters, R=a-m_pi, and tau=m_mu-m_pi; the D branch uses the tracked Gaussian behavior mean directly rather than a mixture."
+      },
+      {
+        "unit": "M7",
+        "checked": "For D, the density ratio is the direct target/behavior Gaussian ratio with sigma_mu=1 and sigma_pi=0.8, including the sigma_mu/sigma_pi factor and both squared terms."
+      },
+      {
+        "unit": "M8",
+        "checked": "The T branch draws a fresh uniform initial state for every path and batch, computes q from the N(m_mu,1) behavior gate, and uses i(s)=0.005/(128*q(s)) in the trace recursion."
+      },
+      {
+        "unit": "grid",
+        "checked": "Expansion produces 104 unique suite cells with the declared T, N, R and Q defaults, applies S6_LR eta overrides and S7 width/seed/mode overrides without swapping R and Q, and every contrast cell ID exists with T divisible by batch_B."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1} = b_{\\pi,n} + \\eta_{\\pi}\\lambda (b_{\\mu,n} - b_{\\pi,n})",
+        "contradiction": "Take one sample B=1 with b_mu=b_pi and rho*delta*R/sigma_pi^2 nonzero. M2 then predicts delta b_pi=0, but M6 defines m_pi=b_pi+theta^T psi/sqrt(M), so differentiating m_pi with respect to b_pi gives 1 and the actor force must contain rho*delta*R/sigma_pi^2. In the active kernel, the only offset representation is the zero-initialized theta coordinate associated with the initial beta=0.3 offset; its accumulation dtheta += stored[2][s]*tpsi adds rho*delta*(a-m_pi)/0.8^2 to that coordinate before the lambda pull. Thus the kernel and the raw H_theta=rho*delta*g+lambda*(beta-theta) update the offset by the score, while M2 omits it.",
+        "correction": "Replace the offset line by b_{\\pi,n+1}=b_{\\pi,n}+\\eta_{\\pi}\\left[\\frac{1}{B}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_{\\pi}^{2}}+\\lambda(b_{\\mu,n}-b_{\\pi,n})\\right], with no psi/sqrt(M) factor for the scalar intercept."
+      }
+    ]
+  }
+}

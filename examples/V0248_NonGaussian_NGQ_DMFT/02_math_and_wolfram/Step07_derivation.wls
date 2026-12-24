@@ -1,5 +1,10 @@
-PhiMat = {{p11, p12}, {p21, p22}};
-cwVec = {{cw1}, {cw2}};
-Kphi = {{p11^2 + p12^2, p11*p21 + p12*p22}, {p21*p11 + p22*p12, p21^2 + p22^2}};
-VwLHS = Dot[PhiMat, Dot[Transpose[PhiMat], cwVec]];
-AssertZero["ngq_step07_kernel_span_projection", Simplify[VwLHS - Dot[Kphi, cwVec]]];
+DeclarePositive["Ndim"];
+PhiM={{z11,z12},{z21,z22}};
+cwVec={{c1},{c2}};
+wVec=(1/Sqrt[Ndim])*Dot[Transpose[PhiM],cwVec];
+VwLHS=(1/Sqrt[Ndim])*Dot[PhiM,wVec];
+Kphi=(1/Ndim)*Dot[PhiM,Transpose[PhiM]];
+AssertZero["ngq_step07_kernel_span_projection",Simplify[VwLHS-Dot[Kphi,cwVec]]];
+Umat={{0,u12},{0,0}};
+LUmat={{v11,0},{v21,v22}};
+AssertZero["step07_causal_response_support",Simplify[Tr[Dot[Transpose[LUmat],Umat]]]];

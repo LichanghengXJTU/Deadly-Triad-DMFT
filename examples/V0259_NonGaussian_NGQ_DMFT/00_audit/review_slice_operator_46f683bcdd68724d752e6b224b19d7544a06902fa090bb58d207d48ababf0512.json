@@ -1,0 +1,66 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "46f683bcdd68724d752e6b224b19d7544a06902fa090bb58d207d48ababf0512",
+  "review": {
+    "config_id": "V0259",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The entry selects objective J, solver TD, behavior D, sampling T, critic weight trace and actor weight learned; the active branch averages trace*rho*delta at the current state over all segment transitions and has zero continuation gradient for TD."
+      },
+      {
+        "unit": "M2",
+        "checked": "The vector actor force is f_eta(s)*rho*delta*(a-m_pi(s))/0.8^2 times psi(s), with a simultaneous 0.05*(beta-theta) pull; the bias score contribution is missing as reported below."
+      },
+      {
+        "unit": "M3",
+        "checked": "The behavior-D branch initializes the behavior offset to 0.3 and updates every behavior coordinate by 0.1*(theta_old-beta_old), using the pre-update target/behavior pair."
+      },
+      {
+        "unit": "M4",
+        "checked": "Each trajectory resets F_1=i(s_1), uses the current F_t in the force, and then sets F_{t+1}=i(s')+0.995*rho*F_t before advancing."
+      },
+      {
+        "unit": "M5",
+        "checked": "The eta force is accumulated at the successor state and multiplied by psi(s') after forming i(s')+gamma*rho*f_eta(s)-f_eta(s'); the extra constant 1 in the microscopic definition of f_eta is inconsistent as reported below."
+      },
+      {
+        "unit": "M6",
+        "checked": "The single model_step successor and reward enter delta=r+0.995*w^T phi(s')-w^T phi(s), while a is drawn from the frozen round-start behavior mean."
+      },
+      {
+        "unit": "M7",
+        "checked": "The round-start means are m_pi=P(s) dot theta and m_mu=P(s) dot beta with the initial 0.3 bias mapped to the constant feature coordinate, giving R=a-m_pi and R-tau=a-m_mu."
+      },
+      {
+        "unit": "M8",
+        "checked": "The Gaussian log-density difference uses target sigma 0.8 and behavior sigma 1, including the cross term through a-m_mu=a-m_pi-tau, and reproduces the displayed importance ratio."
+      },
+      {
+        "unit": "M9",
+        "checked": "The behavior-D stationary law is recomputed each round and the stored interest 0.005/(128*q(s)) equals (1-0.995)*(1/128)/q(s); every rollout segment starts from the uniform initial law."
+      },
+      {
+        "unit": "grid",
+        "checked": "The v2 expansion preserves suite and per-cell overrides for gamma, sigma, batch, learning rates, N, macro mode and seeds; R_traj and Q_particles remain separate, all contrast cell IDs resolve, and horizon/batch divisibility holds."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "At n=0, M3/M7 require m_mu(s)=0.3 and zero vector parameters. In train_kernels the only nonzero initial behavior parameter is beta[j==0]=0.3 and z.behavior is a psi dot product, so reproducing the state-independent 0.3 offset requires psi(s)_0=1. The active j=0 update then computes dtheta+=stored[2][s]*psi(s)_0 and theta[0]+=0.1*(dtheta+0.05*(beta[0]-theta[0])), so b_pi receives the batch action-score force. This M2 line instead changes b_pi only by 0.1*0.05*0.3=0.0015 even when delta and R give a nonzero first-batch actor force.",
+        "correction": "Add the averaged bias-score term to the b_pi update: b_{\\pi,n+1}=b_{\\pi,n}+(\\eta_\\pi/B)\\sum_{b=1}^{B} f_{\\eta,n}(s_{n,b})\\rho_{n,b}\\Delta_{n,b} R_{n,b}/\\sigma_\\pi^2+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})."
+      },
+      {
+        "unit": "M5",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s)=1+\\eta_n^\\top \\psi(s)/\\sqrt{M}",
+        "contradiction": "train_kernels computes z.f[s]=sum_k psi(s)_k*eta_k and uses o.weight=z.interest[to]+0.995*rho*z.f[s]-z.f[to]; the original H_eta also contains psi^T eta without an added 1. Substituting the displayed f gives i(s')+gamma*rho*(1+eta^T psi(s)/sqrt(M))-(1+eta^T psi(s')/sqrt(M)), which differs from the CUDA bracket by gamma*rho-1 (for example -0.005 on-policy with gamma=0.995 and rho=1). The M2 actor multiplier inherits the same spurious constant.",
+        "correction": "Remove the added 1 and define f_{\\eta,n}(s)=\\eta_n^\\top\\psi(s)/\\sqrt{M}, so the M5 bracket and actor multiplier match CUDA and the original H_eta."
+      }
+    ]
+  }
+}

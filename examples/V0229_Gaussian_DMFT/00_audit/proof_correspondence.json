@@ -1,0 +1,151 @@
+{
+  "Step01": {
+    "assertions": [
+      "step01_zero_source_norm",
+      "step01_rho_exponent_split"
+    ],
+    "coq": "v0229_step01_fgf_and_rho_identity",
+    "derivation": "Starting from M1-M7, aggregate all active parameter sectors as X_n=(w_n, theta_{pi,n}, theta_{mu,n}, eta_n), introduce sources J_n^w, J_n^pi, J_n^mu, J_n^eta and Fourier-conjugate response fields, and form the MSRJD path functional over the sampling-M state/action law. Sampling M keeps P(s'|s,a) and the batch carry-over s_{n+1,1}=s_{n,B+1}; the induced behavior kernel P_{mu_n} has stationary law q_{mu_n}, distinct from the path marginal nu_{n,b}, with a B-step bridge conditional. The learned eta sector retains the 1+ baseline, c_eta=eta_f/(B sqrt M), and exact target/behavior occupancy ratio f_n^*. The behavior-target residual R_{n,b}=a_{n,b}-m_{pi,n}(s_{n,b})=tau_{n,b}+sigma_mu xi_{n,b} gives the compact and expanded Gaussian log-importance-ratio identity. Fourier delta integration enforces X_{n+1}=X_n+G_n and reduces the zero-source functional to the normalized path probability, proving Z[0]=1.",
+    "lean": "v0229_step01_fgf_and_rho_identity",
+    "independent_checks": {
+      "path": "Verified the rho log-exponent split, zero-source path normalization, the distinction between joint action paths and marginalized states, the free bridge coordinates s_{n,2},...,s_{n,B}, and the N+3M response normalization including terminal source J_L and state carry.",
+      "overall": "Checked the rho exponent split, zero-source path normalization, joint action-path versus state-marginal treatment, free bridge coordinates, N+3M-dimensional Fourier measure, and terminal source and state carry."
+    }
+  },
+  "Step02": {
+    "assertions": [
+      "step02_td_residual_decomp",
+      "step02_stochastic_force_scaling",
+      "step02_force_and_coupling_scaling"
+    ],
+    "coq": "v0229_step02_dirac_embedding_and_td_decomp",
+    "derivation": "Define the scalar configuration forces Fw, Fpi, Feta and couplings cw, cpi, ceta so the w, target-actor, and learned-eta updates factorize exactly as sector sums of force times features; keep the behavior-actor map deterministic and add the actor batch increment only outside that row map. Insert Dirac deltas for Delta, tau, f_eta and for every parameter-vector update, retain the current-policy ratio f_n^*, the 1+ eta baseline, behavior-kernel stationarity, and the sampling-M bridge law, then use the Fourier representation of the parameter deltas to recover the MSRJD embedding.",
+    "lean": "v0229_step02_dirac_embedding_and_td_decomp",
+    "independent_checks": {
+      "path": "Verified the TD residual decomposition, c_w/c_pi/c_eta and force scalings, synchronous target/behavior updates and deterministic bias tracking, plus the four local constraints with exactly one (2π) factor per Fourier integration; WLS and the Coq/Lean declarations agree.",
+      "overall": "Checked the local Delta, tau and current/successor f_eta constraints, the four F factors and c scalings, synchronous target/behavior maps, and one (2 pi) factor for every Fourier coordinate."
+    }
+  },
+  "Step03": {
+    "assertions": [
+      "step03_fourier_current_split"
+    ],
+    "coq": "v0229_step03_multi_iteration_fourier_split",
+    "derivation": "Fourier-resolve the Step02 update and local constraints once, with the source separate. Condition on the pre-update fields and the sampled marks, including reward, R and rho. The split is linear only in the explicit feature projections at these fixed coefficients. Use separate local copies of the current and successor learned values on each draw. The learned update uses the successor feature. Retain the original conditional edge law in the path integral. If the policy changes, recompute the sampled law and its dependent coefficients.",
+    "lean": "v0229_step03_multi_iteration_fourier_split",
+    "independent_checks": {
+      "path": "Verified the theta coupling matrix, signs and current/successor assignments in the phi/psi current source terms, separate current and successor f_eta constraints, response indices 0..L-1 with terminal source, and the WLS/Coq/Lean Fourier split identity.",
+      "overall": "Checked the Lambda_pi_mu matrix, theta_pi/theta_mu signs, all phi and psi current/successor source terms, the four local Fourier indices, and the update-current correspondence."
+    }
+  },
+  "Step04": {
+    "assertions": [
+      "step04_gaussian_fourier_mgf",
+      "step04_bilinear_current_expansion"
+    ],
+    "coq": "v0229_step04_gaussian_bilinear_expansion",
+    "derivation": "At fixed local fields, collect the Step03 currents at all state visits before the Gaussian average. Each feature width enters a current once through its inverse square root. The characteristic function gives a negative half quadratic in the role-specific Grams with both time indices free. Preserve the source and Fourier sign. G and K alone have the identity bulk limit. H and S retain their normalized feature Grams. Step03 currents and the kinetic term include i. Use -i times each current in the characteristic formula.",
+    "lean": "v0229_step04_gaussian_bilinear_expansion",
+    "independent_checks": {
+      "collective_Step04": "Checked that multiplying the fixed Step03 currents by d=-i gives real coefficients A_z(s), that both current and successor contributions, including repeated states across batches, are summed before the Gaussian average, and that the centered Gaussian characteristic function gives S_GA=-1/2 sum K_z(s,t) A_z(s)^T A_z(t) while retaining the finite normalized-feature Gram. The WLS Fourier and symmetric 4x4 bilinear residuals vanish, and the Coq/Lean cfLog roles, two-column Gram decomposition, and local-block declarations match the stated algebraic identities.",
+      "overall": "Checked the d=-i current conversion, accumulation of repeated current and successor states before averaging, the centered Gaussian characteristic action, and retention of the finite role-specific Gram."
+    }
+  },
+  "Step05": {
+    "assertions": [
+      "step05_op_grouping_identity",
+      "step05_quadratic_multiplier_Q_blocks"
+    ],
+    "coq": "v0229_step05_grouped_order_parameters",
+    "derivation": "Starting from Step04's role-separated Gaussian-averaged quadratic action, expand each role current at fixed fields into alpha coefficients multiplying the old macroscopic charges and beta coefficients multiplying their conjugate Fourier charges, retaining every Step03 sign, square-root width and batch factor exactly once. Full-path kernel sums close on H=<X,X>, U=<Xhat,X>, D=<Xhat,Xhat> and the kernel-weighted trajectory Q, giving the grouped quadratic exponent with the beta-alpha cross term and the B-scaled beta-beta term while retaining the unsymmetrized cross-block partner. The kernel-weighted trajectory moment is kept distinct from the same-sample and full-batch force moments. Writing the critic and actor forces as k_c G^w and k_a G^pi explicitly produces the quadratic factors k_c^2, k_c k_a and k_a^2 across all active sectors w, pi, mu and eta, with F^mu=0. The learned eta sector, its 1+ baseline offset, source and conjugate, the dynamic occupancy ratio, P_mu with its stationary law, the Markov marginal propagation and bridge, and the pre-update deterministic behavior tracking outside per-sample forces are all preserved.",
+    "lean": "v0229_step05_grouped_order_parameters",
+    "independent_checks": {
+      "collective_Step05": "Checked Step05 α/β signs, state supports and widths against Step03; the H, U, D and full-path Q contractions, single B scaling, retained βα order, active-sector factors with F^μ=0, F^η baseline, and the WLS, Coq and Lean identities; no mismatch found.",
+      "overall": "Checked all alpha and beta signs and supports, the H, U and D contractions, the 1/B normalization of Q, and retention of separate beta-alpha blocks before summation."
+    }
+  },
+  "Step06": {
+    "assertions": [
+      "step06_macro_three_part_cancellation"
+    ],
+    "coq": "v0229_step06_macro_action_three_part_split",
+    "derivation": "Starting from Step05's role-separated currents and path kernel blocks C_p, introduce the path blocks H,U,D,Q and conjugate multipliers Lambda_H,Lambda_U,Lambda_Q. The quadratic action is partitioned into pair, AC, and per-p trajectory terms. On the defining constraints H=h, U=u and BQ=sum_p C_p^{beta beta}, the Lambda terms cancel; symmetric K_z after summing over all p,p' combines the alpha-beta and beta-alpha mixed terms, and the original -1/2 full Step04 quadratic form is recovered with source and kinetic terms kept separate.",
+    "lean": "v0229_step06_macro_action_three_part_split",
+    "independent_checks": {
+      "collective_Step06": "The Step03 currents yield the displayed alpha/beta coefficients with widths N and M; symmetric K combines the two mixed contractions without changing index order; substituting H=h, U=u and B*Q=sum_p C_p^{beta beta} cancels the Lambda terms and recovers the Step04 quadratic action. The WLS residual is zero, and the Coq and Lean theorems prove the same identity with both mixed path orders retained until sumN_comm.",
+      "overall": "Checked the Lambda_H, Lambda_U and Lambda_Q cancellation algebra; after summing both path orders and imposing H=h and U=u, the Step04 quadratic action is recovered."
+    }
+  },
+  "Step07": {
+    "assertions": [
+      "step07_variational_gateaux_diff",
+      "step07_causal_kernel_span_projection",
+      "step07_causal_response_support"
+    ],
+    "coq": "v0229_step07_causal_saddle_reduction",
+    "derivation": "The M path uses exact critic and learned actor emphasis. Vary the Step06 blocks before imposing the constraints. Starred products denote saddle averages. At zero observable source, the shifted conditional laws still integrate to one in reverse time order. Separate shifts insert the update and local field responses in the Fourier representation. The displayed identities use this normalization and the order of the updates. The Coq and Lean pairing theorem is conditional on the resulting pure-response zeros and the two support restrictions. It proves the contraction vanishes for any time labels. The symbolic support check uses two times. Values on the other entries can also vanish. The forward Gram identity reproduces the fields from 4S accumulated coefficients, with policy offsets retained separately. Coefficients differing by a Gram-null vector represent the same parameters. The block rank follows from the direct sum.",
+    "lean": "v0229_step07_causal_saddle_reduction",
+    "independent_checks": {
+      "collective_Step07": "Reconstructed the saddle variations with their B factors, the pure-response zeros, and the complementary supports U=0 for m<=n and Lambda_U=0 for m>n, so delayed responses remain but the pairing vanishes; verified the Gram projections and kernel-rank claim, the WLS residuals, and the matching conditional Coq and Lean declarations.",
+      "overall": "Checked the saddle derivatives, pure-response zeros, temporal supports U=0 for m<=n and force-response zero for m>n, complementary Lambda support, and the kernel-rank projection."
+    }
+  },
+  "Step08": {
+    "assertions": [
+      "step08_2x2_hst_completion",
+      "step08_langevin_phase_grouping"
+    ],
+    "coq": "v0229_step08_dual_hst_and_langevin_grouping",
+    "derivation": "Starting from the Step07 saddle-reduced multi-sector partition function, the fixed-edge combinations (Delta_n,tau_n) are written as affine functions of X_n=(w_n,theta_pi,n,theta_mu,n,eta_n), with the sampled reward and synchronized offset difference as shifts. Under the Gaussian base measure this pushforward is N(mu_n,C_n), including both cross-covariance blocks, and its two-dimensional Fourier quadratic form is completed on nonsingular blocks only. The batch update is then written as X_{n+1}=L X_n+G_n with L propagating the old target/behavior pair synchronously. Conditioning G_n on the same pre-batch variables (X_n,s_{n,1}) for both its mean and covariance yields the PSD conditional noise covariance summed over every batch-index pair; the behavior tracking row has zero direct force and noise but inherits cross-covariance through L. Gaussian closure and a square-root Hubbard-Stratonovich factor produce the centered Langevin representation, while all response fields remain grouped inside the Fourier phase.",
+    "lean": "v0229_step08_dual_hst_and_langevin_grouping",
+    "independent_checks": {
+      "moments_Step08": "Reconstructed Δ and τ as a+AX with correct critic and policy-difference signs, C=AΣA^T including unequal widths and cross covariance, nonsingular completion and singular JJ^T branch, synchronous L, double-sum conditional batch covariance D, centered Langevin map, WLS phase grouping, and matching Coq/Lean statements within the stated Gaussian closure.",
+      "overall": "Checked the Delta and tau regression signs, covariance C=A Sigma A^T, centered conditional Langevin map, double-sum batch covariance, and synchronous L propagation within the Gaussian closure."
+    }
+  },
+  "Step09": {
+    "assertions": [
+      "step09_p1_importance_mean",
+      "step09_p2_importance_second_moment",
+      "step09_wick_2d_deg4",
+      "step09_gap_exponent",
+      "step09_gap_density_mass",
+      "step09_gap_tail_coefficient",
+      "step09_tilt_action_mean",
+      "step09_tilt_action_phase",
+      "step09_action_density_mass",
+      "step09_action_tail_coefficient"
+    ],
+    "coq": "v0229_step09_tilted_gaussian_and_wick_moments",
+    "derivation": "At fixed test arguments use the base Gaussian Wick moments. Separately integrate the fresh action at fixed fields and then the conditional Gaussian gap. Keep the action-dependent transition and reward inside the tilted integral. The formal factors use positive roots of the precision numerators and retain each scale in front of the normalized density. They also compute the leading coefficient of the exponent on the complementary branch. Standard Gaussian normalization and divergence on a half-line with a positive lower bound are the analytic integration rules. WLS checks the individual coefficients and phases.",
+    "lean": "v0229_step09_tilted_gaussian_and_wick_moments",
+    "independent_checks": {
+      "moments_Step09": "Independently checked the Gaussian completion and normalization identities for E[rho|tau], E[rho R|tau], E[rho^2|tau], the h>2 Var(tau) pole condition, the A2 weighted action law, the nonzero-cross-covariance tilted Gaussian and Wick moment formulas, and all ten WLS residuals; the Coq and Lean declarations state matching algebraic equalities and complementary-branch coefficients.",
+      "overall": "Checked h=2 sigma_mu^2-sigma_pi^2, the moments of rho and rho^2, the tilted Gaussian moments, the A2 convolution law, statewise convergence v_s<h/2, and the Gaussian normalization identities."
+    }
+  },
+  "Step10": {
+    "assertions": [
+      "step10_batch_B_noise_equivalence",
+      "step10_noise_matrix_symmetry",
+      "step10_online_B1_reduction",
+      "step10_total_covariance_law",
+      "step10_gram_frobenius_isometry",
+      "response_residual_cross_blocks",
+      "old_tracking_no_stochastic_feedback",
+      "behavior_action_score",
+      "stationary_direction",
+      "conditional_sampling_response",
+      "stationary_interest_gain",
+      "successor_interest_cancellation",
+      "exact_occupancy_ratio_direction"
+    ],
+    "coq": "v0229_step10_closed_macro_evolution_and_symmetry",
+    "derivation": "Write both diagonal blocks of the increment Jacobian explicitly, retaining the actor derivative and applying the identity only once. Sampling M uses critic exact and actor learned. Average the Step09 conditional action moments over the pre-update components and the full path. Center the random force about its own mean. Expand the joint covariance of the old charges and batch force before introducing the equivalent response representation. Shift the old charge law with fixed component covariances and weights. At fixed edges the force derivative and path score give the total response. Differentiating under the integral is an analytical premise. The algebraic checks use the differentiated stationary equations and the product rule.",
+    "lean": "v0229_step10_closed_macro_evolution_and_symmetry",
+    "independent_checks": {
+      "moments_Step10": "Reconstructed the projected charge updates, both state-force cross terms, increment versus full-map Jacobian, conditional batch covariance versus mixture total covariance, and policy-difference cross terms; the signs, event indices, stationary and occupancy-ratio responses, WLS residuals, and stated Coq/Lean algebraic identities are consistent within the declared scope.",
+      "overall": "Checked the projected charge updates, q_mu, d_pi and interest derivatives, score-weighted Jacobian J, cross-covariance D, Sigma cancellation, and the projected Gram-Frobenius identity."
+    }
+  }
+}

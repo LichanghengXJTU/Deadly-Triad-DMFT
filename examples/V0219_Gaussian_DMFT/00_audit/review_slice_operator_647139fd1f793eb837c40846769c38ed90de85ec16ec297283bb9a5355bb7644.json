@@ -1,0 +1,51 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "647139fd1f793eb837c40846769c38ed90de85ec16ec297283bb9a5355bb7644",
+  "review": {
+    "config_id": "V0219",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked M1 with a single-sample TD step: the unit critic multiplier reduces H_w to rho*Delta*phi(s), and the delta uses the pre-update value."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the M2 action score R/sigma_pi^2, the learned multiplier at s, and the proximal pull, but the target offset update omits its actor-score term."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked M3 for behavior D as tracking, not a mixture: beta and its offset move toward the old target quantities, with initial behavior offset 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked M4 using interest (1-gamma)/(S*q), pre-update f(s) and f(s'), and a vector update weighted by the successor feature."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked M5: Delta is r+gamma*V(s')-V(s), and Markov sampling carries the shared successor into the next state."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked M6: the policy means include the unscaled offsets, tau equals m_mu-m_pi, and the action residual R equals a-m_pi."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked M7: rho has prefactor sigma_mu/sigma_pi and the behavior-policy exponent uses R-tau=a-m_mu."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the suite expansion, contrast-line cell identifiers, divisibility by batch_B, and per-cell overrides of feature_dim_N, eta_f, macro_kernel_mode and seeds."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M6 defines m_{pi,n}(s)=b_{pi,n}+theta_{pi,n}^T psi(s)/sqrt(M), so the action-score derivative with respect to the offset is f_eta(s)*rho*Delta*(R/sigma_pi^2), without a 1/sqrt(M) factor. Substituting B=1, b_mu=b_pi, and nonzero f*rho*Delta*R/sigma_pi^2 leaves b_pi unchanged in M2 even though its actor gradient is nonzero; the CUDA actor contribution applies to the full policy parameter, including the bias coordinate.",
+        "correction": "b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B} f_{\\eta,n}(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})."
+      }
+    ]
+  }
+}

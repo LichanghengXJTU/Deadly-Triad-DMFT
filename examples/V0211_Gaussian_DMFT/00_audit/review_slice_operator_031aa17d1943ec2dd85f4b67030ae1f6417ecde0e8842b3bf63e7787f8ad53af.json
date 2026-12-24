@@ -1,0 +1,51 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "031aa17d1943ec2dd85f4b67030ae1f6417ecde0e8842b3bf63e7787f8ad53af",
+  "review": {
+    "config_id": "V0211",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "For the recovered J/TD/D/I configuration with learned critic multiplier and unit actor multiplier, the single-sample critic force uses f(s) times rho times delta times phi(s), keeps the successor only in V(s'), and reads the pre-update multiplier."
+      },
+      {
+        "unit": "M2",
+        "checked": "The target actor action-score term is rho delta (a-m_pi)/0.8^2 times psi(s), the projection uses gs and psi(s), and the lambda pull uses the old parameter values synchronously."
+      },
+      {
+        "unit": "M3",
+        "checked": "The behavior mean tracks the old target mean with rate 0.1 and starts from b_mu=0.3, but the initial theta_mu vector is inconsistent with the beta initialization (recorded in findings)."
+      },
+      {
+        "unit": "M4",
+        "checked": "The eta force uses i(s') plus 0.995 rho f(s) minus f(s') times psi(s'), while critic forces multiply by the old f(s) and eta/f are updated after that read."
+      },
+      {
+        "unit": "M5",
+        "checked": "The I branch draws s from the current q at n=0 and independently redraws from the updated q at each next transition, shares one (a,r,s') transition across sectors, and forms r+0.995 V(s')-V(s)."
+      },
+      {
+        "unit": "M6",
+        "checked": "The policy means are the pre-update pi and behavior mean fields; D is implemented as tracking rather than a 0.75/0.25 mixture, and a-m_mu equals R-tau."
+      },
+      {
+        "unit": "M7",
+        "checked": "For D the importance ratio is (1/0.8) exp[-(a-m_pi)^2/(2*0.8^2)+(a-m_mu)^2/2], matching M7 for the single behavior Gaussian with sigma_mu=1 and sigma_pi=0.8."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells propagates global and per-cell overrides, including S7 width/macro/seed overrides and S6 eta_y/eta_f overrides, enforces unique IDs and divisible batches, validates the return horizon, and resolves all contrast cell IDs."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M3",
+        "file": "train_kernels.cu",
+        "excerpt": "beta=j==0?.3:0.",
+        "contradiction": "M3 requires theta_mu at initialization to be zero and b_mu to be 0.3 separately. The CUDA code already places the 0.3 offset in z.behavior but also sets beta[0]=0.3. At n=0 with theta=0 this gives d_beta=-0.3, so beta[0] becomes 0.27 instead of remaining zero, and the theta pull contains an extra 0.05*0.3=0.015 (0.0015 after the 0.1 step) even though theta_mu-theta_pi=0; only the bias field should receive the 0.3 pull.",
+        "correction": "Initialize the behavior parameter vector to zero, for example beta=0., while retaining z.behavior[j]=0.3 as the scalar behavior offset."
+      }
+    ]
+  }
+}

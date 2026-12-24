@@ -1,0 +1,138 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "b986188f449e89b269851d77eeff8b18563d355ac3af68b4f97da8c642d85645",
+  "review": {
+    "config_id": "V0214",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active TD critic update: w receives eta_w/(B sqrt N) times f_eta(s) rho Delta phi(s), using the pre-update multiplier and no extra TD(lambda) term."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor update and bias: theta_pi receives c_pi f_eta rho Delta (R/sigma_pi^2) psi(s) plus eta_pi lambda(theta_mu-theta_pi), while theta_mu gets no actor force and b_pi gets the matching pull from old b_mu."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked synchronous tracking of theta_mu and b_mu from the pre-update actor pair, with initial theta_pi=theta_mu=0, b_pi=0, b_mu=delta_m, and the stated 0.3 reference value."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked f_eta=1+eta^T psi/sqrt M, the eta update i(s')+gamma rho f_eta(s)-f_eta(s') using pre-update f, and interest i(s)=(1-gamma)p0(s)/q_mu(s)."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked Delta=r+gamma w^T phi(s')/sqrt N-w^T phi(s)/sqrt N and I-sampling s~q_mu before a~mu and s'~P, with one shared transition for all sectors."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked m_pi=b_pi+theta_pi^T psi/sqrt M, m_mu=b_mu+theta_mu^T psi/sqrt M, tau=m_mu-m_pi, and R=a-m_pi under the direct Gaussian behavior-D branch."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked that the Gaussian likelihood ratio is (sigma_mu/sigma_pi) exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)] with R-tau=a-m_mu and the stated exponent sign."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the N+3M+2 and N+3M dimensions, one (2 pi)^-(N+3M+2) factor per response field, terminal-inclusive J sources, normalized q-mu-P transition law, and Gaussian log-ratio split."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked elimination of each response into a Dirac constraint, the N+3M+2 parameter constraints plus five local constraints per draw, and the w, actor, mu, eta, tracking, and bias updates against Step01."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked reinstatement of each Fourier factor once, the phi/phi'/psi/psi' current signs and indices, the successor eta update, and the terminal-state and bias responses."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked aggregation of the phi/psi currents by state on both current and successor supports, the centered auxiliary covariance, negative-half contraction, and role-specific Gram identities in the d=1, y=0, k_mu=0 scope."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the Step03 currents, including the delta_p-gamma delta'_p critic coefficient, actor/mu/eta signs and B factors, role grouping in H:U:D:Q, and the distinction between Q_path and same-draw Q^(1)."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked cancellation through H=h, U=u, and BQ=sum_p C_p^(beta beta), recovery of the symmetric cross term, and the final S_GA with the displayed B factors and indices."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the Gateaux variations, complementary time-support pairing, feature-to-charge projection, kernel losslessness, and vanishing of the derivative and saddle terms under the stated support rules."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the base covariance through A, nonzero-determinant inversion and square completion, both tau-variance cross terms, the L/T and bias maps, conditional batch covariance, and the Gaussian-closure action."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked E[rho], E[rho R], E[rho R^2], E[rho^2], the tilted (Delta,tau) Gaussian moments for h=2 sigma_mu^2-sigma_pi^2, the fourth Wick moment, the A2 action integral, and the divergence boundaries."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked projected charge dynamics, stationary q differentiation, path and rho log derivatives, Jacobian J, the D/Sigma covariance decomposition, event splitting, and the final Gram/Frobenius identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked composition of the ten step certificates with tracked batch means and covariances, shared pre-update multiplier and tracking updates, non-diagonal cross-covariances, and the final projected covariance reduction."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active w/theta_pi/theta_mu/eta I-sampling path, frozen D behavior occupancy and strict boundary, shared two transitions, old-policy tracking, learned pre-update multiplier, interest scaling, checkpoint ordering, and retained nonfinite failures."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active TD/D/I Gaussian blocks and policy differences, but reproduced two defects in zero-reward conditioning: omitted w/theta_pi moments and equal branch averaging where an all-zero batch requires qz^B weighting."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the v2 grid suite, cell overrides, seeds, horizons and checkpoint/failure selection, but reproduced overflow, missing-norm defaulting, ratio-addition overflow, and order-dependent NaN maximum handling in the active runner."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if zero_reward_only and qz_nodes is not None:",
+        "contradiction": "In this zero-reward branch only the y and eta means and yy/ee blocks are retained, leaving the w and theta_pi means and ww, w-theta_pi, theta_pi-theta_pi, w-eta, and theta_pi-eta blocks zero. For a zero-reward transition with V_w(s)=1 and V_w(s')=0, Delta=-1, so M1 requires a nonzero rho Delta critic contribution and M2 requires the corresponding actor contribution; dropping them changes the active update.",
+        "correction": "In the zero-reward branch, condition the w and theta_pi terms on zero_mask as for eta: divide their q-weighted masked expectations by qz and populate the masked q_ww, q_wa, q_aa, q_we, and q_ae blocks before batch covariance assembly."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "b_bar = B1_nodes.mean(dim=0)",
+        "contradiction": "Each branch was converted to a conditional value by division by its own qz_nodes, but this mean weights all quadrature branches equally. With batch_B=2 and qz(X1)=0.1, qz(X2)=0.9, the all-zero batch event has weights 0.01 and 0.81, normalized to 0.0122 and 0.9878, not 0.5 and 0.5; the retained unconditioned old mean and covariance send the wrong law into the next Gaussian projection.",
+        "correction": "For the all-zero batch event, weight every branch by qz_nodes**batch_B, normalize by the total weight, and form the old-X and conditional G/u/Q and R_cb moments under that weighted law before projecting the next Gaussian law."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "With FP64 c=10^200 e_0 and the valid Gram K=11^T+I, K-1.0 is the identity, so this quadratic is exactly 10^400 and overflows to +inf even though the algebraic state norm is finite, about 1.4e200 when a comparable offset is included.",
+        "correction": "Scale each sector's c and offset by s=max(max|c|,|offset|) before evaluating the quadratic and offset terms, then rescale and combine with math.hypot; treat s=0 as the zero sector."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if isinstance(vm, (int, float)) and isinstance(vd, (int, float)):",
+        "contradiction": "On a nonempty valid window where both w_norm and theta_norm are None at every point, this guard never executes, no valid pairs are formed, and norm_order_ratio retains its initialized 1.0, so the summary reports an order ratio of 1.0 despite having no norm observations.",
+        "correction": "For V0214 require numeric finite w_norm and theta_norm pairs at every n>0 in a valid window, raise on missing data, initialize the ratio to None, and report None if no pair exists."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))",
+        "contradiction": "For finite FP64 hi_n=1.79e308, lo_n=1.70e308, and positive eps_scale=8.5e306, hi_n+eps_scale overflows to +inf while lo_n+eps_scale remains finite, giving an infinite ratio although the exact ratio is about 1.05.",
+        "correction": "Evaluate the ratio as (hi_n/eps_scale + 1.0)/(lo_n/eps_scale + 1.0), using the already positive eps_scale, to avoid addition overflow."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Python max propagates NaN order-dependently: for chronological values [0.0, NaN] it returns 0.0, while for [NaN, 0.0] it returns NaN. Thus the reported maximum and subsequent JSON-cleaned summary depend on curve order and can silently discard a nonfinite half-split discrepancy.",
+        "correction": "Collect all non-None half-split discrepancies, raise FloatingPointError if any is nonfinite, and take max only after every collected value has been validated as finite."
+      }
+    ]
+  }
+}

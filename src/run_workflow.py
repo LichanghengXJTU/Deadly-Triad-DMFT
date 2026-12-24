@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Master Orchestrator CLI for Deadly Triad - DMFT: Tightly Constrained Multi-Agent
-DMFT Derivation, Post-Stage-1 Asynchronous GPU Microscopic Monte Carlo Pipelining,
+DMFT Derivation, Evidence-Bound Pre-GPU Review,
 Dual Formal Verification (Lean 4 & Coq 8.20), Multi-Config Shared-GPU 104-Condition
 Matrix & Contrast-Line Computation, and Local Formula-Slot PDF Paradigm (v3.3).
 
@@ -12,15 +12,14 @@ Single-Command Auto-Routing Usage (safe across 5+ simultaneous terminals on 1 GP
 from __future__ import annotations
 
 import argparse
-import concurrent.futures
 import fcntl
+import gzip
 import hashlib
 import json
 import math
 import os
 import re
 import sys
-import threading
 import time
 import traceback
 from pathlib import Path
@@ -37,10 +36,7 @@ from agents.agent00_micro import run_agent00_micro_equations
 from agents.agent_compute_codes import (
     _bind_skeleton_constants,
     _inject_slot,
-    run_isolated_macro_dmft_code_agent,
-    run_isolated_micro_mc_code_agent,
     run_two_independent_compute_code_agents,
-    verify_pre_ssh_cross_module_gate,
 )
 from agents.agent_coq_steps import build_coq_master_chain_source, run_all_coq_step_agents
 from agents.agent_latex_slots import run_latex_pdf_slot_agent
@@ -50,8 +46,13 @@ from core.config_catalog import ConfigCatalog, RLConfigSpec
 from core.config_loader import load_workflow_config
 from core.console_logger import AnsiPalette, WorkflowConsoleLogger, sanitize_public_log_text
 from core.gpu_pool_manager import DynamicGPUPoolManager
-from core.server_orchestrator import RemoteGPUOrchestrator
+from core.server_orchestrator import InsufficientCapacity, RemoteGPUOrchestrator
 from core.stateless_agent import StatelessAgentEngine
+from core.usage import UsageLedger
+from core.supervisor import classification, supervise
+from validators.residual_alignment import stabilize_d_residual
+from validators.trace_observation import normalize_trace_observation
+from validators.operator_alignment import audit_alignment, audit_text
 from schemas.step_contracts import StepContract, build_dmft_step_contracts
 from validators.code_validator import ComputeCodeValidator
 from validators.coq_validator import CoqFormalValidator
@@ -154,6 +155,10 @@ def _reverify_stage1_checkpoint(
         ok_s, msg_s = symbol_validator.validate_latex_formula(str(item.get("latex", "")), f"{spec.config_id}_M{idx}")
         if not ok_s:
             raise RuntimeError(f"Stage 1 checkpoint failed SymbolRegistryValidator: {msg_s}")
+    from validators.operator_alignment import audit_micro_symbols
+    issues = audit_micro_symbols(spec, data.get("new_subscripted_symbols", []))
+    if issues:
+        raise ValueError(" | ".join(issues))
     ok_st, msg_st = structural_validator.validate_micro_system(spec, eqs)
     if not ok_st:
         raise RuntimeError(f"Stage 1 checkpoint failed DMFTStructuralValidator: {msg_st}")
@@ -194,10 +199,13 @@ def _reverify_stage2_checkpoint(
             raise FileNotFoundError(f"Cannot resume past Stage 2: missing `{jf}`")
         raw = jf.read_text(encoding="utf-8")
         item = json.loads(raw)
-        ltx = str(item.get("conclusion_latex", "")).strip()
+        ltx = str(item.get("conclusion_latex", "")).strip(" \n")
         wls = str(item.get("wls_script", "")).strip()
         notes = str(item.get("derivation_chain_summary", "")).strip()
 
+        issues = audit_text(spec, contract.step_code, wls, "wls")
+        if issues:
+            raise ValueError(" | ".join(issues))
         ok_sym, msg_sym = symbol_validator.validate_latex_formula(ltx, f"{spec.config_id}_{contract.step_code}")
         if not ok_sym:
             raise RuntimeError(f"Stage 2 checkpoint `{contract.step_code}` failed SymbolRegistry: {msg_sym}")
@@ -217,6 +225,8 @@ def _reverify_stage2_checkpoint(
         ok_wls, msg_wls, checks = wolfram_validator.verify_wls_script(wls, f"{spec.config_id}_{contract.step_code}")
         if not ok_wls:
             raise RuntimeError(f"Stage 2 checkpoint `{contract.step_code}` failed WolframSymbolicValidator: {msg_wls}")
+        if not set(contract.required_wls_assertions).issubset(checks):
+            raise ValueError(f"{contract.step_code}: missing executed assertion")
         ok_wsem, msg_wsem = wolfram_validator.verify_step_semantics(
             spec=spec,
             step_index=contract.step_index,
@@ -247,30 +257,6 @@ def _reverify_stage2_checkpoint(
     return results
 
 
-def _has_fresh_precomputed_micro_mc_cache(
-    *,
-    spec: RLConfigSpec,
-    out_root: Path,
-    compute_dir: Path,
-    hist_stats: Dict[str, Tuple[int, int, float, int]],
-) -> bool:
-    s1_p = out_root / "01_microscopic_equations" / f"{spec.config_id}_microscopic_equations.json"
-    mic_f = compute_dir / "micro_mc_impl.py"
-    pre_log = compute_dir / "remote_micro_mc_precompute.log"
-    if not (s1_p.exists() and mic_f.exists() and pre_log.exists()):
-        return False
-    t_s1 = s1_p.stat().st_mtime
-    if mic_f.stat().st_mtime < t_s1 or pre_log.stat().st_mtime < t_s1:
-        return False
-    if f"Agent_Code_MicroMC_{spec.config_id}" not in hist_stats:
-        return False
-    try:
-        txt = pre_log.read_text(encoding="utf-8", errors="replace")
-        return ("MICRO-ONLY CACHE READY:" in txt) or ("MICRO-ONLY CACHE REUSED:" in txt)
-    except OSError:
-        return False
-
-
 def _reverify_stage3a_lean_checkpoint(
     *,
     spec: RLConfigSpec,
@@ -296,7 +282,7 @@ def _reverify_stage3a_lean_checkpoint(
             step_index=c.step_index,
             step_code=c.step_code,
             required_theorem=c.required_lean_theorem,
-            conclusion_latex="",
+            conclusion_latex=(out_root / "02_math_and_wolfram" / f"{c.step_code}_conclusion.tex").read_text(),
             lean_code=src,
         )
         if not ok_lsem:
@@ -316,6 +302,7 @@ def _reverify_stage3a_lean_checkpoint(
         config_id=spec.config_id,
         step_files=lean_files,
         master_code=lean_master,
+        required_step_theorems=[r["theorem_name"] for r in lean_records],
         output_lean_dir=lean_dir,
     )
     if not ok_lean:
@@ -366,7 +353,7 @@ def _reverify_stage3b_coq_checkpoint(
             step_index=c.step_index,
             step_code=c.step_code,
             required_theorem=c.required_coq_theorem,
-            conclusion_latex="",
+            conclusion_latex=(out_root / "02_math_and_wolfram" / f"{c.step_code}_conclusion.tex").read_text(),
             coq_code=src,
         )
         if not ok_csem:
@@ -386,6 +373,7 @@ def _reverify_stage3b_coq_checkpoint(
         config_id=spec.config_id,
         step_files=coq_files,
         master_code=coq_master,
+        required_step_theorems=[r["theorem_name"] for r in coq_records],
         output_coq_dir=coq_dir,
     )
     if not ok_coq:
@@ -440,6 +428,30 @@ def _reverify_stage3_checkpoints(
     return lean_summary, coq_summary
 
 
+def _prepare_resume(audit_dir: Path, *, from_stage: int, reuse_code: bool) -> bool:
+    """Retain a receipt only for exact replay. The supervisor must still verify it."""
+    (audit_dir / "workflow_run_manifest.json").unlink(missing_ok=True)
+    receipt = audit_dir / "execution_approval.json"
+    if from_stage == 5 or (from_stage == 4 and reuse_code and receipt.exists()):
+        return True
+    receipt.unlink(missing_ok=True)
+    return False
+
+
+def _approved_code_pair(compute_dir: Path, spec: RLConfigSpec, micro: str, macro: str) -> bool:
+    """Preserve the exact reviewed sources on a GPU or presentation retry."""
+    receipt = compute_dir.parent / "00_audit" / "execution_approval.json"
+    if not receipt.exists():
+        return False
+    approval = json.loads(receipt.read_text(encoding="utf-8"))
+    if approval.get("config_id") != spec.config_id:
+        raise ValueError("Mismatched approval for cached implementation")
+    for name, code in (("micro_mc_impl.py", micro), ("macro_dmft_impl.py", macro)):
+        if approval["sha256"].get(name) != hashlib.sha256(code.encode()).hexdigest():
+            raise ValueError(f"Cached {name} changed after review. Rebuild and review before execution.")
+    return True
+
+
 def _reverify_stage4_code_checkpoints(
     *,
     spec: RLConfigSpec,
@@ -449,6 +461,7 @@ def _reverify_stage4_code_checkpoints(
     code_validator: ComputeCodeValidator,
     engine: StatelessAgentEngine,
     hist_stats: Dict[str, Tuple[int, int, float, int]],
+    submitted_hashes: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     micro_f = compute_dir / "micro_mc_impl.py"
     macro_f = compute_dir / "macro_dmft_impl.py"
@@ -478,6 +491,16 @@ def _reverify_stage4_code_checkpoints(
     mic_slot = old_mic_src.split(mic_b, 1)[1].split(mic_e, 1)[0].strip()
     mac_slot = old_mac_src.split(mac_b, 1)[1].split(mac_e, 1)[0].strip()
 
+    reviewed = _approved_code_pair(compute_dir, spec, old_mic_src, old_mac_src)
+    if submitted_hashes is not None:
+        for name, code in ((micro_f.name, old_mic_src), (macro_f.name, old_mac_src)):
+            if hashlib.sha256(code.encode()).hexdigest() != submitted_hashes.get(name):
+                raise ValueError(f"{name} changed while retrieving the pending review")
+    preserve_pair = reviewed or submitted_hashes is not None
+    if not preserve_pair:
+        mic_slot = stabilize_d_residual(mic_slot, spec)
+        if not is_gauss:
+            mac_slot = stabilize_d_residual(mac_slot, spec)
     ok_ms, msg_ms = code_validator.validate_micro_semantics(mic_slot, spec)
     if not ok_ms:
         raise RuntimeError(f"Cached micro slot failed semantic audit: {msg_ms}")
@@ -485,10 +508,15 @@ def _reverify_stage4_code_checkpoints(
     if not ok_cs:
         raise RuntimeError(f"Cached macro slot failed semantic audit: {msg_cs}")
 
-    bound_mic = _bind_skeleton_constants(micro_template_path.read_text(encoding="utf-8"), spec)
-    bound_mac = _bind_skeleton_constants(macro_template_path.read_text(encoding="utf-8"), spec)
-    new_mic = _inject_slot(bound_mic, mic_b, mic_e, mic_slot)
-    new_mac = _inject_slot(bound_mac, mac_b, mac_e, mac_slot)
+    if preserve_pair:
+        new_mic, new_mac = old_mic_src, old_mac_src
+    else:
+        bound_mic = _bind_skeleton_constants(micro_template_path.read_text(encoding="utf-8"), spec)
+        bound_mac = _bind_skeleton_constants(macro_template_path.read_text(encoding="utf-8"), spec)
+        new_mic = _inject_slot(bound_mic, mic_b, mic_e, mic_slot)
+        new_mac = _inject_slot(bound_mac, mac_b, mac_e, mac_slot)
+        new_mic = normalize_trace_observation(new_mic, spec, "micro")
+        new_mac = normalize_trace_observation(new_mac, spec, "macro")
 
     ok_ma, msg_ma = code_validator.validate_ast(new_mic, "run_micro_mc_condition", "macro_dmft_impl", f"{spec.config_id}_micro")
     if not ok_ma:
@@ -503,9 +531,16 @@ def _reverify_stage4_code_checkpoints(
     if not ok_cp:
         raise RuntimeError(msg_cp)
 
-    micro_f.write_text(new_mic, encoding="utf-8")
-    macro_f.write_text(new_mac, encoding="utf-8")
+    if not preserve_pair:
+        micro_f.write_text(new_mic, encoding="utf-8")
+        macro_f.write_text(new_mac, encoding="utf-8")
 
+    preflight = {}
+    for role in ("micro", "macro"):
+        ok, diagnostic = code_validator.run_local_smoke_test(compute_dir, role, spec)
+        if not ok:
+            raise RuntimeError(diagnostic)
+        preflight[role] = diagnostic
     ok_cg, msg_cg = code_validator.run_cross_module_consistency_gate(compute_dir, spec)
     if not ok_cg:
         raise RuntimeError(msg_cg)
@@ -541,215 +576,52 @@ def _reverify_stage4_code_checkpoints(
         "micro_parameter_check_output": msg_mp.strip(),
         "macro_parameter_check_output": msg_cp.strip(),
         "pre_ssh_consistency_output": msg_cg,
+        "preflight": preflight,
     }
 
 
-def _recompute_scale_covariant_norm_order_ratios(
-    config_id: str, compute_dir: Path, gpu_summary: Dict[str, Any]
-) -> None:
-    """
-    Ensures `valid_window_norm_order_ratio` uses the scale-covariant envelope ratio
-    `(max(v_mic, v_mac) + eps_scale) / (min(v_mic, v_mac) + eps_scale)` with
-    `eps_scale = max(0.1, 0.05 * peak_ref)` across the valid pre-pole window, preventing
-    near-zero step-1/2 transients (`0.014` vs `1e-5`) from masquerading as blowups while
-    deterministically catching any real order-of-magnitude divergence (`> 3.0x`).
-    """
-    import gzip as _gzip
-    import math as _math
-
-    gz_p = compute_dir / "results" / f"{config_id}_macro_micro_averaged_curves.json.gz"
-    conds = gpu_summary.get("conditions")
-    agg = gpu_summary.get("aggregate_metrics")
-    if not (isinstance(conds, list) and isinstance(agg, dict)):
-        return
-
-    updated = False
-    for row in conds:
-        if (
-            row.get("regime_category") == "HIGH_N_GLOBAL_C2"
-            and int(row.get("batch_B", 10) or 10) == 1
-            and (float(row.get("eta_w", 0.0) or 0.0) / max(1.0 - float(row.get("gamma", 0.9) or 0.9), 1e-9)) >= 20.0
-        ):
-            row["regime_category"] = "STEPSIZE_TIMESCALE_STRESS"
-            updated = True
-        nf = row.get("full_T1000_noise_frob_err_pct")
-        hs = row.get("max_mc_half_split_cov_pct")
-        if isinstance(nf, (int, float)) and _math.isfinite(float(nf)):
-            hs_f = float(hs) if (isinstance(hs, (int, float)) and _math.isfinite(float(hs))) else 0.0
-            exc = round(max(0.0, float(nf) - 0.75 * max(0.0, hs_f)), 4)
-            if row.get("full_T1000_noise_excess_over_mc_pct") != exc:
-                row["full_T1000_noise_excess_over_mc_pct"] = exc
-                updated = True
-
-    curves_map = None
-    if gz_p.exists():
-        try:
-            with _gzip.open(gz_p, "rt", encoding="utf-8") as f:
-                curves_map = json.load(f)
-        except Exception:
-            curves_map = None
-
-    for row in (conds if isinstance(curves_map, dict) else []):
-        cid_cell = row.get("cell_id")
-        c_entry = curves_map.get(cid_cell) if isinstance(curves_map, dict) else None
-        if not isinstance(c_entry, dict):
-            continue
-        mic_c = c_entry.get("micro_averaged_curve") or []
-        mac_c = c_entry.get("macro_dmft_curve") or []
-        mac_by_n = {pt["n"]: pt for pt in mac_c if isinstance(pt, dict) and "n" in pt}
-        caps = [
-            float(x)
-            for x in (
-                row.get("theoretical_T_max"),
-                row.get("macro_pole_cross_t"),
-                row.get("empirical_mc_breakdown_t"),
-            )
-            if isinstance(x, (int, float)) and _math.isfinite(float(x))
-        ]
-        cap_t = min(caps) if caps else None
-        if cap_t is not None and isinstance(row.get("macro_pole_cross_t"), (int, float)):
-            # Exclude the immediate vertical asymptote neighborhood [0.90 * T_pole, T_pole] right on the Cramér pole
-            cap_t = max(1.0, 0.90 * cap_t)
-        ratio = 1.0
-        for nkey in ("w_norm", "theta_norm"):
-            pairs: List[Tuple[float, float]] = []
-            for mpt in mic_c:
-                n_s = mpt.get("n", 0)
-                if not n_s or n_s not in mac_by_n:
-                    continue
-                if cap_t is not None and float(mpt.get("t", 0.0)) > cap_t:
-                    continue
-                vm = mpt.get(nkey)
-                vd = mac_by_n[n_s].get(nkey)
-                if isinstance(vm, (int, float)) and isinstance(vd, (int, float)):
-                    if not (_math.isfinite(float(vm)) and _math.isfinite(float(vd))):
-                        ratio = max(ratio, 1.0e6)
-                    else:
-                        pairs.append((float(vm), float(vd)))
-            if pairs:
-                peak_ref = max((min(a, b) for a, b in pairs), default=0.0)
-                eps_s = max(0.1, 0.05 * max(peak_ref, 0.0))
-                for vm_f, vd_f in pairs:
-                    lo_n = max(min(vm_f, vd_f), 0.0)
-                    hi_n = max(max(vm_f, vd_f), 0.0)
-                    ratio = max(ratio, (hi_n + eps_s) / (lo_n + eps_s))
-        row["valid_window_norm_order_ratio"] = round(ratio, 4)
-        updated = True
-
-    if updated:
-        c2_vals = [
-            float(r["valid_window_norm_order_ratio"])
-            for r in conds
-            if r.get("regime_category") == "HIGH_N_GLOBAL_C2"
-            and r.get("valid_window_norm_order_ratio") is not None
-        ]
-        ef_vals = [
-            float(r["valid_window_norm_order_ratio"])
-            for r in conds
-            if r.get("suite_id") == "S1_EnvFeature_4x4"
-            and r.get("valid_window_norm_order_ratio") is not None
-        ]
-        agg["c2_satisfied_max_norm_order_ratio"] = round(max(c2_vals), 4) if c2_vals else None
-        both_vals = c2_vals + ef_vals
-        agg["global_valid_window_max_norm_order_ratio"] = round(max(both_vals), 4) if both_vals else None
-        ts_vals = [
-            float(r["valid_window_norm_order_ratio"])
-            for r in conds
-            if r.get("regime_category") == "STEPSIZE_TIMESCALE_STRESS"
-            and r.get("valid_window_norm_order_ratio") is not None
-        ]
-        agg["timescale_stress_max_norm_order_ratio"] = round(max(ts_vals), 4) if ts_vals else None
-
-        c2_exc = sorted(
-            float(r["full_T1000_noise_excess_over_mc_pct"])
-            for r in conds
-            if r.get("regime_category") == "HIGH_N_GLOBAL_C2"
-            and isinstance(r.get("full_T1000_noise_excess_over_mc_pct"), (int, float))
-        )
-        s1_c2_exc = [
-            float(r["full_T1000_noise_excess_over_mc_pct"])
-            for r in conds
-            if r.get("suite_id") == "S1_EnvFeature_4x4"
-            and r.get("regime_category") == "HIGH_N_GLOBAL_C2"
-            and isinstance(r.get("full_T1000_noise_excess_over_mc_pct"), (int, float))
-        ]
-        if c2_exc:
-            if len(c2_exc) == 1:
-                agg["c2_satisfied_p95_noise_excess_over_mc_pct"] = round(c2_exc[0], 4)
-            else:
-                pos = 0.95 * (len(c2_exc) - 1)
-                lo = int(_math.floor(pos))
-                hi = min(len(c2_exc) - 1, lo + 1)
-                fr = pos - lo
-                agg["c2_satisfied_p95_noise_excess_over_mc_pct"] = round(c2_exc[lo] * (1.0 - fr) + c2_exc[hi] * fr, 4)
-        if s1_c2_exc:
-            agg["env_feature_4x4_c2_max_noise_excess_over_mc_pct"] = round(max(s1_c2_exc), 4)
-
-        sum_p = compute_dir / "results" / f"{config_id}_master_compute_summary.json"
-        if sum_p.exists():
-            sum_p.write_text(json.dumps(gpu_summary, indent=2, ensure_ascii=False), encoding="utf-8")
+def _validate_comparison_metrics(config_id: str, summary: dict) -> None:
+    """Check coverage and numeric integrity. Error magnitudes are measurements."""
+    rows = summary["conditions"]
+    if (summary.get("config_id") != config_id or summary.get("total_grid_conditions") != 104
+            or len(rows) != 104 or len({row["cell_id"] for row in rows}) != 104):
+        raise ValueError(f"{config_id}: incomplete or mismatched 104-condition comparison")
+    agg = summary["aggregate_metrics"]
+    for group in ("env_feature_4x4", "c2_satisfied"):
+        for metric in ("dyn_l2_err_pct", "noise_full_matrix_err_pct"):
+            key = f"{group}_median_{metric}"
+            # Original releases also used a fixed-size label for covariance.
+            if agg.get(key, agg.get(key.replace("full_matrix", "30kx30k"))) is None:
+                raise ValueError(f"{config_id}: missing required metric {key}")
+    for row in (agg, *rows):
+        for key, value in row.items():
+            if value is None or not key.endswith(("_err_pct", "_norm_order_ratio", "_excess_over_mc_pct",
+                                                  "max_mc_half_split_cov_pct")):
+                continue
+            if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{config_id} {row.get('cell_id', 'aggregate')}: invalid metric {key}")
 
 
-def _enforce_post_gpu_accuracy_circuit_breakers(config_id: str, agg: Dict[str, Any], tol: float) -> None:
-    """
-    Multi-dimensional Post-GPU Quantitative Accuracy & Anti-Explosion Circuit Breaker:
-      1. Medians (P50): S1 4x4 & Global-C2 Dynamics L2 and Noise Frobenius <= `tol` (default 10.0%).
-      2. Tail Quantiles (P95): Global-C2 P95 Dynamics L2 <= `1.5 * tol` (15.0%) and MC-floor-calibrated
-         P95 Noise Frobenius <= `1.8 * tol` (18.0%).
-      3. Suite-1 Global-C2 Single-Cell Maximum (Max): <= `1.6 * tol` (16.0% Dyn) and MC-floor-calibrated
-         <= `2.0 * tol` (20.0% Noise).
-      4. Single-Cell Norm Order-of-Magnitude Explosion Guard: `global_valid_window_max_norm_order_ratio <= 3.0`.
-    """
-    eff_p95_noi = (
-        agg["c2_satisfied_p95_noise_excess_over_mc_pct"]
-        if agg.get("c2_satisfied_p95_noise_excess_over_mc_pct") is not None
-        else agg.get("c2_satisfied_p95_noise_full_matrix_err_pct")
-    )
-    eff_s1_max_noi = (
-        agg["env_feature_4x4_c2_max_noise_excess_over_mc_pct"]
-        if agg.get("env_feature_4x4_c2_max_noise_excess_over_mc_pct") is not None
-        else agg.get("env_feature_4x4_c2_max_noise_full_matrix_err_pct")
-    )
-    checks = [
-        ("S1 4x4 Median Dyn L2", agg.get("env_feature_4x4_median_dyn_l2_err_pct"), tol, True),
-        ("S1 4x4 Median Noise Matrix Frob", agg.get("env_feature_4x4_median_noise_30kx30k_err_pct"), tol, True),
-        ("High-N Global-C2 Median Dyn L2", agg.get("c2_satisfied_median_dyn_l2_err_pct"), tol, True),
-        ("High-N Global-C2 Median Noise Matrix Frob", agg.get("c2_satisfied_median_noise_30kx30k_err_pct"), tol, True),
-        ("High-N Global-C2 P95 Dyn L2", agg.get("c2_satisfied_p95_dyn_l2_err_pct"), 1.5 * tol, False),
-        ("High-N Global-C2 P95 Noise Matrix Frob (Excess over MC HalfSplit)", eff_p95_noi, 1.8 * tol, False),
-        ("S1 4x4 Global-C2 Max Dyn L2", agg.get("env_feature_4x4_c2_max_dyn_l2_err_pct"), 1.6 * tol, False),
-        ("S1 4x4 Global-C2 Max Noise Matrix Frob (Excess over MC HalfSplit)", eff_s1_max_noi, 2.0 * tol, False),
-    ]
-    for m_name, m_val, cap, req_present in checks:
-        if m_val is None:
-            if req_present:
-                raise RuntimeError(
-                    f"Post-GPU Quantitative Accuracy Gatekeeper FAILED for {config_id}: missing required metric `{m_name}`!"
-                )
-            continue
-        if float(m_val) > cap:
-            raise RuntimeError(
-                f"Post-GPU Quantitative Accuracy Gatekeeper FAILED for {config_id}: "
-                f"{m_name} = {m_val}% exceeds maximum tolerance {cap:.2f}%!"
-            )
-
-    norm_ratio = agg.get("global_valid_window_max_norm_order_ratio") or agg.get("c2_satisfied_max_norm_order_ratio")
-    if norm_ratio is not None and float(norm_ratio) > 3.0:
-        raise RuntimeError(
-            f"Post-GPU Single-Cell Explosion Circuit Breaker FAILED for {config_id}: "
-            f"macro/micro valid-window norm order ratio = {norm_ratio}x exceeds 3.0x limit!"
-        )
-    stress_ratio = agg.get("timescale_stress_max_norm_order_ratio")
-    if stress_ratio is not None and (not math.isfinite(float(stress_ratio)) or float(stress_ratio) > 25.0):
-        raise RuntimeError(
-            f"Post-GPU Stress-Cell Numerical Blowup Circuit Breaker FAILED for {config_id}: "
-            f"timescale-stress norm order ratio = {stress_ratio}x exceeds 25.0x ceiling!"
-        )
+def _render_results(root: Path, cid: str, summary: dict) -> None:
+    from core.concurrency_guard import local_cpu_slot
+    from templates.remote_grid_runner import _try_render_plots
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    from render_all_conditions_atlas import render_atlas, render_suite_figures
+    results = root / "04_compute_and_curves" / "results"
+    with local_cpu_slot():
+        with gzip.open(results / f"{cid}_macro_micro_averaged_curves.json.gz", "rt") as f:
+            curves = json.load(f)
+        _try_render_plots(results, cid, summary["conditions"], curves, summary["contrast_lines"])
+        del curves
+        for render in (render_atlas, render_suite_figures):
+            stats = render(root)
+            if not stats["ok"] or stats["cells"] != len(summary["conditions"]):
+                raise ValueError(f"Incomplete figure coverage for {cid}")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Tightly Constrained Multi-Agent DMFT Derivation, Async Micro-MC GPU Pipelining & 104-Condition Grid Workflow (v3.2)"
+        description="Tightly Constrained Multi-Agent DMFT Derivation, Reviewed Full-Grid GPU Execution & 104-Condition Grid Workflow (v3.2)"
     )
     ap.add_argument(
         "config_id",
@@ -791,15 +663,14 @@ def main() -> None:
         "--reasoning-effort",
         type=str,
         default=None,
-        choices=["none", "low", "high", "max"],
+        choices=["max"],
         help="Optional DeepSeek reasoning effort override (defaults to max)",
     )
-    ap.add_argument(
-        "--max-error-tolerance-pct",
-        type=float,
-        default=10.0,
-        help="Maximum acceptable S1 4x4 & High-N Global-C2 median relative error percentage (default: 10.0%%)",
-    )
+    # Older launchers still pass this option. It never changes the result audit.
+    ap.add_argument("--max-error-tolerance-pct", type=float, help=argparse.SUPPRESS)
+    ap.add_argument("--derive-only", action="store_true", help="Stop after the last mathematical step. No proof or GPU certification.")
+    ap.add_argument("--preflight-only", action="store_true",
+                    help="Run both proof chains and local code checks. Stop before supervisor review and GPU execution.")
     ap.add_argument(
         "--skip-remote-gpu",
         action="store_true",
@@ -808,7 +679,7 @@ def main() -> None:
     ap.add_argument(
         "--disable-async-micro-mc",
         action="store_true",
-        help="Disable post-Stage-1 background Microscopic Monte Carlo GPU pipelining and run full synchronous Stage 4 instead",
+        help=argparse.SUPPRESS,
     )
     ap.add_argument(
         "--cell-workers",
@@ -838,6 +709,10 @@ def main() -> None:
         help="Disable ANSI terminal colors in console log output",
     )
     args = ap.parse_args()
+    if args.preflight_only and (args.derive_only or args.from_stage == 5):
+        ap.error("--preflight-only requires a run through Stage 4")
+    if args.derive_only or args.preflight_only:
+        args.skip_remote_gpu = True
 
     t_start = time.monotonic()
     wf_cfg: Dict[str, Any] = load_workflow_config(args.workflow_config)
@@ -850,18 +725,22 @@ def main() -> None:
 
     catalog = ConfigCatalog(Path(wf_cfg["project"]["classification_tsv"]))
     spec = catalog.get(args.config_id)
+    classification(spec)
 
     auto_resolved_out_dir = args.output_dir is None
     if not auto_resolved_out_dir:
         out_root = args.output_dir.resolve()
     else:
         ws_root = Path(wf_cfg["project"].get("workspace_root") or REPO_ROOT)
-        out_root = spec.default_output_dir(ws_root)
+        out_root = Path(wf_cfg["project"]["cluster_state_dir"]) / "runs" / spec.config_id
 
     data_root = Path(wf_cfg["project"].get("data_root") or (REPO_ROOT / "data")).resolve()
     if out_root == data_root or data_root in out_root.parents:
         raise ValueError(f"Refusing to write into read-only data directory: {out_root}")
 
+    published = (REPO_ROOT / "examples").resolve()
+    if out_root == published or published in out_root.parents:
+        raise ValueError("Stage the run separately. Published examples require individual review before replacement.")
     out_root.mkdir(parents=True, exist_ok=True)
     audit_dir = out_root / "00_audit"
     audit_dir.mkdir(parents=True, exist_ok=True)
@@ -885,6 +764,25 @@ def main() -> None:
     lock_fh.write(f"pid={os.getpid()} started={time.strftime('%Y-%m-%dT%H:%M:%S%z')}\n")
     lock_fh.flush()
 
+    # Recover only by ID. Never overwrite a submission while its review is in flight.
+    from core.independent_review import history, retrieve_pending
+    previous = history(audit_dir)
+    # A completed review stays local, including when DeepSeek checks a correction.
+    if not args.skip_remote_gpu and not previous and not wf_cfg.get("supervisor", {}).get("api_key"):
+        raise RuntimeError("The first joint review requires OPENAI_API_KEY or supervisor.api_key in the private workflow config")
+    submitted_hashes = None
+    if previous and "review" not in previous[-1]:
+        if (args.skip_remote_gpu or args.from_stage != 4 or not args.reuse_certified_stage4_code
+                or (audit_dir / "execution_approval.json").exists()):
+            raise ValueError("Resume the submitted review with --from-stage 4 --reuse-certified-stage4-code")
+        from core.supervisor import build_bundle
+        submitted = build_bundle(spec, out_root, grid_cfg, SRC_ROOT / "templates/remote_grid_runner.py")
+        submitted_hashes = retrieve_pending(submitted, audit_dir, wf_cfg["supervisor"], UsageLedger(audit_dir))
+
+    if args.derive_only and args.from_stage == 1 and (audit_dir / "workflow_console.log").exists():
+        logger_msg = "A prior run exists. Resume its checkpoints explicitly with --from-stage 2."
+        sys.stderr.write(logger_msg + "\n")
+        sys.exit(2)
     console_log_path = audit_dir / "workflow_console.log"
     wlog_dir = Path(wf_cfg["project"].get("cluster_state_dir") or (ws_root / ".cluster_state")) / "worker_logs"
     extra_wlogs = sorted(wlog_dir.glob(f"{spec.config_id}_try*.log")) if wlog_dir.exists() else []
@@ -902,8 +800,12 @@ def main() -> None:
 
     thinking_mode = str(llm_cfg.get("thinking_mode", "enabled")).strip().lower()
     reasoning_effort = (args.reasoning_effort or str(llm_cfg.get("reasoning_effort", "max"))).strip().lower()
-    if reasoning_effort == "none":
-        thinking_mode = "disabled"
+    if ({primary_model, escalation_model, aux_model} != {"deepseek-flash"}
+            or reasoning_effort != "max" or thinking_mode != "enabled"
+            or llm_cfg.get("allow_locked_fallback")):
+        raise ValueError("This workflow requires DeepSeek Flash with max reasoning on every attempt and no fallback.")
+    if not llm_cfg.get("api_key"):
+        raise ValueError("Missing DeepSeek credentials")
     max_tokens = int(llm_cfg.get("max_tokens", 65536)) if llm_cfg.get("max_tokens") else 65536
     max_workers = (
         max(1, int(args.max_parallel_agents))
@@ -919,29 +821,6 @@ def main() -> None:
         )
 
     compute_dir = out_root / "04_compute_and_curves"
-    has_fresh_precomputed_micro_cache = (
-        args.from_stage in (2, 3, 4)
-        and (not args.disable_async_micro_mc)
-        and (not args.skip_remote_gpu)
-        and _has_fresh_precomputed_micro_mc_cache(
-            spec=spec,
-            out_root=out_root,
-            compute_dir=compute_dir,
-            hist_stats=hist_stats,
-        )
-    )
-    forbid_micro_recompute = os.environ.get("DMFT_FORBID_MICRO_RECOMPUTE", "").strip() == "1"
-    cfg_async_mc = bool(server_cfg.get("async_micro_mc_after_stage1", True))
-    async_micro_mc_enabled = (
-        cfg_async_mc
-        and (not forbid_micro_recompute)
-        and (not args.disable_async_micro_mc)
-        and (not args.skip_remote_gpu)
-        and (args.from_stage <= 3)
-        and (not args.reuse_certified_stage4_code)
-        and (not has_fresh_precomputed_micro_cache)
-    )
-
     total_expected_agents = 1 + 3 * spec.num_dmft_steps + 2 + 1
     grid_summary = _summarize_grid_blueprint(grid_cfg)
 
@@ -957,7 +836,7 @@ def main() -> None:
         skip_remote_gpu=args.skip_remote_gpu,
         thinking_mode=thinking_mode,
         reasoning_effort=reasoning_effort,
-        async_micro_mc_enabled=async_micro_mc_enabled,
+        async_micro_mc_enabled=False,
         remote_cell_workers=remote_cell_workers,
     )
     if args.from_stage > 1:
@@ -985,11 +864,9 @@ def main() -> None:
             AnsiPalette.B_CYAN,
         )
 
-    bg_cancel_event = threading.Event()
-    bg_micro_code_done_event = threading.Event()
-    bg_executor: Optional[concurrent.futures.ThreadPoolExecutor] = None
-    bg_mc_future: Optional[concurrent.futures.Future[Dict[str, Any]]] = None
-    async_overlap_metrics: Dict[str, Any] = {"enabled": async_micro_mc_enabled}
+    ledger = UsageLedger(audit_dir)
+    replay = _prepare_resume(audit_dir, from_stage=args.from_stage,
+                             reuse_code=args.reuse_certified_stage4_code)
 
     current_stage = "Initialization & Toolchain Check"
     try:
@@ -1004,6 +881,7 @@ def main() -> None:
             max_tokens=max_tokens,
             timeout_seconds=int(llm_cfg.get("timeout_seconds", 360)),
             max_repair_retries=int(llm_cfg.get("max_repair_retries", 4)),
+            ledger=ledger,
             allow_locked_fallback=allow_locked_fallback,
             logger=logger,
         )
@@ -1070,108 +948,6 @@ def main() -> None:
         logger.success("STAGE 1 PASS", f"Certified {micro_res['equation_count']} microscopic equations in {time.monotonic() - t1:.2f}s.")
 
         # ---------------------------------------------------------------------
-        # Post-Stage-1 Asynchronous Microscopic Monte Carlo Background Pipeline
-        # ---------------------------------------------------------------------
-        if async_micro_mc_enabled:
-            stream_log_path = compute_dir / "async_micro_mc_stream.log"
-            logger.info(
-                "ASYNC-MC LAUNCH",
-                f"Stage-1 equations certified -> spawning `[BG-MC ]` background pipeline "
-                f"(`Agent_Code_MicroMC_{spec.config_id}` + remote {grid_summary['total_cells']}-condition 10k-trajectory GPU Monte Carlo, "
-                f"cell_workers={remote_cell_workers}) while Stages 2-3 derive locally!",
-                AnsiPalette.B_MAGENTA,
-            )
-
-            def _bg_micro_mc_pipeline() -> Dict[str, Any]:
-                with logger.lane_context("BG-MC"):
-                    t_bg0 = time.monotonic()
-                    try:
-                        t_code0 = time.monotonic()
-                        micro_info = run_isolated_micro_mc_code_agent(
-                            engine=engine,
-                            spec=spec,
-                            micro_eqs=micro_res["equations"],
-                            micro_template_path=SRC_ROOT / "templates" / "locked_micro_mc_skeleton.py",
-                            code_validator=code_validator,
-                            output_compute_dir=compute_dir,
-                            model=aux_model,
-                        )
-                        code_synth_sec = round(time.monotonic() - t_code0, 3)
-                        bg_micro_code_done_event.set()
-                        logger.info(
-                            "BG-MC | PARAMETERS",
-                            f"Micro parameter audit completed in {code_synth_sec:.2f}s: "
-                            f"{micro_info['micro_parameter_check_output'].splitlines()[-1]}",
-                            AnsiPalette.B_GREEN,
-                        )
-                    except Exception:
-                        bg_micro_code_done_event.set()
-                        raise
-
-                    if bg_cancel_event.is_set():
-                        raise RuntimeError("Background Micro-MC cancelled prior to remote GPU upload.")
-
-                    tracker = logger.create_bg_micro_mc_tracker(spec.config_id, stream_log_path)
-                    try:
-                        if gpu_pool_mgr is not None:
-                            with gpu_pool_mgr.acquire_gpu_lease(
-                                config_id=spec.config_id,
-                                phase="micro-only",
-                                cancel_event=bg_cancel_event,
-                                lane_override="BG-MC",
-                            ) as mic_lease:
-                                bg_orch = RemoteGPUOrchestrator(mic_lease.server_cfg, logger=logger)
-                                remote_info = bg_orch.execute_remote_micro_precompute(
-                                    config_id=spec.config_id,
-                                    local_compute_dir=compute_dir,
-                                    grid_dict=grid_cfg,
-                                    runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                                    micro_code_sha256=micro_info["micro_code_sha256"],
-                                    line_handler=tracker.handle_line,
-                                    cancel_event=bg_cancel_event,
-                                )
-                        else:
-                            bg_orch = RemoteGPUOrchestrator(server_cfg, logger=logger)
-                            remote_info = bg_orch.execute_remote_micro_precompute(
-                                config_id=spec.config_id,
-                                local_compute_dir=compute_dir,
-                                grid_dict=grid_cfg,
-                                runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                                micro_code_sha256=micro_info["micro_code_sha256"],
-                                line_handler=tracker.handle_line,
-                                cancel_event=bg_cancel_event,
-                            )
-                        return {
-                            **micro_info,
-                            **remote_info,
-                            "code_synth_sec": code_synth_sec,
-                            "bg_total_wall_sec": round(time.monotonic() - t_bg0, 3),
-                            "stream_log_path": str(stream_log_path),
-                        }
-                    except Exception as ssh_exc:
-                        if bg_cancel_event.is_set():
-                            raise
-                        logger.warn(
-                            "BG-MC | FALLBACK",
-                            f"Background remote Micro-MC precompute interrupted ({ssh_exc}); Stage 4 will seamlessly fall back to `--mode full`.",
-                        )
-                        return {
-                            **micro_info,
-                            "remote_cache_ready": False,
-                            "remote_mc_wall_sec": 0.0,
-                            "code_synth_sec": code_synth_sec,
-                            "bg_total_wall_sec": round(time.monotonic() - t_bg0, 3),
-                            "stream_log_path": str(stream_log_path),
-                            "fallback_reason": str(ssh_exc),
-                        }
-
-            bg_executor = concurrent.futures.ThreadPoolExecutor(
-                max_workers=1,
-                thread_name_prefix=f"bg_mc_{spec.config_id}",
-            )
-            bg_mc_future = bg_executor.submit(_bg_micro_mc_pipeline)
-
-        # ---------------------------------------------------------------------
         # Stage 2: Sequential Causal Chain of 10/11 Isolated Math + Wolfram Agents
         # ---------------------------------------------------------------------
         current_stage = "Stage 2/6 — Sequential Causal DMFT Math + Wolfram Symbolic Derivation Agents"
@@ -1216,9 +992,18 @@ def main() -> None:
         )
 
         # ---------------------------------------------------------------------
+        if args.derive_only:
+            (audit_dir / "draft_ready.json").write_text(json.dumps({"config_id": spec.config_id, "steps": len(math_results)}))
+            logger.info("DRAFT", "Derivation ready for formal verification. No execution approval.")
+            return
+
         # Stage 3A & 3B: Lean 4.15 + Coq 8.20 Formal Verification
         # ---------------------------------------------------------------------
         if args.from_stage <= 3:
+            if args.from_stage in (2, 3):
+                from core.proof_cache import stage_candidates
+                count = stage_candidates(out_root, spec)
+                logger.info("PROOFS", f"Rechecking {count} individual drafts for matching mathematical inputs.")
             current_stage = "Stage 3A/6 — Lean 4.15.0 Formal Verification Agents"
             t3a = time.monotonic()
             logger.log_stage_header(
@@ -1347,446 +1132,102 @@ def main() -> None:
             logger.success("STAGE 3A+3B PASS", f"Re-verified Lean 4 & Coq 8.20 full proof chains in {time.monotonic() - t3:.2f}s.")
 
         # ---------------------------------------------------------------------
-        # Stage 4: Macro DMFT Synthesis + Async Micro-MC Cache Join + Pre-SSH Gate + Macro-Merge GPU
-        # ---------------------------------------------------------------------
-        gpu_summary: Dict[str, Any] = {}
-        if args.from_stage <= 4:
-            current_stage = "Stage 4/6 — Isolated Macro DMFT Code Synthesis, Async Micro-MC Join & 5-Layer Gatekeeper"
-            t4 = time.monotonic()
-            logger.log_stage_header(
-                "STAGE 4 / 6",
-                "Isolated Macro DMFT Synthesis, Pre-SSH E1/E2 Consistency Gate & 104-Condition GPU Macro-Merge",
-                "Gatekeeper: AST Lock + Physics Invariant Audit + Pre-SSH E1/E2 Consistency -> GPU Macro+Cache Merge",
-            )
-
-            use_remote_macro_merge = False
-            micro_code_sha256_for_merge = ""
-
-            if bg_mc_future is not None:
-                # Ensure local `micro_mc_impl.py` synthesis has finished (typically done 15+ min earlier)
-                bg_micro_code_done_event.wait()
-                if bg_mc_future.done() and bg_mc_future.exception() is not None:
-                    # Surface any `Agent_Code_MicroMC` validation exhaustion immediately
-                    bg_mc_future.result()
-
-                cert_micro_path = compute_dir / "micro_mc_impl.py"
-                # Synthesize `Agent_Code_MacroDMFT` (can overlap with any remaining remote BG-MC cells!)
-                macro_info = run_isolated_macro_dmft_code_agent(
-                    engine=engine,
-                    spec=spec,
-                    math_results=math_results,
-                    macro_template_path=SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py",
-                    code_validator=code_validator,
-                    output_compute_dir=compute_dir,
-                    model=aux_model,
-                    certified_micro_code_path=cert_micro_path if cert_micro_path.exists() else None,
-                )
-
-                t_join0 = time.monotonic()
-                bg_res = bg_mc_future.result()
-                join_wait_sec = round(time.monotonic() - t_join0, 3)
-                overlapped_saved_sec = round(max(0.0, float(bg_res.get("bg_total_wall_sec", 0.0)) - join_wait_sec), 3)
-
-                cross_msg = macro_info.get("pre_ssh_consistency_output") or verify_pre_ssh_cross_module_gate(
-                    code_validator=code_validator,
-                    output_compute_dir=compute_dir,
-                    spec=spec,
-                )
-                code_summary = {
-                    "micro_code_file": bg_res["micro_code_file"],
-                    "micro_code_sha256": bg_res["micro_code_sha256"],
-                    "macro_code_file": macro_info["macro_code_file"],
-                    "micro_parameter_check_output": bg_res["micro_parameter_check_output"],
-                    "macro_parameter_check_output": macro_info["macro_parameter_check_output"],
-                    "pre_ssh_consistency_output": cross_msg,
-                }
-                use_remote_macro_merge = bool(bg_res.get("remote_cache_ready", False))
-                micro_code_sha256_for_merge = str(bg_res.get("micro_code_sha256", ""))
-                cached_server_id_for_merge: Optional[str] = (
-                    str(bg_res["cached_server_id"]) if bg_res.get("cached_server_id") else None
-                )
-                async_overlap_metrics = {
-                    "enabled": True,
-                    "remote_cache_ready": use_remote_macro_merge,
-                    "cached_server_id": cached_server_id_for_merge,
-                    "micro_card_uid": bg_res.get("micro_card_uid"),
-                    "code_synth_sec": bg_res.get("code_synth_sec", 0.0),
-                    "remote_mc_wall_sec": bg_res.get("remote_mc_wall_sec", 0.0),
-                    "bg_total_wall_sec": bg_res.get("bg_total_wall_sec", 0.0),
-                    "stage4_join_wait_sec": join_wait_sec,
-                    "overlapped_saved_sec": overlapped_saved_sec,
-                    "micro_code_sha256": micro_code_sha256_for_merge,
-                    "stream_log_path": bg_res.get("stream_log_path"),
-                }
-                logger.log_async_micro_mc_digest(async_overlap_metrics)
-            elif args.reuse_certified_stage4_code:
-                code_summary = _reverify_stage4_code_checkpoints(
-                    spec=spec,
-                    compute_dir=compute_dir,
-                    micro_template_path=SRC_ROOT / "templates" / "locked_micro_mc_skeleton.py",
-                    macro_template_path=SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py",
-                    code_validator=code_validator,
-                    engine=engine,
-                    hist_stats=hist_stats,
-                )
-            elif args.from_stage in (2, 3, 4) and has_fresh_precomputed_micro_cache:
-                import shutil as _shutil
-                import tempfile as _tempfile
-                s1_mtime_ref = (out_root / "01_microscopic_equations" / f"{spec.config_id}_microscopic_equations.json").stat().st_mtime
-                mic_f = compute_dir / "micro_mc_impl.py"
-                mic_src = mic_f.read_text(encoding="utf-8")
-                mic_b, mic_e = "# === BEGIN_AGENT_MICRO_SLOT ===", "# === END_AGENT_MICRO_SLOT ==="
-                mic_slot = mic_src.split(mic_b, 1)[1].split(mic_e, 1)[0].strip()
-                ok_ms, msg_ms = code_validator.validate_micro_semantics(mic_slot, spec)
-                if not ok_ms:
-                    raise RuntimeError(f"Cached micro_mc_impl.py failed semantic audit: {msg_ms}")
-                ok_ma, msg_ma = code_validator.validate_ast(mic_src, "run_micro_mc_condition", "macro_dmft_impl", f"{spec.config_id}_micro")
-                if not ok_ma:
-                    raise RuntimeError(msg_ma)
-                ok_mp, msg_mp = code_validator.validate_parameter_mathematics(mic_src, mic_slot, "micro", spec)
-                if not ok_mp:
-                    raise RuntimeError(msg_mp)
-                aid_mic = f"Agent_Code_MicroMC_{spec.config_id}"
-                pt1, ct1, lat1, tr1 = hist_stats[aid_mic]
-                engine.record_verified_checkpoint_agent(
-                    agent_id=aid_mic,
-                    stage="Stage4_ComputeCodeGeneration",
-                    role="Independent 10,000-Trajectory Microscopic Monte Carlo Code Synthesis Agent",
-                    output_text=mic_slot,
-                    validator_notes=f"{msg_ms} | {msg_mp.strip().splitlines()[-1]}",
-                    prompt_tokens=pt1,
-                    completion_tokens=ct1,
-                    latency_seconds=lat1,
-                    attempt_count=tr1,
-                )
-                micro_code_sha256_for_merge = hashlib.sha256(mic_src.encode("utf-8")).hexdigest()
-                cached_srv_from_ledger: Optional[str] = None
-                mic_card_from_ledger: Optional[str] = None
-                if gpu_pool_mgr is not None and gpu_pool_mgr.ledger_path.exists():
-                    try:
-                        led_data = json.loads(gpu_pool_mgr.ledger_path.read_text(encoding="utf-8"))
-                        for ev_item in reversed(led_data.get("events", [])):
-                            if ev_item.get("config_id") == spec.config_id and ev_item.get("phase") == "micro-only":
-                                cached_srv_from_ledger = ev_item.get("server_id")
-                                mic_card_from_ledger = ev_item.get("card_uid")
-                                if (not cached_srv_from_ledger) and mic_card_from_ledger and ":" in str(mic_card_from_ledger):
-                                    cached_srv_from_ledger = str(mic_card_from_ledger).split(":", 1)[0]
-                                break
-                    except Exception:
-                        pass
-
-                mac_f = compute_dir / "macro_dmft_impl.py"
-                aid_mac = f"Agent_Code_MacroDMFT_{spec.config_id}"
-                macro_info_reused: Optional[Dict[str, Any]] = None
-                if mac_f.exists() and mac_f.stat().st_mtime >= s1_mtime_ref and aid_mac in hist_stats:
-                    is_g = spec.dmft_route == "GAUSSIAN_10_STEP"
-                    mac_b = "# === BEGIN_AGENT_CLOSED_GAUSSIAN_MACRO_SLOT ===" if is_g else "# === BEGIN_AGENT_NGQ_QUENCHED_MACRO_SLOT ==="
-                    mac_e = "# === END_AGENT_CLOSED_GAUSSIAN_MACRO_SLOT ===" if is_g else "# === END_AGENT_NGQ_QUENCHED_MACRO_SLOT ==="
-                    old_mac_src = mac_f.read_text(encoding="utf-8")
-                    if mac_b in old_mac_src and mac_e in old_mac_src:
-                        mac_slot_cand = old_mac_src.split(mac_b, 1)[1].split(mac_e, 1)[0].strip()
-                        ok_cs, msg_cs = code_validator.validate_macro_semantics(mac_slot_cand, spec)
-                        if ok_cs:
-                            bound_mac = _bind_skeleton_constants((SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py").read_text(encoding="utf-8"), spec)
-                            new_mac_src = _inject_slot(bound_mac, mac_b, mac_e, mac_slot_cand)
-                            ok_ca, _ = code_validator.validate_ast(new_mac_src, "run_macro_dmft_condition", "micro_mc_impl", f"{spec.config_id}_macro")
-                            ok_cp, msg_cp = code_validator.validate_parameter_mathematics(new_mac_src, mac_slot_cand, "macro", spec)
-                            if ok_ca and ok_cp:
-                                with _tempfile.TemporaryDirectory(prefix="reverify_mac_") as _td:
-                                    _tdp = Path(_td)
-                                    (_tdp / "macro_dmft_impl.py").write_text(new_mac_src, encoding="utf-8")
-                                    _shutil.copy2(mic_f, _tdp / "micro_mc_impl.py")
-                                    ok_cg, msg_cg = code_validator.run_cross_module_consistency_gate(_tdp, spec)
-                                    if ok_cg:
-                                        mac_f.write_text(new_mac_src, encoding="utf-8")
-                                        pt2, ct2, lat2, tr2 = hist_stats[aid_mac]
-                                        engine.record_verified_checkpoint_agent(
-                                            agent_id=aid_mac,
-                                            stage="Stage4_ComputeCodeGeneration",
-                                            role="Independent Macroscopic Dynamical & Noise Matrix Solver Synthesis Agent",
-                                            output_text=mac_slot_cand,
-                                            validator_notes=f"{msg_cs} | {msg_cp.strip().splitlines()[-1]} | {msg_cg}",
-                                            prompt_tokens=pt2,
-                                            completion_tokens=ct2,
-                                            latency_seconds=lat2,
-                                            attempt_count=tr2,
-                                        )
-                                        macro_info_reused = {
-                                            "macro_code_file": str(mac_f),
-                                            "macro_parameter_check_output": msg_cp.strip(),
-                                            "pre_ssh_consistency_output": msg_cg,
-                                        }
-                if macro_info_reused is not None:
-                    macro_info = macro_info_reused
-                else:
-                    macro_info = run_isolated_macro_dmft_code_agent(
-                        engine=engine,
-                        spec=spec,
-                        math_results=math_results,
-                        macro_template_path=SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py",
-                        code_validator=code_validator,
-                        output_compute_dir=compute_dir,
-                        model=aux_model,
-                        certified_micro_code_path=mic_f,
-                    )
-                cross_msg = macro_info.get("pre_ssh_consistency_output") or verify_pre_ssh_cross_module_gate(
-                    code_validator=code_validator,
-                    output_compute_dir=compute_dir,
-                    spec=spec,
-                )
-                code_summary = {
-                    "micro_code_file": str(mic_f),
-                    "micro_code_sha256": micro_code_sha256_for_merge,
-                    "macro_code_file": macro_info["macro_code_file"],
-                    "micro_parameter_check_output": msg_mp.strip(),
-                    "macro_parameter_check_output": macro_info["macro_parameter_check_output"],
-                    "pre_ssh_consistency_output": cross_msg,
-                }
-                use_remote_macro_merge = True
-                pre_txt = (compute_dir / "remote_micro_mc_precompute.log").read_text(encoding="utf-8", errors="replace")
-                m_wall = re.search(r"IN\s+([0-9.]+)s\s+===", pre_txt)
-                rem_wall = float(m_wall.group(1)) if m_wall else 0.0
-                async_overlap_metrics = {
-                    "enabled": True,
-                    "remote_cache_ready": True,
-                    "cached_server_id": cached_srv_from_ledger,
-                    "micro_card_uid": mic_card_from_ledger,
-                    "code_synth_sec": lat1,
-                    "remote_mc_wall_sec": rem_wall,
-                    "bg_total_wall_sec": round(lat1 + rem_wall, 3),
-                    "stage4_join_wait_sec": 0.0,
-                    "overlapped_saved_sec": round(lat1 + rem_wall, 3),
-                    "micro_code_sha256": micro_code_sha256_for_merge,
-                    "stream_log_path": str(compute_dir / "async_micro_mc_stream.log"),
-                }
-                logger.log_async_micro_mc_digest(async_overlap_metrics)
-            else:
-                code_summary = run_two_independent_compute_code_agents(
-                    engine=engine,
-                    spec=spec,
-                    micro_eqs=micro_res["equations"],
-                    math_results=math_results,
-                    micro_template_path=SRC_ROOT / "templates" / "locked_micro_mc_skeleton.py",
-                    macro_template_path=SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py",
-                    code_validator=code_validator,
-                    output_compute_dir=compute_dir,
-                    model=aux_model,
-                )
-
-            logger.info("PRE-SSH-GATE", f"Cross-Module Statistical Consistency: {code_summary.get('pre_ssh_consistency_output', 'OK')}", AnsiPalette.B_GREEN)
-            logger.success("STAGE 4-LOCAL PASS", f"Both isolated compute modules passed all 5 local gatekeepers in {time.monotonic() - t4:.2f}s.")
-
-            if not args.skip_remote_gpu:
-                current_stage = f"Stage 4-GPU — Remote Server Execution ({grid_summary['total_cells']} Conditions)"
-                t_gpu = time.monotonic()
-                pref_srv_id: Optional[str] = async_overlap_metrics.get("cached_server_id")
-                if gpu_pool_mgr is not None:
-                    if use_remote_macro_merge:
-                        logger.info(
-                            "STAGE 4-GPU",
-                            f"Leasing GPU slot (preferred_host={pref_srv_id or 'any'}) for `macro-and-merge` across "
-                            f"{grid_summary['total_cells']} conditions...",
-                            AnsiPalette.B_MAGENTA,
-                        )
-                        try:
-                            with gpu_pool_mgr.acquire_gpu_lease(
-                                config_id=spec.config_id,
-                                phase="macro-and-merge",
-                                preferred_server_id=pref_srv_id,
-                            ) as mac_lease:
-                                orchestrator = RemoteGPUOrchestrator(mac_lease.server_cfg, logger=logger)
-                                gpu_summary = orchestrator.execute_remote_macro_merge_and_fetch(
-                                    config_id=spec.config_id,
-                                    local_compute_dir=compute_dir,
-                                    grid_dict=grid_cfg,
-                                    runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                                    micro_code_sha256=micro_code_sha256_for_merge,
-                                )
-                        except Exception as merge_exc:
-                            has_alt_server = bool(
-                                (not forbid_micro_recompute)
-                                and (args.from_stage < 2)
-                                and pref_srv_id
-                                and len({c.server_id for c in gpu_pool_mgr.cards}) > 1
-                            )
-                            if has_alt_server:
-                                excl = {pref_srv_id} if pref_srv_id else set()
-                                logger.warn(
-                                    "STAGE 4-GPU FALLBACK",
-                                    f"`macro-and-merge` on `{pref_srv_id}` failed ({merge_exc}); failing over to alternate server with `--mode full`...",
-                                )
-                                with gpu_pool_mgr.acquire_gpu_lease(
-                                    config_id=spec.config_id,
-                                    phase="full",
-                                    excluded_server_ids=excl,
-                                ) as full_lease:
-                                    orchestrator = RemoteGPUOrchestrator(full_lease.server_cfg, logger=logger)
-                                    gpu_summary = orchestrator.execute_remote_grid_and_fetch(
-                                        config_id=spec.config_id,
-                                        local_compute_dir=compute_dir,
-                                        grid_dict=grid_cfg,
-                                        runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                                    )
-                            else:
-                                logger.warn(
-                                    "STAGE 4-GPU RETRY",
-                                    f"`macro-and-merge` on `{pref_srv_id}` interrupted ({merge_exc}); resuming `macro-and-merge` from per-cell checkpoint without discarding cached Micro-MC...",
-                                )
-                                time.sleep(3.0)
-                                with gpu_pool_mgr.acquire_gpu_lease(
-                                    config_id=spec.config_id,
-                                    phase="macro-and-merge",
-                                    preferred_server_id=pref_srv_id,
-                                ) as mac_retry_lease:
-                                    orchestrator = RemoteGPUOrchestrator(mac_retry_lease.server_cfg, logger=logger)
-                                    gpu_summary = orchestrator.execute_remote_macro_merge_and_fetch(
-                                        config_id=spec.config_id,
-                                        local_compute_dir=compute_dir,
-                                        grid_dict=grid_cfg,
-                                        runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                                        micro_code_sha256=micro_code_sha256_for_merge,
-                                    )
-                    else:
-                        if forbid_micro_recompute:
-                            raise RuntimeError(
-                                f"[ZERO-MICRO-RECOMPUTE LOCK] Refusing `--mode full` microscopic simulation for `{spec.config_id}`: "
-                                "`DMFT_FORBID_MICRO_RECOMPUTE=1` requires reusing saved `micro_104_cache.pt` via `macro-and-merge`!"
-                            )
-                        logger.info(
-                            "STAGE 4-GPU",
-                            f"Leasing GPU slot from pool for `full` execution across {grid_summary['total_cells']} conditions...",
-                            AnsiPalette.B_MAGENTA,
-                        )
-                        with gpu_pool_mgr.acquire_gpu_lease(
-                            config_id=spec.config_id,
-                            phase="full",
-                        ) as full_lease:
-                            orchestrator = RemoteGPUOrchestrator(full_lease.server_cfg, logger=logger)
-                            gpu_summary = orchestrator.execute_remote_grid_and_fetch(
-                                config_id=spec.config_id,
-                                local_compute_dir=compute_dir,
-                                grid_dict=grid_cfg,
-                                runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                            )
-                else:
-                    orchestrator = RemoteGPUOrchestrator(server_cfg, logger=logger)
-                    if use_remote_macro_merge:
-                        logger.info(
-                            "STAGE 4-GPU",
-                            f"Launching `macro-and-merge` SSH session across {grid_summary['total_cells']} conditions "
-                            f"(computing ONLY Macro DMFT + merging precomputed 10k-MC cache, cell_workers={remote_cell_workers})...",
-                            AnsiPalette.B_MAGENTA,
-                        )
-                        gpu_summary = orchestrator.execute_remote_macro_merge_and_fetch(
-                            config_id=spec.config_id,
-                            local_compute_dir=compute_dir,
-                            grid_dict=grid_cfg,
-                            runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                            micro_code_sha256=micro_code_sha256_for_merge,
-                        )
-                    else:
-                        if forbid_micro_recompute:
-                            raise RuntimeError(
-                                f"[ZERO-MICRO-RECOMPUTE LOCK] Refusing `--mode full` microscopic simulation for `{spec.config_id}`!"
-                            )
-                        logger.info(
-                            "STAGE 4-GPU",
-                            f"Launching `full` SSH session across {grid_summary['total_cells']} conditions "
-                            f"({grid_summary['num_suites']} suites, {grid_summary['num_contrast_lines']} contrast lines, cell_workers={remote_cell_workers})...",
-                            AnsiPalette.B_MAGENTA,
-                        )
-                        gpu_summary = orchestrator.execute_remote_grid_and_fetch(
-                            config_id=spec.config_id,
-                            local_compute_dir=compute_dir,
-                            grid_dict=grid_cfg,
-                            runner_template_path=SRC_ROOT / "templates" / "remote_grid_runner.py",
-                        )
-
-                stage4_gpu_elapsed = round(time.monotonic() - t_gpu, 3)
-                if async_overlap_metrics.get("enabled"):
-                    async_overlap_metrics["stage4_macro_merge_wall_sec"] = stage4_gpu_elapsed
-
-                _recompute_scale_covariant_norm_order_ratios(spec.config_id, compute_dir, gpu_summary)
-                agg = gpu_summary["aggregate_metrics"]
-                tol = float(args.max_error_tolerance_pct)
-                s1_dyn = agg.get("env_feature_4x4_median_dyn_l2_err_pct")
-                s1_noi = agg.get("env_feature_4x4_median_noise_30kx30k_err_pct")
-                _enforce_post_gpu_accuracy_circuit_breakers(spec.config_id, agg, tol)
-                logger.success(
-                    "STAGE 4-GPU PASS",
-                    f"Completed {gpu_summary['total_grid_conditions']} conditions on {gpu_summary['gpu_device']} "
-                    f"(mode={gpu_summary.get('execution_mode', 'full')}) in {stage4_gpu_elapsed:.2f}s "
-                    f"(P50/P95/Max/Explosion Circuit Breakers PASS): S1 4x4 Dyn L2 = {s1_dyn}%, Noise Matrix Frob = {s1_noi}%.",
-                )
-            else:
-                logger.warn("STAGE 4-GPU SKIP", "Remote GPU execution skipped via `--skip-remote-gpu`.")
-        else:
+        # Stage 4. Neither full-grid arm can start while a review is pending.
+        current_stage = "Stage 4/6 - Code generation and cross-checks"
+        runner = SRC_ROOT / "templates" / "remote_grid_runner.py"
+        if args.from_stage == 5 or args.reuse_certified_stage4_code:
+            if replay:
+                # The digest covers the runner shipped for this exact execution.
+                snapshot = compute_dir / runner.name
+                if snapshot.is_file():
+                    runner = snapshot
+                supervise(spec, out_root, grid_cfg, runner, wf_cfg["supervisor"], ledger, resume_only=True)
             code_summary = _reverify_stage4_code_checkpoints(
-                spec=spec,
-                compute_dir=compute_dir,
+                submitted_hashes=submitted_hashes,
+                spec=spec, compute_dir=compute_dir,
                 micro_template_path=SRC_ROOT / "templates" / "locked_micro_mc_skeleton.py",
                 macro_template_path=SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py",
-                code_validator=code_validator,
-                engine=engine,
-                hist_stats=hist_stats,
+                code_validator=code_validator, engine=engine, hist_stats=hist_stats,
             )
-            sum_f = compute_dir / "results" / f"{spec.config_id}_master_compute_summary.json"
-            if not sum_f.exists():
-                raise FileNotFoundError(f"Cannot resume at Stage 5: missing `{sum_f}`!")
-            gpu_summary = json.loads(sum_f.read_text(encoding="utf-8"))
-            _recompute_scale_covariant_norm_order_ratios(spec.config_id, compute_dir, gpu_summary)
-            agg5 = gpu_summary.get("aggregate_metrics") or {}
-            tol5 = float(args.max_error_tolerance_pct)
-            _enforce_post_gpu_accuracy_circuit_breakers(spec.config_id, agg5, tol5)
-            mic_srv5: Optional[str] = None
-            mic_card5: Optional[str] = None
-            mac_srv5: Optional[str] = gpu_summary.get("executed_server_id")
-            mac_card5: Optional[str] = gpu_summary.get("executed_card_uid")
-            if gpu_pool_mgr is not None and gpu_pool_mgr.ledger_path.exists():
-                try:
-                    led_data5 = json.loads(gpu_pool_mgr.ledger_path.read_text(encoding="utf-8"))
-                    for ev5 in reversed(led_data5.get("events", [])):
-                        if ev5.get("config_id") != spec.config_id:
-                            continue
-                        ph5 = ev5.get("phase")
-                        if ph5 in ("macro-and-merge", "full") and not mac_card5:
-                            mac_card5 = ev5.get("card_uid")
-                            mac_srv5 = ev5.get("server_id") or (
-                                str(mac_card5).split(":", 1)[0] if (mac_card5 and ":" in str(mac_card5)) else None
-                            )
-                        elif ph5 == "micro-only" and not mic_card5:
-                            mic_card5 = ev5.get("card_uid")
-                            mic_srv5 = ev5.get("server_id") or (
-                                str(mic_card5).split(":", 1)[0] if (mic_card5 and ":" in str(mic_card5)) else None
-                            )
-                        if mac_card5 and mic_card5:
-                            break
-                except Exception:
-                    pass
-            if mac_srv5:
-                gpu_summary["executed_server_id"] = mac_srv5
-            if mac_card5:
-                gpu_summary["executed_card_uid"] = mac_card5
-            pre_log5 = compute_dir / "remote_micro_mc_precompute.log"
-            if pre_log5.exists():
-                pre_txt5 = pre_log5.read_text(encoding="utf-8", errors="replace")
-                m_wall5 = re.search(r"IN\s+([0-9.]+)s\s+===", pre_txt5)
-                rem_wall5 = float(m_wall5.group(1)) if m_wall5 else float(gpu_summary.get("precomputed_micro_mc_wall_seconds") or 0.0)
-                lat_mic5 = hist_stats.get(f"Agent_Code_MicroMC_{spec.config_id}", (0, 0, 0.0, 1))[2]
-                async_overlap_metrics = {
-                    "enabled": True,
-                    "remote_cache_ready": True,
-                    "cached_server_id": mic_srv5 or mac_srv5,
-                    "micro_card_uid": mic_card5,
-                    "code_synth_sec": lat_mic5,
-                    "remote_mc_wall_sec": rem_wall5,
-                    "bg_total_wall_sec": round(lat_mic5 + rem_wall5, 3),
-                    "stage4_join_wait_sec": 0.0,
-                    "overlapped_saved_sec": round(lat_mic5 + rem_wall5, 3),
-                    "stage4_macro_merge_wall_sec": gpu_summary.get("total_gpu_wall_seconds"),
-                    "micro_code_sha256": code_summary.get("micro_code_sha256"),
-                    "stream_log_path": str(compute_dir / "async_micro_mc_stream.log"),
-                }
+        else:
+            code_summary = run_two_independent_compute_code_agents(
+                engine=engine, spec=spec, micro_eqs=micro_res["equations"], math_results=math_results,
+                prior_micro_stats=(hist_stats.get(f"Agent_Code_MicroMC_{spec.config_id}")
+                                   if args.from_stage >= 3 and not (compute_dir / "macro_dmft_impl.py").exists()
+                                   and not (audit_dir / "execution_approval.json").exists() else None),
+                micro_template_path=SRC_ROOT / "templates" / "locked_micro_mc_skeleton.py",
+                macro_template_path=SRC_ROOT / "templates" / "locked_macro_dmft_skeleton.py",
+                code_validator=code_validator, output_compute_dir=compute_dir, model=aux_model,
+            )
+        checks = code_summary["preflight"]
+        for role in ("micro", "macro"):
+            logger.info("FP64", f"{role} {checks[role]}")
+        check_record = {
+            "config_id": spec.config_id, "fp64": checks,
+            "paired": code_summary["pre_ssh_consistency_output"],
+            "sha256": {file: hashlib.sha256((compute_dir / file).read_bytes()).hexdigest()
+                       for file in ("micro_mc_impl.py", "macro_dmft_impl.py")},
+        }
+        (audit_dir / "code_preflight.json").write_text(json.dumps(check_record, indent=2), encoding="utf-8")
+        logger.info("CROSS-CHECK", code_summary["pre_ssh_consistency_output"])
+        if args.preflight_only:
+            issues = audit_alignment(spec.config_id, out_root)
+            if issues:
+                raise ValueError("\n".join(issues))
+            logger.info("PREFLIGHT", "Local verification completed. Supervisor review and GPU approval pending.")
+            return
+        gpu_summary = {}
+        approval = None
+        report = None
+        if args.skip_remote_gpu:
+            issues = audit_alignment(spec.config_id, out_root)
+            if issues:
+                raise ValueError("\n".join(issues))
+            logger.warn("LOCAL ONLY", "No supervisor or GPU approval will be issued.")
+        else:
+            from validators.result_audit import audit_results, render_comparison_report
+            current_stage = "Independent pre-GPU mathematical review"
+            approval = supervise(spec, out_root, grid_cfg, runner, wf_cfg["supervisor"], ledger,
+                                 resume_only=replay)
+            logger.info("REVIEW", f"Approved {approval['digest']}. Usage so far {ledger.summary()}")
+            current_stage = "Full GPU grid and per-condition checks"
+            results_dir = compute_dir / "results"
+            if args.from_stage == 5:
+                gpu_summary = json.loads((results_dir / f"{spec.config_id}_master_compute_summary.json").read_text())
+            else:
+                from core.gpu_pool_manager import grid_vram_gib
+                floor = grid_vram_gib(spec)
+                def execute(target):
+                    guarded = dict(target, min_vram_gib=max(floor, int(target.get("min_vram_gib", 0))))
+                    return RemoteGPUOrchestrator(guarded, logger=logger).execute_remote_grid_and_fetch(
+                        config_id=spec.config_id, local_compute_dir=compute_dir,
+                        grid_dict=grid_cfg, runner_template_path=runner, approval=approval)
+                if gpu_pool_mgr is None:
+                    gpu_summary = execute(server_cfg)
+                else:
+                    excluded = set()
+                    while True:
+                        with gpu_pool_mgr.acquire_gpu_lease(
+                            config_id=spec.config_id, phase="full", excluded_server_ids=excluded,
+                            min_vram_gib=floor,
+                            prefer_large_memory=spec.sampling == "M" and spec.dmft_route == "GAUSSIAN_10_STEP",
+                        ) as lease:
+                            supervise(spec, out_root, grid_cfg, runner, wf_cfg["supervisor"], ledger, resume_only=True)
+                            try:
+                                gpu_summary = execute(lease.server_cfg)
+                                break
+                            except InsufficientCapacity as exc:
+                                logger.warn("CAPACITY", str(exc))
+                                excluded.add(lease.card.server_id)
+            if gpu_summary.get("review_digest") != approval["digest"]:
+                raise ValueError("GPU result does not match the reviewed inputs")
+            report = audit_results(spec.config_id, results_dir, grid_cfg)
+            _validate_comparison_metrics(spec.config_id, gpu_summary)
+            (audit_dir / "result_review.json").write_text(json.dumps(report, indent=2, allow_nan=False))
+            (results_dir / f"{spec.config_id}_comparison.md").write_text(
+                render_comparison_report(gpu_summary, report), encoding="utf-8")
+            _render_results(out_root, spec.config_id, gpu_summary)
+            logger.success("GRID", f"Checked {report['conditions']} conditions. Manual review pending.")
 
         # ---------------------------------------------------------------------
         # Stage 5: Locked Formula-Slot LaTeX PDF Compilation (`pdflatex` local)
@@ -1838,14 +1279,18 @@ def main() -> None:
                 "allow_locked_fallback": allow_locked_fallback,
                 "max_parallel_independent_agents": max_workers,
             },
-            "async_micro_mc_overlap_metrics": async_overlap_metrics,
+            "supervisor": approval,
+            "estimated_model_cost": ledger.summary(),
+            "comparison_protocol": gpu_summary.get("comparison_protocol"),
+            "return_protocol": gpu_summary.get("return_protocol"),
+            "review_status": "pending_manual_review" if approval else "local_draft",
             "remote_cell_workers": remote_cell_workers,
             "executed_server_id": gpu_summary.get("executed_server_id") if gpu_summary else None,
             "executed_card_uid": gpu_summary.get("executed_card_uid") if gpu_summary else None,
             "total_independent_agents_invoked": isolation_manifest["total_independent_agents_invoked"],
             "zero_memory_sharing_enforced": isolation_manifest["zero_memory_sharing_enforced"],
             "zero_locked_fallback_used": isolation_manifest.get("zero_locked_fallback_used", True),
-            "all_gatekeepers_passed": isolation_manifest["all_gatekeepers_passed"],
+            "all_gatekeepers_passed": bool(approval and report and isolation_manifest["all_gatekeepers_passed"]),
             "deliverables": {
                 "microscopic_equations_json": str(out_root / "01_microscopic_equations" / f"{spec.config_id}_microscopic_equations.json"),
                 "wolfram_wls_dir": str(out_root / "02_math_and_wolfram"),
@@ -1855,18 +1300,24 @@ def main() -> None:
                 "coq_verification_log": coq_summary["verification_log_file"],
                 "micro_mc_code": code_summary["micro_code_file"],
                 "macro_dmft_code": code_summary["macro_code_file"],
-                "async_micro_mc_stream_log": async_overlap_metrics.get("stream_log_path"),
                 "gpu_compute_summary": str(results_dir / f"{spec.config_id}_master_compute_summary.json") if not args.skip_remote_gpu else None,
                 "gpu_all_conditions_csv": str(results_dir / f"{spec.config_id}_grid_all_conditions_metrics.csv") if not args.skip_remote_gpu else None,
                 "gpu_contrast_lines_json": str(results_dir / f"{spec.config_id}_contrast_lines_index.json") if not args.skip_remote_gpu else None,
                 "gpu_contrast_lines_plot": str(results_dir / f"{spec.config_id}_contrast_lines_panels.png") if not args.skip_remote_gpu else None,
                 "derivation_pdf": pdf_summary["pdf_path"],
+                "result_review": str(audit_dir / "result_review.json") if report else None,
+                "comparison_report": str(results_dir / f"{spec.config_id}_comparison.md") if report else None,
+                "atlas": str(results_dir / f"{spec.config_id}_all_conditions_atlas.png") if report else None,
+                "suite_figures": str(results_dir / "suite_figures") if report else None,
                 "agent_isolation_manifest": str(audit_dir / "agent_isolation_manifest.json"),
                 "workflow_console_log": str(console_log_path),
             },
             "gpu_aggregate_metrics": gpu_summary.get("aggregate_metrics") if gpu_summary else None,
             "total_wall_seconds": round(time.monotonic() - t_start, 3),
         }
+        for key, value in run_manifest["deliverables"].items():
+            if value and Path(value).resolve().is_relative_to(out_root.resolve()):
+                run_manifest["deliverables"][key] = str(Path(value).resolve().relative_to(out_root.resolve()))
         (audit_dir / "workflow_run_manifest.json").write_text(
             sanitize_public_log_text(json.dumps(run_manifest, indent=2, ensure_ascii=False)),
             encoding="utf-8",
@@ -1879,7 +1330,6 @@ def main() -> None:
         )
 
     except Exception as exc:
-        bg_cancel_event.set()
         tb_tail = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
         logger.error_box(
             f"Workflow Halted During {current_stage}",
@@ -1897,12 +1347,7 @@ def main() -> None:
                         _tf.write_text(_clean_t, encoding="utf-8")
         except Exception:
             pass
-        bg_cancel_event.set()
-        if bg_executor is not None:
-            try:
-                bg_executor.shutdown(wait=True, cancel_futures=True)
-            except Exception:
-                pass
+        (audit_dir / "cost_summary.json").write_text(json.dumps(ledger.summary(), indent=2))
         try:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
             lock_fh.close()

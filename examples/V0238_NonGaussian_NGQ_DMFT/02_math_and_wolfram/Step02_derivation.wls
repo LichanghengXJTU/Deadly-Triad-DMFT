@@ -1,10 +1,1 @@
-Gw = rho*Delta;
-Gpi = rho*Delta*Ract/sigpi^2;
-Fwmod = feta*rho*Delta;
-Fpimod = Fcur*rho*Delta*Ract/sigpi^2;
-delW = Fwmod - feta*Gw;
-delPi = Fpimod - Fcur*Gpi;
-AssertZero["ngq_step02_trace_force_factorization", Simplify[delW^2 + delPi^2]];
-LHSkesten = (inext + gamma*rho*Fcur)^2;
-RHSkesten = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2;
-AssertZero["ngq_step02_kesten_recursion_step", Expand[LHSkesten - RHSkesten]];
+Ract = a - mpi; Delta = r + gamma*wn*phip/Sqrt[Ndim] - wn*phi/Sqrt[Ndim]; Gw = rho*Delta; Gpi = rho*Delta*Ract/sigpi^2; kc = feta; ka = Fcur; FwDirect = feta*rho*(r + gamma*wn*phip/Sqrt[Ndim] - wn*phi/Sqrt[Ndim]); FpiDirect = Fcur*rho*(r + gamma*wn*phip/Sqrt[Ndim] - wn*phi/Sqrt[Ndim])*(a - mpi)/sigpi^2; TraceForceDirect = FwDirect + FpiDirect; TraceForceFactor = kc*Gw + ka*Gpi; AssertZero["ngq_step02_trace_force_factorization", Simplify[TraceForceDirect - TraceForceFactor]]; inext = iNext; FnextSqDirect = (inext + gamma*rho*Fcur)^2; FnextSqExpanded = inext^2 + 2*gamma*inext*rho*Fcur + gamma^2*rho^2*Fcur^2; AssertZero["ngq_step02_kesten_recursion_step", Expand[FnextSqDirect - FnextSqExpanded]];

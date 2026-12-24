@@ -2,251 +2,92 @@ From Coq Require Import Reals Lra Psatz.
 From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition step09_exp_arg (sigmu sigpi tau xi : R) : R :=
-  - (((tau + sigmu * xi) ^ 2) / (2 * sigpi ^ 2)) + xi ^ 2 / 2.
+Lemma Step09_square (xi tau : R) :
+  xi^2/2 - (25/32)*(xi+tau)^2 =
+  -(9/32)*(xi+(25/9)*tau)^2 + (25/18)*tau^2.
+Proof. field. Qed.
 
-Definition step09_completed_arg (sigmu sigpi tau xi : R) : R :=
-  - (((sigmu ^ 2 - sigpi ^ 2) / (2 * sigpi ^ 2)) *
-       (xi + (sigmu / (sigmu ^ 2 - sigpi ^ 2)) * tau) ^ 2)
-  + tau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)).
-
-Definition step09_rho (sigmu sigpi tau xi : R) : R :=
-  (sigmu / sigpi) * exp (step09_exp_arg sigmu sigpi tau xi).
-
-Definition step09_log_rho_completed (sigmu sigpi tau xi : R) : R :=
-  ln (sigmu / sigpi) + step09_completed_arg sigmu sigpi tau xi.
-
-Definition step09_canon_exp_arg (tau xi : R) : R :=
-  (1 / 2) * xi ^ 2 - (25 / 32) * (xi + tau) ^ 2.
-
-Definition step09_canon_completed_arg (tau xi : R) : R :=
-  - ((9 / 32) * (xi + (25 / 9) * tau) ^ 2) + (25 / 18) * tau ^ 2.
-
-Definition step09_canon_rho (tau xi : R) : R :=
-  (5 / 4) * exp (step09_canon_exp_arg tau xi).
-
-Definition step09_canon_log_rho_completed (tau xi : R) : R :=
-  ln (5 / 4) + step09_canon_completed_arg tau xi.
-
-Lemma step09_exp_le : forall x y : R, x <= y -> exp x <= exp y.
+Lemma Step09_action_mass :
+  (forall sp sm t r x : R, 0 < sp -> 0 < sm -> 0 < r -> r^2 = 2*sm^2-sp^2 ->
+    ((sm/sp)^2) * exp (x^2/2 - (t+sm*x)^2/sp^2) =
+      ((sm^2/(sp*r)) * exp (t^2/r^2)) * ((r/sp) * exp ((-(((r/sp)*(x+2*sm*t/r^2))^2))/2))) /\
+  (forall sp sm t x : R, 0 < sp -> 0 < sm -> 2*sm^2-sp^2 <= 0 ->
+    x^2/2 - (t+sm*x)^2/sp^2 = ((sp^2-2*sm^2)/(2*sp^2))*x^2 - 2*sm*t*x/sp^2 - t^2/sp^2 /\ 0 <= (sp^2-2*sm^2)/(2*sp^2)).
 Proof.
-  intros x y Hxy.
-  destruct (Rlt_le_dec x y) as [Hlt | Hge].
-  - left. apply exp_increasing. exact Hlt.
-  - assert (Heq : x = y) by lra.
-    subst y. right. reflexivity.
-Qed.
-
-Lemma step09_exp_arg_eq_completed :
-  forall sigmu sigpi tau xi : R,
-    0 < sigpi -> sigpi < sigmu ->
-    step09_exp_arg sigmu sigpi tau xi =
-    step09_completed_arg sigmu sigpi tau xi.
-Proof.
-  intros sigmu sigpi tau xi Hspi Hsm.
-  assert (Hkpos : 0 < sigmu ^ 2 - sigpi ^ 2) by nra.
-  assert (Hk : sigmu ^ 2 - sigpi ^ 2 <> 0) by lra.
-  unfold step09_exp_arg, step09_completed_arg.
-  field; repeat split; try assumption; try lra; try nra.
-Qed.
-
-Lemma step09_completed_arg_le :
-  forall sigmu sigpi Btau tau xi : R,
-    0 < sigpi -> sigpi < sigmu -> Rabs tau <= Btau ->
-    step09_completed_arg sigmu sigpi tau xi <=
-    Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)).
-Proof.
-  intros sigmu sigpi Btau tau xi Hspi Hsm Habs.
-  assert (Hk : 0 < sigmu ^ 2 - sigpi ^ 2) by nra.
-  unfold step09_completed_arg.
-  set (u := xi + (sigmu / (sigmu ^ 2 - sigpi ^ 2)) * tau).
-  assert (Hu2 : 0 <= u ^ 2) by nra.
-  assert (Hden : 0 < 2 * sigpi ^ 2) by nra.
-  assert (Hcoef : 0 <= (sigmu ^ 2 - sigpi ^ 2) / (2 * sigpi ^ 2)).
-  { unfold Rdiv. left. apply Rmult_lt_0_compat.
-    - exact Hk.
-    - apply Rinv_0_lt_compat. exact Hden. }
-  assert (Hprod : 0 <= ((sigmu ^ 2 - sigpi ^ 2) / (2 * sigpi ^ 2)) * u ^ 2).
-  { apply Rmult_le_pos; assumption. }
-  assert (Htau_sq : tau ^ 2 <= Btau ^ 2).
-  { unfold Rabs in Habs. destruct (Rcase_abs tau); nra. }
-  assert (Hdiv : tau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)) <=
-                 Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2))).
-  { unfold Rdiv. apply Rmult_le_compat_r.
-    - left. apply Rinv_0_lt_compat. lra.
-    - exact Htau_sq. }
-  lra.
-Qed.
-
-Lemma step09_log_rho_eq_completed :
-  forall sigmu sigpi tau xi : R,
-    0 < sigpi -> sigpi < sigmu ->
-    ln (step09_rho sigmu sigpi tau xi) =
-    step09_log_rho_completed sigmu sigpi tau xi.
-Proof.
-  intros sigmu sigpi tau xi Hspi Hsm.
-  unfold step09_rho, step09_log_rho_completed.
-  assert (Hrpos : 0 < sigmu / sigpi).
-  { apply Rdiv_lt_0_compat; lra. }
-  assert (Hepos : 0 < exp (step09_exp_arg sigmu sigpi tau xi)).
-  { apply exp_pos. }
-  rewrite (ln_mult (sigmu / sigpi)
-                   (exp (step09_exp_arg sigmu sigpi tau xi)) Hrpos Hepos).
-  rewrite ln_exp.
-  rewrite (step09_exp_arg_eq_completed sigmu sigpi tau xi Hspi Hsm).
-  reflexivity.
-Qed.
-
-Lemma step09_rho_le :
-  forall sigmu sigpi Btau tau xi : R,
-    0 < sigpi -> sigpi < sigmu -> Rabs tau <= Btau ->
-    step09_rho sigmu sigpi tau xi <=
-    (sigmu / sigpi) * exp (Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2))).
-Proof.
-  intros sigmu sigpi Btau tau xi Hspi Hsm Habs.
-  unfold step09_rho.
-  assert (Harg : step09_exp_arg sigmu sigpi tau xi <=
-                 Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2))).
-  { rewrite (step09_exp_arg_eq_completed sigmu sigpi tau xi Hspi Hsm).
-    exact (step09_completed_arg_le sigmu sigpi Btau tau xi Hspi Hsm Habs). }
-  assert (Hexp : exp (step09_exp_arg sigmu sigpi tau xi) <=
-                 exp (Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)))).
-  { apply step09_exp_le. exact Harg. }
-  assert (Hratio : 0 <= sigmu / sigpi).
-  { left. apply Rdiv_lt_0_compat; lra. }
-  apply Rmult_le_compat_l; [exact Hratio | exact Hexp].
-Qed.
-
-Lemma step09_canon_exp_arg_eq_completed :
-  forall tau xi : R,
-    step09_canon_exp_arg tau xi = step09_canon_completed_arg tau xi.
-Proof.
-  intros tau xi.
-  unfold step09_canon_exp_arg, step09_canon_completed_arg.
-  field; repeat split; try lra; try nra.
-Qed.
-
-Lemma step09_canon_completed_arg_le :
-  forall Btau tau xi : R,
-    Rabs tau <= Btau ->
-    step09_canon_completed_arg tau xi <= (25 / 18) * Btau ^ 2.
-Proof.
-  intros Btau tau xi Habs.
-  unfold step09_canon_completed_arg.
-  set (v := xi + (25 / 9) * tau).
-  assert (Hv2 : 0 <= v ^ 2) by nra.
-  assert (Hcoef : 0 <= 9 / 32).
-  { left. apply Rdiv_lt_0_compat; lra. }
-  assert (Hprod : 0 <= (9 / 32) * v ^ 2).
-  { apply Rmult_le_pos; assumption. }
-  assert (Htau_sq : tau ^ 2 <= Btau ^ 2).
-  { unfold Rabs in Habs. destruct (Rcase_abs tau); nra. }
-  assert (Hscale : (25 / 18) * tau ^ 2 <= (25 / 18) * Btau ^ 2).
-  { apply Rmult_le_compat_l.
-    - left. apply Rdiv_lt_0_compat; lra.
-    - exact Htau_sq. }
-  lra.
-Qed.
-
-Lemma step09_canon_log_rho_eq_completed :
-  forall tau xi : R,
-    ln (step09_canon_rho tau xi) = step09_canon_log_rho_completed tau xi.
-Proof.
-  intros tau xi.
-  unfold step09_canon_rho, step09_canon_log_rho_completed.
-  assert (Hcpos : 0 < 5 / 4).
-  { apply Rdiv_lt_0_compat; lra. }
-  assert (Hepos : 0 < exp (step09_canon_exp_arg tau xi)).
-  { apply exp_pos. }
-  rewrite (ln_mult (5 / 4) (exp (step09_canon_exp_arg tau xi)) Hcpos Hepos).
-  rewrite ln_exp.
-  rewrite (step09_canon_exp_arg_eq_completed tau xi).
-  reflexivity.
-Qed.
-
-Lemma step09_canon_rho_le :
-  forall Btau tau xi : R,
-    Rabs tau <= Btau ->
-    step09_canon_rho tau xi <= (5 / 4) * exp ((25 / 18) * Btau ^ 2).
-Proof.
-  intros Btau tau xi Habs.
-  unfold step09_canon_rho.
-  assert (Harg : step09_canon_exp_arg tau xi <= (25 / 18) * Btau ^ 2).
-  { rewrite (step09_canon_exp_arg_eq_completed tau xi).
-    exact (step09_canon_completed_arg_le Btau tau xi Habs). }
-  assert (Hexp : exp (step09_canon_exp_arg tau xi) <=
-                 exp ((25 / 18) * Btau ^ 2)).
-  { apply step09_exp_le. exact Harg. }
-  assert (Hc : 0 <= 5 / 4).
-  { left. apply Rdiv_lt_0_compat; lra. }
-  apply Rmult_le_compat_l; [exact Hc | exact Hexp].
+  split.
+  - intros sp sm t r x hp hm hr he.
+    assert (hx : x^2/2 - (t+sm*x)^2/sp^2 = t^2/r^2 + (-(((r/sp)*(x+2*sm*t/r^2))^2))/2).
+    { field_simplify_eq; try lra. replace (r^4) with ((r^2)^2) by ring. rewrite he; ring. }
+    assert (hk : (sm/sp)^2 = (sm^2/(sp*r)) * (r/sp)) by (field; lra).
+    rewrite hx, exp_plus, hk. ring.
+  - intros sp sm t x hp hm h. split.
+    + field; lra.
+    + unfold Rdiv. apply Rmult_le_pos. nra. left. apply Rinv_0_lt_compat. nra.
 Qed.
 
 Theorem v0243_ngq_step09_compact_measure_pole_elimination :
-  forall (Q : nat) (wq : nat -> R)
-         (tau_vec xi_vec : nat -> R)
-         (sigmu sigpi Btau : R),
-    0 < sigpi ->
-    sigpi < sigmu ->
+  ((forall sp sm t r x : R, 0 < sp -> 0 < sm -> 0 < r -> r^2 = 2*sm^2-sp^2 ->
+    ((sm/sp)^2) * exp (x^2/2 - (t+sm*x)^2/sp^2) =
+      ((sm^2/(sp*r)) * exp (t^2/r^2)) * ((r/sp) * exp ((-(((r/sp)*(x+2*sm*t/r^2))^2))/2))) /\
+  (forall sp sm t x : R, 0 < sp -> 0 < sm -> 2*sm^2-sp^2 <= 0 ->
+    x^2/2 - (t+sm*x)^2/sp^2 = ((sp^2-2*sm^2)/(2*sp^2))*x^2 - 2*sm*t*x/sp^2 - t^2/sp^2 /\ 0 <= (sp^2-2*sm^2)/(2*sp^2))) /\
+  (forall xi tau : R,
+    rho_from_densities 0 tau (4/5) 1 (tau+xi) =
+      (5/4)*exp (xi^2/2 - (25/32)*(xi+tau)^2)) /\
+  (forall xi tau : R,
+    xi^2/2 - (25/32)*(xi+tau)^2 =
+      -(9/32)*(xi+(25/9)*tau)^2 + (25/18)*tau^2) /\
+  (forall (Q : nat) (wq xi tau : nat -> R) (Btau : R),
     sumN Q wq = 1 ->
     (forall q, (q < Q)%nat -> 0 <= wq q) ->
-    (forall q, (q < Q)%nat -> Rabs (tau_vec q) <= Btau) ->
-    (forall tau xi,
-       ln (step09_rho sigmu sigpi tau xi) =
-       step09_log_rho_completed sigmu sigpi tau xi) /\
-    (forall tau xi,
-       Rabs tau <= Btau ->
-       ln (step09_rho sigmu sigpi tau xi) <=
-       ln (sigmu / sigpi) + Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2))) /\
-    (forall tau xi,
-       0 < step09_rho sigmu sigpi tau xi) /\
-    (forall tau xi,
-       Rabs tau <= Btau ->
-       step09_rho sigmu sigpi tau xi <=
-       (sigmu / sigpi) * exp (Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)))) /\
-    (sumN Q (fun q => wq q * step09_rho sigmu sigpi (tau_vec q) (xi_vec q)) <=
-       (sigmu / sigpi) * exp (Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)))) /\
-    (forall tau xi,
-       ln (step09_canon_rho tau xi) = step09_canon_log_rho_completed tau xi) /\
-    (forall tau xi,
-       Rabs tau <= Btau ->
-       step09_canon_rho tau xi <= (5 / 4) * exp ((25 / 18) * Btau ^ 2)).
+    (forall q, (q < Q)%nat -> Rabs (tau q) <= Btau) ->
+    sumN Q (fun q => wq q * ((5/4)*exp ((xi q)^2/2 - (25/32)*(xi q+tau q)^2))) <=
+      (5/4)*exp ((25/18)*Btau^2)) /\
+  (forall sp sm tau xi : R, 0 < sp -> 0 < sm -> 0 < sm^2-sp^2 ->
+    xi^2/2 - (tau+sm*xi)^2/(2*sp^2) =
+      -((sm^2-sp^2)/(2*sp^2))*(xi+sm*tau/(sm^2-sp^2))^2 + tau^2/(2*(sm^2-sp^2))) /\
+  (forall sp sm tau xi : R, 0 < sp -> 0 < sm -> 0 < 2*sm^2-sp^2 ->
+    2*(xi^2/2 - (tau+sm*xi)^2/(2*sp^2)) - xi^2/2 =
+      -((2*sm^2-sp^2)/(2*sp^2))*(xi+2*sm*tau/(2*sm^2-sp^2))^2 + tau^2/(2*sm^2-sp^2)) /\
+  (forall sp sm tau xi : R, 0 < sp -> 0 < sm -> 2*sm^2-sp^2 <= 0 ->
+    2*(xi^2/2 - (tau+sm*xi)^2/(2*sp^2)) - xi^2/2 =
+      (-(2*sm^2-sp^2)/(2*sp^2))*xi^2 - 2*sm*tau*xi/sp^2 - tau^2/sp^2 /\
+    0 <= -(2*sm^2-sp^2)/(2*sp^2)).
 Proof.
-  intros Q wq tau_vec xi_vec sigmu sigpi Btau Hspi Hsm Hw Hwq Htau.
-  repeat match goal with
-         | |- _ /\ _ => split
-         end.
-  - intros tau xi. apply step09_log_rho_eq_completed; assumption.
-  - intros tau xi Habs.
-    rewrite (step09_log_rho_eq_completed sigmu sigpi tau xi Hspi Hsm).
-    unfold step09_log_rho_completed.
-    assert (Hle := step09_completed_arg_le sigmu sigpi Btau tau xi Hspi Hsm Habs).
-    lra.
-  - intros tau xi.
-    unfold step09_rho.
-    apply Rmult_lt_0_compat.
-    + apply Rdiv_lt_0_compat; lra.
-    + apply exp_pos.
-  - intros tau xi Habs.
-    exact (step09_rho_le sigmu sigpi Btau tau xi Hspi Hsm Habs).
-  - set (M := (sigmu / sigpi) * exp (Btau ^ 2 / (2 * (sigmu ^ 2 - sigpi ^ 2)))).
-    assert (Hdiff : 0 <= sumN Q
-      (fun q => wq q * M - wq q * step09_rho sigmu sigpi (tau_vec q) (xi_vec q))).
-    { apply sumN_nonneg_base. intros q Hq.
-      assert (Hrq : step09_rho sigmu sigpi (tau_vec q) (xi_vec q) <= M).
-      { exact (step09_rho_le sigmu sigpi Btau (tau_vec q) (xi_vec q)
-                 Hspi Hsm (Htau q Hq)). }
-      replace (wq q * M - wq q * step09_rho sigmu sigpi (tau_vec q) (xi_vec q))
-        with (wq q * (M - step09_rho sigmu sigpi (tau_vec q) (xi_vec q))) by ring.
-      apply Rmult_le_pos.
-      + exact (Hwq q Hq).
-      + lra. }
-    rewrite (sumN_minus Q (fun q => wq q * M)
-               (fun q => wq q * step09_rho sigmu sigpi (tau_vec q) (xi_vec q))) in Hdiff.
-    rewrite (sumN_scale_r Q M wq) in Hdiff.
-    rewrite Hw in Hdiff.
-    lra.
-  - intros tau xi. apply step09_canon_log_rho_eq_completed.
-  - intros tau xi Habs.
-    exact (step09_canon_rho_le Btau tau xi Habs).
+  split. { exact Step09_action_mass. }
+  split.
+  - intros xi tau.
+    pose proof (eq02_v0001_gaussian_importance_ratio 0 tau (4/5) 1 xi ltac:(lra) ltac:(lra)) as H.
+    cbv zeta in H. rewrite Rmult_1_l, Rminus_0_r in H.
+    rewrite (proj1 H). unfold rho_compact_R.
+    f_equal; [field|f_equal; field].
+  - split; [exact Step09_square|]. split.
+    + intros Q wq xi tau Btau Hsum Hw Htau.
+      set (C := (5/4)*exp ((25/18)*Btau^2)).
+      assert (H : 0 <= sumN Q (fun q => wq q * C -
+          wq q * ((5/4)*exp ((xi q)^2/2 - (25/32)*(xi q+tau q)^2)))).
+      { apply sumN_nonneg_base. intros q Hq.
+        assert (Hz : forall x y : R, x <= y -> 0 <= y-x) by (intros; lra).
+        apply Hz. apply Rmult_le_compat_l; [exact (Hw q Hq)|].
+        unfold C. apply Rmult_le_compat_l; [lra|].
+        assert (He : forall x y : R, x <= y -> exp x <= exp y).
+        { intros x y Hxy. destruct Hxy as [Hxy|Hxy].
+          - apply Rlt_le. apply exp_increasing. exact Hxy.
+          - rewrite Hxy. apply Rle_refl. }
+        apply He. rewrite Step09_square.
+        specialize (Htau q Hq).
+        assert (Ha : tau q <= Btau) by (pose proof (Rle_abs (tau q)); lra).
+        assert (Hb : -tau q <= Btau) by
+          (pose proof (Rle_abs (-tau q)) as H1; rewrite Rabs_Ropp in H1; lra).
+        assert (Ht : (tau q)^2 <= Btau^2) by nra.
+        pose proof (Rle_0_sqr (xi q + (25/9)*tau q)) as Hsq. unfold Rsqr in Hsq. nra. }
+      rewrite sumN_minus, sumN_scale_r, Hsum in H. lra.
+    + split.
+      * intros sp sm tau xi Hsp Hsm Hd. field; split; nra.
+      * split.
+        -- intros sp sm tau xi Hsp Hsm Hh. field; split; nra.
+        -- intros sp sm tau xi Hsp Hsm Hh. split.
+           ++ field; nra.
+           ++ unfold Rdiv. apply Rmult_le_pos; [lra|].
+              apply Rlt_le. apply Rinv_0_lt_compat. nra.
 Qed.

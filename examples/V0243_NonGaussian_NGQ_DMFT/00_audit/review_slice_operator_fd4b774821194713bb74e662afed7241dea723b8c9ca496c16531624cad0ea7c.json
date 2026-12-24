@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "fd4b774821194713bb74e662afed7241dea723b8c9ca496c16531624cad0ea7c",
+  "review": {
+    "config_id": "V0243",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active TD/unit critic branch: w0=rho*Delta is placed at phi(s), w1=0, and the weighted forces are averaged over all available transitions before the synchronous w update with the declared projected scaling."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the trace multiplier and action score: F_t is the pre-update trace, the Gaussian score uses Delta*R/sigma_pi^2, and the theta pull uses the old beta; the b_pi equation omits the corresponding constant-coordinate score term (finding below)."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D as tracking rather than a mixture: beta and its offset are advanced from the old theta-beta gap while theta is pulled from the old beta-theta gap, with both using round-start values."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked trace initialization and recursion: each T segment starts with follow=i(s), the first transition uses that value, and subsequent transitions use i(s')+0.995*rho*previous_follow before the trace is reset for the next segment or batch."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked that one model_step call produces the successor and reward shared by critic and actor, and that Delta equals reward+gamma*V_old(s')-V_old(s) with both values evaluated from round-start parameters."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the D policy means and signed gap: m_mu uses the tracked beta, m_pi uses theta, tau=m_mu-m_pi, and R=a-m_pi; the initial offsets are m_pi(0)=0 and m_mu(0)=0.3."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the D branch as a single Gaussian, not the behavior-1 mixture: with sigma_mu=1 and sigma_pi=0.8, CUDA computes rho=(1/0.8)*exp[-R^2/(2*0.8^2)+(a-m_mu)^2/2], which equals M7 because R-tau=a-m_mu."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked the uniform initial law, stationary behavior occupancy q, and interest: CUDA uses 0.005/(128*q[s])=(1-0.995)*p0(s)/q[s], places interest at the successor in the trace recursion, and draws a fresh initial state for the next T batch after the synchronous update."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked all suite expansions and cell-ID references: the 104 generated cells are unique, all 16 contrast lines resolve, T mod batch_B is valid, and per-cell gamma, delta/sigma, batch, N, macro mode, table-seed, eta_y and eta_f overrides are preserved."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "The active D/T CUDA branch initializes beta[0]=0.3 with theta[0]=0 and computes m_mu=sum psi_k*beta_k. Matching M3/M6 at initialization, where theta_mu=0 and b_mu=0.3 for every state, forces psi_0(s)=1. CUDA then accumulates o.actor=rho*Delta*R/sigma_pi^2*F_t and performs dtheta[0]=sum_s stored_actor[s]*psi_0(s)=sum actor, so theta[0] (the b_pi coordinate) receives the nonzero score contribution (eta_pi/B)*sum F*rho*Delta*R/sigma_pi^2. The displayed M2 b_pi update contains only the proximal term; any reachable transition with F, rho, Delta and R nonzero gives a different b_pi update.",
+        "correction": "Replace it by b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\left[\\frac{1}{B}\\sum_{b=1}^{B}F_{n,b}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\lambda(b_{\\mu,n}-b_{\\pi,n})\\right]."
+      }
+    ]
+  }
+}

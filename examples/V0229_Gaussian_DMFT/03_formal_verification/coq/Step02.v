@@ -2,57 +2,62 @@ From Coq Require Import Reals Lra Psatz.
 From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
+(* Condition on the sampled batch. Critic exact, actor learned, sampling m. *)
 Theorem v0229_step02_dirac_embedding_and_td_decomp :
-  forall (Y1 Y2 : Type) (t1 : Y1) (t2 : Y1 -> Y2) (G : Y1 -> Y2 -> R)
-         (N M Bbatch : nat) (gamma : R)
-         (phi psi : nat -> Vec) (w w_R : Vec) (s s_next : nat)
-         (P : Param4)
-         (etaw etapi etaf etamu rho kc ka Delta Ract sigpi2 iCur fnext phis psis phisp theta_pi theta_mu : R),
-  0 < INR N ->
-  0 < INR M ->
-  0 < INR Bbatch ->
-  0 < sigpi2 ->
-  (dirac_eval t1 (fun y1 => dirac_eval (t2 y1) (fun y2 => G y1 y2)) = G t1 (t2 t1)) /\
-  (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
-     / sqrt (INR N) * (dot N (fun j => w_R j - w j) (phi s) + gamma * dot N w (phi s_next))) /\
-  ((etaw / (INR Bbatch * sqrt (INR N))) *
-       dot N (p4_w P) (fun j => (rho * kc * Delta * phis) * phi s j) =
-     (etaw / (sqrt (INR Bbatch) * sqrt (INR N))) *
-       dot N (p4_w P) (fun j => (rho * kc * Delta * phis) * phi s j) / sqrt (INR Bbatch)) /\
-  ((etapi / (INR Bbatch * sqrt (INR M))) *
-       dot M (p4_pi P) (fun j => (rho * ka * Delta * Ract * psis / sigpi2) * psi s j) =
-     (etapi / (sqrt (INR Bbatch) * sqrt (INR M))) *
-       dot M (p4_pi P) (fun j => (rho * ka * Delta * Ract * psis / sigpi2) * psi s j) / sqrt (INR Bbatch)) /\
-  ((etaf / (INR Bbatch * sqrt (INR M))) *
-       dot M (p4_aux P) (fun j => (iCur + gamma * rho * ka - fnext) * phisp * psi s_next j) =
-     (etaf / (sqrt (INR Bbatch) * sqrt (INR M))) *
-       dot M (p4_aux P) (fun j => (iCur + gamma * rho * ka - fnext) * phisp * psi s_next j) / sqrt (INR Bbatch)) /\
-  (etamu * (theta_pi - theta_mu) * dot N (p4_mu P) (psi s) =
-     dot N (p4_mu P) (fun j => etamu * (theta_pi - theta_mu) * psi s j)).
+  forall (Fields : Type) (target : Fields) (update : Fields -> Param4)
+    (test : Fields -> Param4 -> R)
+    (N M B j a : nat) (s s_next : nat -> nat) (phi psi : nat -> Vec)
+    (w theta_pi theta_mu : Vec) (sampleReward rho R_act : Vec)
+    (gamma sig_pi eta_w eta_pi eta_mu lam b_mu b_pi : R)
+    (d_pi : Vec)
+    (eta : Vec) (eta_f : R)
+    (p_zero : Vec)
+    (q_mu : Vec),
+    (dirac_eval target (fun y => dirac_eval (update y) (fun z => test y z)) =
+      test target (update target)) /\
+    ((sampleReward a + gamma * proj_V N phi w (s_next a) - proj_V N phi w (s a)) =
+      sampleReward a + (gamma * dot N w (phi (s_next a)) - dot N w (phi (s a))) / sqrt (INR N)) /\
+    ((b_mu + dot M theta_mu (psi (s a)) / sqrt (INR M)) -
+      (b_pi + dot M theta_pi (psi (s a)) / sqrt (INR M)) =
+      b_mu - b_pi + (dot M theta_mu (psi (s a)) - dot M theta_pi (psi (s a))) / sqrt (INR M)) /\
+    (theta_mu j + eta_mu * (theta_pi j - theta_mu j) =
+      eta_mu * theta_pi j + (1 - eta_mu) * theta_mu j) /\
+    (theta_pi j - eta_pi * lam * (theta_pi j - theta_mu j) =
+      (1 - eta_pi * lam) * theta_pi j + eta_pi * lam * theta_mu j) /\
+    ((eta_w / ((INR B) * sqrt (INR N))) * sumN B (fun b =>
+      (d_pi (s b) / q_mu (s b)) * force_w (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j) =
+      sumN B (fun b => (eta_w / ((INR B) * sqrt (INR N))) * (d_pi (s b) / q_mu (s b)) * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j)) /\
+    ((eta_pi / ((INR B) * sqrt (INR M))) * sumN B (fun b =>
+      (1 + dot M eta (psi (s b)) / sqrt (INR M)) * force_pi sig_pi (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) (R_act b) * psi (s b) j) =
+      sumN B (fun b => (eta_pi / ((INR B) * sqrt (INR M))) * (1 + dot M eta (psi (s b)) / sqrt (INR M)) * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) *
+        R_act b / sig_pi ^ 2 * psi (s b) j)) /\
+    ((eta_f / ((INR B) * sqrt (INR M))) * sumN B (fun b =>
+      (((1 - gamma) * p_zero (s_next b) / q_mu (s_next b)) + gamma * rho b *
+        (1 + dot M eta (psi (s b)) / sqrt (INR M)) -
+        (1 + dot M eta (psi (s_next b)) / sqrt (INR M))) * psi (s_next b) j) =
+      sumN B (fun b => (eta_f / ((INR B) * sqrt (INR M))) *
+        (((1 - gamma) * p_zero (s_next b) / q_mu (s_next b)) + gamma * rho b - 1 +
+          (gamma * rho b * dot M eta (psi (s b)) - dot M eta (psi (s_next b))) / sqrt (INR M)) *
+        psi (s_next b) j)).
 Proof.
-  intros Y1 Y2 t1 t2 G N M Bbatch gamma phi psi w w_R s s_next P
-         etaw etapi etaf etamu rho kc ka Delta Ract sigpi2 iCur fnext phis psis phisp theta_pi theta_mu
-         HN HM HB HS.
-  set (sb := sqrt (INR Bbatch)).
-  assert (Hsb : sb * sb = INR Bbatch)
-    by (unfold sb; apply sqrt_sqrt; lra).
-  assert (Hsb_pos : 0 < sb)
-    by (unfold sb; apply sqrt_lt_R0; lra).
-  repeat match goal with |- _ /\ _ => split end.
-  - exact (eq06_dirac_embedding_elimination t1 t2 G).
-  - exact (eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next HN).
-  - rewrite <- Hsb.
-    field; repeat split; try lra; try nra; try (apply Rgt_not_eq, sqrt_lt_R0; lra).
-  - rewrite <- Hsb.
-    field; repeat split; try lra; try nra; try (apply Rgt_not_eq, sqrt_lt_R0; lra).
-  - rewrite <- Hsb.
-    field; repeat split; try lra; try nra; try (apply Rgt_not_eq, sqrt_lt_R0; lra).
-  - unfold dot.
-    assert (Hrew :
-      sumN N (fun j : nat => p4_mu P j * (etamu * (theta_pi - theta_mu) * psi s j)) =
-      sumN N (fun j : nat => (etamu * (theta_pi - theta_mu)) * (p4_mu P j * psi s j))).
-    { apply sumN_ext. intros j Hj. ring. }
-    rewrite Hrew.
-    rewrite sumN_scale_l.
-    reflexivity.
+  intros.
+  split.
+  { exact (eq06_dirac_embedding_elimination target update test). }
+  split.
+  { unfold proj_V, Rdiv; ring. }
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { rewrite <- sumN_scale_l. apply sumN_ext. intros b _. unfold force_w, Rdiv; ring. }
+  split.
+  { rewrite <- sumN_scale_l. apply sumN_ext. intros b _. unfold force_pi, Rdiv; ring. }
+  { rewrite <- sumN_scale_l. apply sumN_ext. intros b _. unfold Rdiv; ring. }
 Qed.

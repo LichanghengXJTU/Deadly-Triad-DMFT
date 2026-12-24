@@ -20,6 +20,36 @@ if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from core.config_catalog import ConfigCatalog
+from core.manual_review import verify_tracked
+from run_workflow import _validate_comparison_metrics
+from validators.result_audit import PROTOCOL, RETURN
+
+
+def _verified(master: Path, heading: str) -> bool:
+    log = master.parent / "verification_log.txt"
+    return master.is_file() and log.is_file() and any(
+        s.startswith(f"=== {heading} FORMAL VERIFICATION PASSED (") for s in log.read_text().splitlines()[-1:]
+    )
+
+
+def _protocol(root: Path, manifest: dict, summary: dict) -> str:
+    receipt = root / "00_audit" / "manual_review.json"
+    if (not receipt.exists() and manifest.get("review_status") is None
+            and not manifest.get("comparison_protocol") and not summary.get("comparison_protocol")):
+        return "legacy"
+    if (manifest.get("comparison_protocol") != PROTOCOL or summary.get("comparison_protocol") != PROTOCOL
+            or summary.get("return_protocol") != RETURN):
+        raise ValueError(f"Mixed or incomplete protocols for {root.name}")
+    # A reader may have just the Git checkout or also the curve archive.
+    # Promotion separately requires every release asset via verify().
+    verify_tracked(root)
+    cid = root.name.split("_", 1)[0]
+    evidence = json.loads(receipt.read_text(encoding="utf-8"))["evidence"]
+    key = f"04_compute_and_curves/results/{cid}_master_compute_summary.json"
+    if key not in evidence["files"] or summary.get("config_id") != cid:
+        raise ValueError(f"Unbound or mismatched benchmark summary for {cid}")
+    return PROTOCOL
+
 
 
 def main() -> None:
@@ -42,12 +72,18 @@ def main() -> None:
         sum_path = d / "04_compute_and_curves" / "results" / f"{cid}_master_compute_summary.json"
         lean_mc = d / "03_formal_verification" / "lean4" / f"MasterChain_{cid}_DMFT.lean"
         coq_mc = d / "03_formal_verification" / "coq" / f"MasterChain_{cid}_DMFT.v"
-        if not (rm_path.exists() and sum_path.exists()):
-            continue
+        for path in (rm_path, sum_path):
+            if not path.is_file():
+                raise ValueError(f"Missing benchmark input {path}")
 
         rm = json.loads(rm_path.read_text(encoding="utf-8"))
         ms = json.loads(sum_path.read_text(encoding="utf-8"))
-        agg = ms.get("aggregate_metrics") or {}
+        if rm["config_id"] != cid or rm.get("all_gatekeepers_passed") is not True:
+            raise ValueError(f"Missing or inconsistent workflow approval for {cid}")
+        _validate_comparison_metrics(cid, ms)
+        protocol = _protocol(d, rm, ms)
+        agg = ms["aggregate_metrics"]
+        particles = sorted({r["Q_particles"] for r in ms["conditions"] if r.get("Q_particles") is not None})
 
         rows.append({
             "config_id": cid,
@@ -60,11 +96,18 @@ def main() -> None:
             "dmft_route": spec.dmft_route,
             "num_dmft_steps": spec.num_dmft_steps,
             "all_gatekeepers_passed": bool(rm.get("all_gatekeepers_passed")),
-            "lean4_verified": lean_mc.exists(),
-            "coq820_verified": coq_mc.exists(),
+            "lean4_verified": _verified(lean_mc, "LEAN 4"),
+            "coq820_verified": _verified(coq_mc, "COQ 8.20"),
+            "comparison_protocol": protocol,
+            "return_protocol": ms.get("return_protocol", "legacy"),
+            "manual_review": "approved" if protocol == PROTOCOL else "legacy",
+            "empty_windows": agg.get("no_checkpoint_in_window"),
+            "ngq_particles": ",".join(map(str, particles)) if protocol == PROTOCOL and spec.has_emphatic_trace else None,
+            "micro_numerical_failures": agg.get("micro_numerical_failures"),
+            "macro_numerical_failures": agg.get("macro_numerical_failures"),
             "s1_4x4_median_dyn_l2_err_pct": agg.get("env_feature_4x4_median_dyn_l2_err_pct"),
             "s1_4x4_max_c2_dyn_l2_err_pct": agg.get("env_feature_4x4_c2_max_dyn_l2_err_pct"),
-            "s1_4x4_median_noise_frob_err_pct": agg.get("env_feature_4x4_median_noise_30kx30k_err_pct"),
+            "s1_4x4_median_noise_frob_err_pct": agg.get("env_feature_4x4_median_noise_full_matrix_err_pct", agg.get("env_feature_4x4_median_noise_30kx30k_err_pct")),
             "s1_4x4_max_c2_noise_frob_err_pct": agg.get("env_feature_4x4_c2_max_noise_full_matrix_err_pct"),
             "s1_4x4_median_w_norm_err_pct": agg.get("env_feature_4x4_median_w_norm_l2_err_pct"),
             "s1_4x4_median_w_rms_err_pct": agg.get("env_feature_4x4_median_w_rms_l2_err_pct"),
@@ -74,7 +117,7 @@ def main() -> None:
             "global_c2_cells": agg.get("c2_satisfied_cells_count"),
             "global_c2_median_dyn_l2_err_pct": agg.get("c2_satisfied_median_dyn_l2_err_pct"),
             "global_c2_p95_dyn_l2_err_pct": agg.get("c2_satisfied_p95_dyn_l2_err_pct"),
-            "global_c2_median_noise_frob_err_pct": agg.get("c2_satisfied_median_noise_30kx30k_err_pct"),
+            "global_c2_median_noise_frob_err_pct": agg.get("c2_satisfied_median_noise_full_matrix_err_pct", agg.get("c2_satisfied_median_noise_30kx30k_err_pct")),
             "global_c2_p95_noise_frob_err_pct": agg.get("c2_satisfied_p95_noise_full_matrix_err_pct"),
             "global_c2_median_theta_norm_err_pct": agg.get("c2_satisfied_median_theta_norm_l2_err_pct"),
             "global_c2_median_theta_rms_err_pct": agg.get("c2_satisfied_median_theta_rms_l2_err_pct"),
@@ -82,7 +125,12 @@ def main() -> None:
             "low_dim_matched_gram_median_dyn_err_pct": agg.get("low_dim_matched_gram_median_dyn_err_pct"),
         })
 
+    if not rows or len({r["config_id"] for r in rows}) != len(rows):
+        raise ValueError("Expected unique benchmark configurations")
     rows.sort(key=lambda r: r["config_id"])
+    for row in rows:
+        if not row["lean4_verified"] or not row["coq820_verified"]:
+            raise ValueError(f"Missing verification record for {row['config_id']}")
     args.out_csv.parent.mkdir(parents=True, exist_ok=True)
     with args.out_csv.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
@@ -90,31 +138,38 @@ def main() -> None:
         writer.writerows(rows)
 
     md_lines = [
-        "# Certified Deadly Triad DMFT Showcase Configurations (`V0001`--`V0264`)",
+        "# Deadly Triad DMFT benchmarks",
         "",
-        f"Total certified configurations exported: **{len(rows)}** (104 conditions each, $N = 10{{,}}000 \\times R = 10{{,}}000$ FP64).",
+        f"The table covers **{len(rows)} configurations** and 104 conditions per configuration. "
+        "Every condition uses 10,000 trajectories. S1 through S6 use 10,000 features and S7 varies the feature dimension.",
         "",
-        "Each row links the configuration's 104-condition atlas (`*_all_conditions_atlas.png`: one panel per condition with seven observables, "
-        "solid = 10k-trajectory Micro MC, dashed = Macro DMFT, gray = beyond the quenched Cramer horizon, pink = beyond the Gaussian second-moment pole). "
-        "The [GitHub Releases](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases) include the curve archives. "
-        "Per-suite error medians over all 104 conditions are in "
-        "[`data/v0001_v0264_suite_summary.csv`](../data/v0001_v0264_suite_summary.csv).",
+        "Legacy rows preserve the original measurements. Revised rows use the full parameter mean for matched bases, "
+        "joint state fields for unmatched bases and the unnormalized 1000-step return at discount 0.995. "
+        "Compare errors within a single protocol. An empty window contributes no revised error.",
         "",
-        "| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | Atlas | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 `theta_norm` (%) | S1 `theta_rms` (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |",
-        "| :--- | :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "Each atlas shows the micro average and the macro prediction. The color legend identifies the first comparison cutoff. "
+        "Revised reports give the window, sample count and separate accuracy measurements for every condition. "
+        "See the [suite medians](../data/v0001_v0264_suite_summary.csv) and [curve archives](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases).",
+        "",
+        "| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | Protocol | Atlas | Empty | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 Actor norm P50 (%) | S1 Actor RMS P50 (%) | S1 Target return P50 (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     dir_of = {d.name.split("_", 1)[0]: d.name for d in ex_dirs}
     for r in rows:
         tup = f"`({r['objective']},{r['critic_solver']},{r['behavior_policy']},{r['sampling']},{r['critic_multiplier']},{r['actor_multiplier']})`"
-        c2_d = f"{r['global_c2_median_dyn_l2_err_pct']} / {r['global_c2_p95_dyn_l2_err_pct']}"
-        c2_n = f"{r['global_c2_median_noise_frob_err_pct']} / {r['global_c2_p95_noise_frob_err_pct']}"
         cid = r["config_id"]
-        atlas_rel = f"{dir_of[cid]}/04_compute_and_curves/results/{cid}_all_conditions_atlas.png"
+        base = f"{dir_of[cid]}/04_compute_and_curves/results/{cid}"
+        atlas_rel = f"{base}_all_conditions_atlas.png"
         atlas = f"[104]({atlas_rel})" if (args.examples_dir / atlas_rel).exists() else "-"
+        kind = "legacy" if r["comparison_protocol"] == "legacy" else f"[revised]({base}_comparison.md)"
+        v = {k: ("n/a" if x is None else x) for k, x in r.items()}
+        c2_d = f"{v['global_c2_median_dyn_l2_err_pct']} / {v['global_c2_p95_dyn_l2_err_pct']}"
+        c2_n = f"{v['global_c2_median_noise_frob_err_pct']} / {v['global_c2_p95_noise_frob_err_pct']}"
         md_lines.append(
-            f"| `{cid}` | {tup} | `{r['dmft_route']}` | {atlas} | {r['s1_4x4_median_dyn_l2_err_pct']} | "
-            f"{r['s1_4x4_median_noise_frob_err_pct']} | {r['s1_4x4_median_theta_norm_err_pct']} | "
-            f"{r['s1_4x4_median_theta_rms_err_pct']} | {r['global_c2_cells']} | {c2_d} | {c2_n} |"
+            f"| `{cid}` | {tup} | `{r['dmft_route']}` | {kind} | {atlas} | {v['empty_windows']} | "
+            f"{v['s1_4x4_median_dyn_l2_err_pct']} | {v['s1_4x4_median_noise_frob_err_pct']} | "
+            f"{v['s1_4x4_median_theta_norm_err_pct']} | {v['s1_4x4_median_theta_rms_err_pct']} | "
+            f"{v['s1_4x4_median_return_err_pct']} | {v['global_c2_cells']} | {c2_d} | {c2_n} |"
         )
     md_lines.append("")
     args.out_readme.write_text("\n".join(md_lines), encoding="utf-8")

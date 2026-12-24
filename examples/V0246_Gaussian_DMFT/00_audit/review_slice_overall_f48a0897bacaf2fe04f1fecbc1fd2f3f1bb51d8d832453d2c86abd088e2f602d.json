@@ -1,0 +1,113 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "f48a0897bacaf2fe04f1fecbc1fd2f3f1bb51d8d832453d2c86abd088e2f602d",
+  "review": {
+    "config_id": "V0246",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked source-state k0(s), source-feature contraction, 1/B averaging, and the synchronous critic update."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the vector actor score, old round-start target/behavior pair, and synchronous 0.05 pull; the constant intercept contribution is already carried by the normalized constant-feature component, while the separate scalar offset receives the matching pull."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior tracking of the old target pair at rate 0.10 and initial constant 0.3 with no behavior score."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked fresh p0 starts, the TD residual using the old critic, and that the terminal successor is not carried into the next reset batch."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the frozen policy means, tau = m_mu - m_pi, and R = a - m_pi."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked direct N(m_mu, sigma_mu^2) behavior sampling and the M6 importance ratio written with R and R - tau."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the normalized path law with fresh p0 resets, Z[0]=1, R=tau+sigma_mu xi, the log-rho split, and the synchronous target and scalar maps."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the grouped TD residual, c_w and c_pi scalings, zero behavior-array force, bias term in tau, and delta-constraint signs."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked Fourier current signs, terminal source-state inclusion, the N+2M+2 response measure, and the 2pi factors."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the feature Grams, centered auxiliary Gaussian averaging, negative-half coefficient, and S_eff = J + i S_kin + S_GA."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked that the alpha and beta currents reproduce Step03, and that the grouped S_GA contractions, ordered cross blocks, and Q definitions have the stated factors."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked that substitution H=h, U=u, BQ=sum C_p^{beta,beta} cancels the pair and AC terms and leaves S_GA after kernel symmetry."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the m<=n and m>n support, stationarity derivatives, starred reductions, and kernel-quotient projection."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine maps for Delta and tau, the 2x2 Gaussian completion, conditional force covariance, and the conditional Gaussian update."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the fresh-action importance moments, h and h-2C_tautau integrability conditions, tilted Wick moments, A2 action integral, and Gaussian prefactors."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked bias and charge tracking, the macro mean and covariance updates, the derivative covariance identity, and the Gram-contracted checkpoint trace formula."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked that Steps 01-10, the synchronous map, T reset, D tracking, ordered cross-covariances, and kernel projection assemble consistently."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active sector order, fresh T starts, frozen round-start parameters, direct Gaussian behavior, synchronous D tracking with offsets, and TD force aggregation."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the K_phi, K_psi, K_psi roles, shared source-indexed k0, D tracking rather than a mixture, joint Gaussian rollout, and both policy-difference cross blocks."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the active three-sector Gram and Frobenius checkpoint metrics, transition windows, and summary paths; reproduced the finite-charge overflow, innate-pole omission, and order-dependent NaN aggregation defects."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Let K=J+I and let c have a single entry 1e200 with offset 0. Mathematically c^T(K-J)c=1e400 and the specified norm sqrt(c^T(K-J)c+(sum c+a)^2)=sqrt(2)*1e200 is finite, but the unscaled float64 quadratic overflows to infinity and c.square().sum() also overflows, so a finite input is rejected.",
+        "correction": "For each block set scale=max(abs(c)), evaluate q=(c/scale)^T(gram-1)(c/scale) and its tolerance at unit scale, and combine scale*sqrt(max(0,q)) with c.sum()+a using scale-safe arithmetic; handle scale zero explicitly."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For a row with innate_gauss_pole=True, theoretical_T_max=None, dynamic_c2_cross_t=None, and macro_pole_cross_t=None, the comparison window treats t=0 as an innate pole, but has_finite_window_or_pole never tests innate_gauss_pole and returns False, so that pole cell is omitted from the finite-window-or-pole count and summary.",
+        "correction": "Add `or row[\"innate_gauss_pole\"]` to the returned condition in has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Because only None is excluded, NaN reaches Python max: values [NaN, 5.0] give NaN while [5.0, NaN] give 5.0, so the reported maximum is order-dependent for a nonfinite trajectory instead of consistently rejected or filtered.",
+        "correction": "Filter candidates to finite int or float values before taking max, retaining the no-value fallback, or reject nonfinite entries consistently before aggregation."
+      }
+    ]
+  }
+}

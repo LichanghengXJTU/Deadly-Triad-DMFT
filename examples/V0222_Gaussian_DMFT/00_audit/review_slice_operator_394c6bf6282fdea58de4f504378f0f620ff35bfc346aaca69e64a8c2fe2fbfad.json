@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "394c6bf6282fdea58de4f504378f0f620ff35bfc346aaca69e64a8c2fe2fbfad",
+  "review": {
+    "config_id": "V0222",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The fixed critic multiplier selects k0(s)=1+0.5*model_s(s) at the pre-transition state, and the TD branch sends w0=k0*rho*delta into phi(s) and the value kernel with the sign in M1."
+      },
+      {
+        "unit": "M2",
+        "checked": "The exact actor multiplier is evaluated as f*(s)=exact[s]=m(s)/q(s) at the current state, the score is R/0.8^2, and the vector actor term and synchronous proximal pull match; the displayed separate b_pi map is addressed in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D follows the pure tracking branch, not the behavior==1 mixture: the old policy pair receives beta+=0.1*(theta-beta) and theta+=0.1*(actor+0.05*(beta-theta)), with behavior offset 0.3 and no actor gradient in the tracking term."
+      },
+      {
+        "unit": "M4",
+        "checked": "The TD residual is r+gamma*V(s')-V(s) using the single shared action, successor and reward; the first state is floor(128*initial[0]), and M sampling assigns state=successor so the next batch starts from the previous final successor."
+      },
+      {
+        "unit": "M5",
+        "checked": "The mean fields include b plus linear features, tau is m_mu-m_pi, and R is a-m_pi; CUDA's distances (action-z.pi)/0.8 and action-z.behavior implement R and R-tau consistently."
+      },
+      {
+        "unit": "M6",
+        "checked": "D draws a pure Gaussian behavior action with unit behavior variance and computes rho=(1/0.8)*exp(-R^2/(2*0.8^2)+(a-m_mu)^2/2), which is exactly M6 with sigma_mu=1, sigma_pi=0.8 and R-tau=a-m_mu; no mixture is used."
+      },
+      {
+        "unit": "grid",
+        "checked": "The expansion generates every matrix, archetype, phase and direct cell ID referenced by the contrast lines, preserves global defaults and the overriding S6 eta_y/eta_f and S7 feature_dim_N, macro_kernel_mode and seed values, and all horizon/batch divisibility checks pass."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "An offset has coefficient 1 in m_pi=b_pi+theta_pi^T psi/sqrt(M), so its actor score is R/sigma_pi^2. In the active CUDA branch the bias/offset coordinate gets a nonzero actor contribution 0.1*f*rho*Delta*R/0.64 (beta[0]=0.3 and z.behavior=0.3 force the constant basis coordinate), whereas the displayed b_pi map contains only the proximal term. For any sample with f*rho*Delta*R != 0, the one-step offset update therefore differs by the missing eta_pi*f*rho*Delta*R/sigma_pi^2 term.",
+        "correction": "Append the offset score term: b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B} f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}R_{n,b}/\\sigma_\\pi^2."
+      }
+    ]
+  }
+}

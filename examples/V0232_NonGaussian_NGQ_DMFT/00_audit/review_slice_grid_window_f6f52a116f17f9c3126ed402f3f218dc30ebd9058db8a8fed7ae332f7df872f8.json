@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "f6f52a116f17f9c3126ed402f3f218dc30ebd9058db8a8fed7ae332f7df872f8",
+  "review": {
+    "config_id": "V0232",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recomputed shared checkpoint metrics, update-index n versus transition t=n*batch_B cutoffs (including empty windows and exact-checkpoint crossings), finite/large-value handling, denominators, plot and summary selections, missing and split diagnostics, and separate pole, numerical and empirical-failure criteria."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "raise FloatingPointError(\"Invalid Mellin second moment\")",
+        "contradiction": "_evaluate_cell_pair calls _compute_dynamic_m2_crossing on the entire macro curve before _comparison_window. In a cell whose c2 condition holds at the origin and whose numerical_overflow_t is 15 with batch_B=10, a later curve point at t=20 containing tracked_log_m2=NaN reaches math.isnan and raises. The already-available overflow flag would cap the valid window at t=10 and classify this as NUMERICAL_FAILURE, but the post-failure NaN aborts the run first.",
+        "correction": "Stop the Mellin scan at the finite numerical-overflow cutoff (or treat NaNs beyond the first terminal cutoff as unavailable), while retaining the raise for NaNs before that cutoff."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "For batch_B=10 and numerical_overflow_t=15, _comparison_window already returns curve_cap_t=10, but the shared-checkpoint loop still passes every shared checkpoint, including n=2 at t=20, to _checkpoint_metrics before adding in_window=False. If that post-overflow checkpoint has a nonfinite covariance or mean, _matrix_norm or the covariance-trace check raises FloatingPointError instead of reporting the empty/pre-overflow valid diagnostic and the numerical-failure category.",
+        "correction": "Only evaluate full checkpoint metrics through the last checkpoint before a numerical-overflow cutoff; represent later checkpoints as unavailable and suppress full-horizon averages when the horizon checkpoint was invalidated. Keep evaluation for finite checkpoints after non-numerical theoretical cutoffs if full-horizon diagnostics are required."
+      }
+    ]
+  }
+}

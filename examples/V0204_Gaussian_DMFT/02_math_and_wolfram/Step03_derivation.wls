@@ -1,7 +1,11 @@
-SfourierLHS = ii*hatW*(wNext - wN - cw*k0nb*rhoNb*Deltanb*phiS) + ii*hatThPi*(thPiNext - (1 - etaPi*lam)*thPiN - etaPi*lam*thMuN - cpi*k0nb*rhoNb*Deltanb*Rnb*psiS/sigPi^2) + ii*hatThMu*(thMuNext - etaMu*thPiN - (1 - etaMu)*thMuN) + ii*hatBPi*(bPiNext - (1 - etaPi*lam)*bPiN - etaPi*lam*bMuN) + ii*hatBMu*(bMuNext - etaMu*bPiN - (1 - etaMu)*bMuN) + ii*hatDelta*(Deltanb - rReward - gamma*wN*phiP/Sqrt[Ndim] + wN*phiS/Sqrt[Ndim]) + ii*hatTau*(tauNb - bMuN + bPiN - (thMuN - thPiN)*psiS/Sqrt[Mdim]);
-Skin = ii*hatW*(wNext - wN) + ii*hatThPi*(thPiNext - (1 - etaPi*lam)*thPiN - etaPi*lam*thMuN) + ii*hatThMu*(thMuNext - etaMu*thPiN - (1 - etaMu)*thMuN) + ii*hatBPi*(bPiNext - (1 - etaPi*lam)*bPiN - etaPi*lam*bMuN) + ii*hatBMu*(bMuNext - etaMu*bPiN - (1 - etaMu)*bMuN) + ii*hatDelta*(Deltanb - rReward) + ii*hatTau*(tauNb - bMuN + bPiN);
-Jphi = -ii*cw*k0nb*rhoNb*Deltanb*hatW + ii*hatDelta*wN/Sqrt[Ndim];
-Jphip = -ii*gamma*hatDelta*wN/Sqrt[Ndim];
-Jpsi = -ii*cpi*k0nb*rhoNb*Deltanb*Rnb*hatThPi/sigPi^2 + ii*hatTau*(thPiN - thMuN)/Sqrt[Mdim];
-SfactorRHS = Skin + Jphi*phiS + Jphip*phiP + Jpsi*psiS;
-AssertZero["step03_fourier_current_split", Expand[SfourierLHS - SfactorRHS]];
+cw = etaw/(Bbatch*Sqrt[Ndim]);
+cpi = etap/(Bbatch*Sqrt[Mdim]);
+Ract = tau + sigmu*xi;
+rho = sigmu/sigpi*Exp[-Ract^2/(2*sigpi^2) + xi^2/2];
+SfourierLHS = Xhatw*(wnext - wn - cw*kc*rho*Delta*phis) + Xhatpi*(thetaPiNext - thetaPi - etap*lam*(thetaMu - thetaPi) - cpi*ka*rho*Delta*Ract*psis/sigpi^2) + Xhatmu*(thetaMuNext - thetaMu - etamu*(thetaPi - thetaMu)) + DeltaHat*(Delta - rreward - gamma*wn*phisp/Sqrt[Ndim] + wn*phis/Sqrt[Ndim]) + tauHat*(tau - beta - thetaMu*psis/Sqrt[Mdim] + thetaPi*psis/Sqrt[Mdim]);
+Skin = Xhatw*(wnext - wn) + Xhatpi*(thetaPiNext - thetaPi - etap*lam*(thetaMu - thetaPi)) + Xhatmu*(thetaMuNext - thetaMu - etamu*(thetaPi - thetaMu)) + DeltaHat*(Delta - rreward) + tauHat*(tau - beta);
+Jphi = -cw*kc*rho*Delta*Xhatw + DeltaHat*wn/Sqrt[Ndim];
+Jphip = -gamma*DeltaHat*wn/Sqrt[Ndim];
+Jpsi = -cpi*ka*rho*Delta*Ract*Xhatpi/sigpi^2 + tauHat*(thetaPi - thetaMu)/Sqrt[Mdim];
+SfourierRHS = Skin + Jphi*phis + Jphip*phisp + Jpsi*psis;
+AssertZero["step03_fourier_current_split", Expand[SfourierLHS - SfourierRHS]];

@@ -1,14 +1,52 @@
-&f_n^*(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)},\quad P_{\mu_n}(s'\mid s)=\int\mu_n(a\mid s)P(s'\mid s,a)\,da,\quad q_{\mu_n}(s')=\sum_s q_{\mu_n}(s)P_{\mu_n}(s'\mid s),\\
-&i_n(s)=\frac{(1-\gamma)p_0(s)}{q_{\mu_n}(s)},\quad q_{\mu_n}(s)>0,\quad \text{all evaluated from }(\theta_n^\pi,b_{\pi,n},\theta_n^\mu,b_{\mu,n})\text{ at the start of every outer step }n,\\
-&c_{n,b}=\frac{\eta_w}{B}\,F_{n,b}\,\rho_{n,b}\,\Delta_{n,b},\quad a_{n,b}=\frac{\eta_\pi}{B}\,f_n^*(s_{n,b})\,\rho_{n,b}\,\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2},\\
-&H_{w,n}=\sum_{b=1}^{B}c_{n,b},\quad H_{\pi,n}=\sum_{b=1}^{B}a_{n,b},\quad H_{\mu,n}=0,\\
-&U_{w,n}=\frac{\eta_w}{B}\sum_{b=1}^{B}F_{n,b}\,\rho_{n,b},\quad U_{\pi,n}=\frac{\eta_\pi}{B}\sum_{b=1}^{B}f_n^*(s_{n,b})\,\rho_{n,b},\quad U_{\mu,n}=0,\\
-&Q_{ww,n}=\sum_{b=1}^{B}c_{n,b}^2=\frac{\eta_w^2}{B^2}\sum_{b=1}^{B}F_{n,b}^2\,\rho_{n,b}^2\,\Delta_{n,b}^2,\\
-&Q_{\pi\pi,n}=\sum_{b=1}^{B}a_{n,b}^2=\frac{\eta_\pi^2}{B^2}\sum_{b=1}^{B}\bigl(f_n^*(s_{n,b})\bigr)^2\,\rho_{n,b}^2\,\Delta_{n,b}^2\,\frac{R_{n,b}^2}{\sigma_\pi^4},\\
-&Q_{w\pi,n}=\sum_{b=1}^{B}c_{n,b}\,a_{n,b}=\frac{\eta_w\eta_\pi}{B^2}\sum_{b=1}^{B}F_{n,b}\,f_n^*(s_{n,b})\,\rho_{n,b}^2\,\Delta_{n,b}^2\,\frac{R_{n,b}}{\sigma_\pi^2},\\
-&Q_{\pi\mu,n}=Q_{w\mu,n}=Q_{\mu\mu,n}=0,\quad\text{(no per-sample behavior score; }H_{\mu,n}=U_{\mu,n}=0\text{)},\\
-&\theta_{n+1}^\pi=(1-\eta_\pi\lambda)\theta_n^\pi+\eta_\pi\lambda\theta_n^\mu+\Delta\theta_{n+1}^{\pi,\mathrm{src}},\quad \theta_{n+1}^\mu=\eta_\mu\theta_n^\pi+(1-\eta_\mu)\theta_n^\mu,\\
-&b_{\pi,n+1}=(1-\eta_\pi\lambda)b_{\pi,n}+\eta_\pi\lambda b_{\mu,n},\quad b_{\mu,n+1}=\eta_\mu b_{\pi,n}+(1-\eta_\mu)b_{\mu,n},\quad (b_{\pi,0},b_{\mu,0})=(0,b_\mu),\\
-&\Delta\theta_{n+1}^{\pi,\mathrm{src}}=\frac{\eta_\pi}{B}\sum_{b=1}^{B}f_n^*(s_{n,b})\,\rho_{n,b}\,\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\frac{\psi(s_{n,b})}{\sqrt{M}},\\
-&\text{Behavior D: deterministic rows }(1-\eta_\pi\lambda,\eta_\pi\lambda)\text{ and }(\eta_\mu,1-\eta_\mu)\text{ act once per }n\text{ on both pairs;}\\
-&\text{all batch-}n\text{ charges }H,U,Q\text{ use the pre-update pair; }\Delta\theta_{n+1}^{\pi,\mathrm{src}}\text{ enters the target only outside this map; no per-sample behavior force.}
+&(X_{w,m},X_{\pi,m},X_{\mu,m})=(w_m,\theta_m^{\pi},\theta_m^{\mu})\\
+&(\hat{X}_{w,m},\hat{X}_{\pi,m},\hat{X}_{\mu,m})=(\hat{w}_m,\hat{\theta}_m^{\pi},\hat{\theta}_m^{\mu})\\
+&\mathcal{P}=\{(\kappa,m):\kappa\in\{w,\pi,\mu\},\;0\le m\le L\},\quad i=(\kappa,m),\quad a=(\kappa',m')\in\mathcal{P}\\
+&H_{ij}=X_i\cdot X_j,\quad U_{ai}=\hat{X}_a\cdot X_i,\quad D_{ac}=\hat{X}_a\cdot\hat{X}_c\\
+&H_{ij}=0,\quad U_{ai}=0,\quad D_{ac}=0\quad\text{whenever the ambient-dimension blocks differ}\\
+&\mathcal{I}_\phi=\{(n,r):0\le n<L,\;1\le r\le B+1\},\quad \mathcal{I}_\psi=\{(n,b):0\le n<L,\;1\le b\le B\}\\
+&s_{(n,r)}=s_{n,r},\quad s_{(n,b)}=s_{n,b}\quad((n,r)\in\mathcal{I}_\phi,\ (n,b)\in\mathcal{I}_\psi)\\
+&s_{n,1}\sim p_0\quad\text{(sampling T resets every batch)},\quad s_{n,b+1}=s'_{n,b}\quad(1\le b<B),\quad s_{n,B+1}\equiv s'_{n,B}\\
+&K_\phi(s,t)=\phi(s)^{\top}\phi(t)/N,\quad K_\psi(s,t)=\psi(s)^{\top}\psi(t)/M\quad\text{(finite widths retained)}\\
+&\alpha^{\phi}_{n,r,w}=\frac{1}{\sqrt{N}}\begin{cases}\hat{\Delta}_{n,1},&r=1\\ \hat{\Delta}_{n,r}-\gamma\hat{\Delta}_{n,r-1},&2\le r\le B\\ -\gamma\hat{\Delta}_{n,B},&r=B+1\end{cases}\\
+&\beta^{\phi}_{n,r,w}=\begin{cases}-\frac{\eta_w}{B\sqrt{N}}F_{n,r}\rho_{n,r}\Delta_{n,r},&1\le r\le B\\ 0,&r=B+1\end{cases}\\
+&\alpha^{\psi}_{n,b,\pi}=\frac{\hat{\tau}_{n,b}+\hat{R}_{n,b}}{\sqrt{M}},\quad \alpha^{\psi}_{n,b,\mu}=-\frac{\hat{\tau}_{n,b}}{\sqrt{M}},\quad \beta^{\psi}_{n,b,\mu}=0\\
+&\beta^{\psi}_{n,b,\pi}=-\frac{\eta_\pi}{B\sigma_\pi^2\sqrt{M}}f_n^*(s_{n,b})\rho_{n,b}\Delta_{n,b}R_{n,b}\\
+&\alpha^{z}_{p,i}=0,\quad \beta^{z}_{p,a}=0\quad\text{for unlisted entries},\quad \alpha^{z}_{p,i}(s)=\alpha^{z}_{p,i}\delta_{s,s_p},\quad \beta^{z}_{p,a}(s)=\beta^{z}_{p,a}\delta_{s,s_p}\\
+&J^{(z)}_p(s)=\sum_{i\in\mathcal{P}}\alpha^{z}_{p,i}(s)X_i+\sum_{a\in\mathcal{P}}\beta^{z}_{p,a}(s)\hat{X}_a\\
+&J^{(z)}_p(s)=\delta_{s,s_p}\frac{\mathcal A^z_{n,\nu}}{\sqrt{N_z}},\qquad p=(n,\nu)\in\mathcal I_z\\
+&C^{uv,(z)}_{p,ij}=\sum_{p'\in\mathcal{I}_z}\sum_{s,t}u^{z}_{p,i}(s)K_z(s,t)v^{z}_{p',j}(t),\quad u,v\in\{\alpha,\beta\}\\
+&Q^{\mathrm{traj},(z)}_{ac}=\frac{1}{B}\sum_{p\in\mathcal{I}_z}C^{\beta\beta,(z)}_{p,ac},\quad A:B=\sum_{i,j\in\mathcal{P}}A_{ij}B_{ij}\\
+&\mathcal{G}^{(z)}=-\sum_{p\in\mathcal{I}_z}\left(\frac{1}{2}H:C^{\alpha\alpha,(z)}_p+U:C^{\beta\alpha,(z)}_p\right)-\frac{B}{2}Q^{\mathrm{traj},(z)}:D\\
+&\text{At fixed currents the same }h_z\text{ is used at every visit, including visits in different batches.}\\
+&\mathcal G^{(z)}=-\frac12\sum_{p,p'\in\mathcal I_z}\sum_{s,t}K_z(s,t)J_p^{(z)}(s)^\top J_{p'}^{(z)}(t)\\
+&\exp(\mathrm{i}\mathcal{S}_{\mathrm{GA,path}}^{\mathrm{NGQ}}):=\mathbb E_{h_\phi,h_\psi}\exp\left(\mathrm{i}\sum_{n=0}^{L-1}\mathcal S_{n,h}\right)\\
+&\qquad=\exp\left(\mathrm{i}\sum_{n=0}^{L-1}\mathcal{S}_n^{\mathrm{kin}}+\mathcal{G}^{(\phi)}+\mathcal{G}^{(\psi)}\right)\\
+&G^w_{n,b}=\rho_{n,b}\Delta_{n,b},\quad G^\pi_{n,b}=\rho_{n,b}\Delta_{n,b}R_{n,b}/\sigma_\pi^2,\quad k_{c,n,b}=F_{n,b},\quad k_{a,n,b}=f_n^*(s_{n,b})\\
+&\mathfrak{F}^w_{n,b}=k_{c,n,b}G^w_{n,b},\quad \mathfrak{F}^\pi_{n,b}=k_{a,n,b}G^\pi_{n,b},\quad \mathfrak{F}^\mu_{n,b}=0\\
+&\mathfrak{F}^{w}_{n,b},\mathfrak{F}^{\pi}_{n,b}\text{ contain no }\mathsf{M}_D\text{ tracking term}\\
+&Q^{(1)}_{\kappa\kappa',n}(s,t)=\frac{1}{B}\sum_{b=1}^{B}\mathfrak{F}^{\kappa}_{n,b}\mathfrak{F}^{\kappa'}_{n,b}\delta_{s,s_{n,b}}\delta_{t,s_{n,b}}\\
+&Q^{\mathrm{off}}_{\kappa\kappa',n}(s,t)=\frac{1}{B}\sum_{b\ne b'}\mathfrak{F}^{\kappa}_{n,b}\mathfrak{F}^{\kappa'}_{n,b'}\delta_{s,s_{n,b}}\delta_{t,s_{n,b'}}\\
+&Q_{\kappa\kappa',n}(s,t)=Q^{(1)}_{\kappa\kappa',n}(s,t)+Q^{\mathrm{off}}_{\kappa\kappa',n}(s,t)\\
+&Q_{\mathrm{ww},n}(s,t)=\frac{1}{B}\sum_{b=1}^{B}k_{c,n,b}^{2}(G^{w}_{n,b})^{2}\delta_{s,s_{n,b}}\delta_{t,s_{n,b}}+Q^{\mathrm{off}}_{\mathrm{ww},n}(s,t)\\
+&Q_{\pi\pi,n}(s,t)=\frac{1}{B}\sum_{b=1}^{B}k_{a,n,b}^{2}(G^{\pi}_{n,b})^{2}\delta_{s,s_{n,b}}\delta_{t,s_{n,b}}+Q^{\mathrm{off}}_{\pi\pi,n}(s,t)\\
+&Q_{w\pi,n}(s,t)=\frac{1}{B}\sum_{b=1}^{B}k_{c,n,b}k_{a,n,b}G^{w}_{n,b}G^{\pi}_{n,b}\delta_{s,s_{n,b}}\delta_{t,s_{n,b}}+Q^{\mathrm{off}}_{w\pi,n}(s,t)\\
+&Q_{\pi w,n}(s,t)=Q_{w\pi,n}(t,s),\quad Q_{w\pi,n}(s,t)\text{ need not equal }Q_{w\pi,n}(t,s)\quad\text{in general}\\
+&Q_{w\mu,n}=0,\quad Q_{\pi\mu,n}=0,\quad Q_{\mu\mu,n}=0\\
+&Q_{w\pi,n}(s,t)\ne0\quad\text{may occur because both forces depend on }\rho_{n,b}\Delta_{n,b};\quad Q_{w\pi,n}\text{ keeps distinct pairs and is not symmetrized}\\
+&m_{\pi,n}(s)=b_{\pi,n}+\frac{(\theta_n^{\pi})^{\top}\psi(s)}{\sqrt{M}},\quad m_{\mu,n}(s)=b_{\mu,n}+\frac{(\theta_n^{\mu})^{\top}\psi(s)}{\sqrt{M}}\\
+&\mu_n(a\mid s)=\mathcal{N}(a;m_{\mu,n}(s),\sigma_\mu^2),\quad \pi_n(a\mid s)=\mathcal{N}(a;m_{\pi,n}(s),\sigma_\pi^2)\\
+&\tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b}),\quad a_{n,b}\sim\mu_n(\cdot\mid s_{n,b})\\
+&\rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left[-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right]\\
+&F_{n,1}=i_n(s_{n,1}),\quad F_{n,b+1}=i_n(s'_{n,b})+\gamma\rho_{n,b}F_{n,b}\quad(1\le b<B)\\
+&P_{\mu_n}(s'\mid s)=\int_{\mathbb{R}}\mu_n(a\mid s)P(s'\mid s,a)\,da,\quad q_{\mu_n}=q_{\mu_n}P_{\mu_n},\quad i_n(s)=\frac{(1-\gamma)p_0(s)}{q_{\mu_n}(s)}\\
+&P_{\pi_n}(s'\mid s)=\int_{\mathbb{R}}\pi_n(a\mid s)P(s'\mid s,a)\,da,\quad d_{\pi_n,\gamma}(s)=(1-\gamma)[p_0(I-\gamma P_{\pi_n})^{-1}]_s\\
+&f_n^*(s)=\frac{d_{\pi_n,\gamma}(s)}{q_{\mu_n}(s)},\quad \sum_s q_{\mu_n}(s)=1,\quad p_0(s)=1/S,\quad S=128\\
+&P_{\mu_{n+1}}(s'\mid s)=\int_{\mathbb{R}}\mu_{n+1}(a\mid s)P(s'\mid s,a)\,da,\quad q_{\mu_{n+1}}=q_{\mu_{n+1}}P_{\mu_{n+1}}\\
+&P_{\pi_{n+1}}(s'\mid s)=\int_{\mathbb{R}}\pi_{n+1}(a\mid s)P(s'\mid s,a)\,da,\quad d_{\pi_{n+1},\gamma}(s)=(1-\gamma)[p_0(I-\gamma P_{\pi_{n+1}})^{-1}]_s\\
+&i_{n+1}(s)=\frac{(1-\gamma)p_0(s)}{q_{\mu_{n+1}}(s)},\quad f_{n+1}^*(s)=\frac{d_{\pi_{n+1},\gamma}(s)}{q_{\mu_{n+1}}(s)}\\
+&\mathcal{F}_n=(m_{\pi,n},m_{\mu,n},P_{\mu_n},q_{\mu_n},i_n,f_n^*)\quad\text{pre-update, frozen for }b=1,\ldots,B\\
+&w_{n+1}=w_n+\frac{\eta_w}{B}\sum_{b=1}^{B}\mathfrak{F}^w_{n,b}\frac{\phi(s_{n,b})}{\sqrt{N}},\quad \delta_n^\pi=\frac{\eta_\pi}{B}\sum_{b=1}^{B}\mathfrak{F}^\pi_{n,b}\frac{\psi(s_{n,b})}{\sqrt{M}}\\
+&\mathsf{M}_D=\begin{pmatrix}1-\eta_\pi\lambda&\eta_\pi\lambda\\ \eta_\mu&1-\eta_\mu\end{pmatrix}\\
+&(\theta_{n+1}^{\pi},\theta_{n+1}^{\mu})^{\top}=\mathsf{M}_D(\theta_n^{\pi},\theta_n^{\mu})^{\top}+(\delta_n^\pi,0)^{\top}\\
+&(b_{\pi,n+1},b_{\mu,n+1})^{\top}=\mathsf{M}_D(b_{\pi,n},b_{\mu,n})^{\top},\quad(\theta_0^{\pi},\theta_0^{\mu},b_{\pi,0},b_{\mu,0},b_\mu)=(0,0,0,\delta_m,\delta_m)\\
+&\text{The same pre-update pair enters }\rho_{n,b}\text{ for }1\le b\le B;\quad\mathsf{M}_D\text{ acts once and }\delta_n^\pi\text{ enters only }\theta_{n+1}^{\pi}

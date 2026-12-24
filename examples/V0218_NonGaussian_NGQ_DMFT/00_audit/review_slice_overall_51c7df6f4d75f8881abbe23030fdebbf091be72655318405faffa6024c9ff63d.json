@@ -1,0 +1,132 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "51c7df6f4d75f8881abbe23030fdebbf091be72655318405faffa6024c9ff63d",
+  "review": {
+    "config_id": "V0218",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "With unit critic multiplier and TD, the batch increment is (eta_w/B) sum rho*delta*phi/sqrt(N), accumulated from pre-update values."
+      },
+      {
+        "unit": "M2",
+        "checked": "The trace-multiplied actor increment uses pre-update F, the R/sigma_pi^2 score, psi/sqrt(M), and the old theta_mu-theta_pi pull together with its offset tracking."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D tracks theta_mu and b_mu toward the old theta_pi and b_pi with eta_mu=0.10, initial b_pi=0, and b_mu=delta_m=0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "The trace starts at F_{0,1}=i_0(s_{0,1}), recurses as i_n(s')+gamma*rho*F, and hands F_{n+1,1}=F_{n,B+1} to the next batch without reinitialization."
+      },
+      {
+        "unit": "M5",
+        "checked": "One shared transition supplies r, the sampled behavior action and successor, while Delta uses the pre-update values at s and s' and the successor is carried forward."
+      },
+      {
+        "unit": "M6",
+        "checked": "Pre-update policy means give tau=m_mu-m_pi and R=a-m_pi=tau+sigma_mu*xi, with xi standard normal under behavior sampling."
+      },
+      {
+        "unit": "M7",
+        "checked": "The Gaussian log ratio is log(sigma_mu/sigma_pi)-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2), including the correct prefactor and exponent signs."
+      },
+      {
+        "unit": "M8",
+        "checked": "For objective J, i_n(s)=(1-gamma)*(1/128)/q_mu_n(s), q is stationary under the current action-marginalized behavior kernel, and the successor state is handed over."
+      },
+      {
+        "unit": "Step01",
+        "checked": "The initial state, row-stochastic behavior kernel, mass conservation, trace and state handoff, interest definition, block update matrix, and Z[0]=1 are consistent."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the tau, Delta, F and parameter constraints, q and interest rebuilding, kc=1 and ka=F multipliers, and the pre-update behavior-D timing."
+      },
+      {
+        "unit": "Step03",
+        "checked": "The score residual, J_phi and J_phi-prime Fourier currents, J_psi actor current, signs, square-root and gamma factors, and trace and state indices agree with the kinetic decomposition."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Centered role-separated Gaussian Gram fields produce exp(-(Q_phi+Q_psi)/2), with visited and successor currents retained and the required N, M, B and F factors present."
+      },
+      {
+        "unit": "Step05",
+        "checked": "The fixed-mark forces, zero behavior-parameter force, same-sample and cross-sample F products, ordered Q blocks, tracking matrix, offsets, kernel and handoffs match."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Symmetry of K_z exchanges the alpha-beta and beta-alpha sums, and the B and one-half factors cancel the multipliers to leave -1/2 sum K_z*J_p^T*J_p-prime."
+      },
+      {
+        "unit": "Step07",
+        "checked": "The causal support conditions zero the required U and Lambda_U products, and the finite-Gram charge updates, retained offsets, and kernel quotient are consistent."
+      },
+      {
+        "unit": "Step08",
+        "checked": "The unequal two-by-two H inverse and completion, Gaussian characteristic function, singular-mode drop, full L covariance update with both cross terms, pushforward and trace handoff agree."
+      },
+      {
+        "unit": "Step09",
+        "checked": "The ratio completion, 9/32 and 25/18 identity, finite d and h bounds, h>0 versus h<=0 second-moment split, density normalization and divergence criterion are correct."
+      },
+      {
+        "unit": "Step10",
+        "checked": "At fixed pre-reweighting weights z'=z+Delta_z gives the stated mean and covariance Sigma_zz+C+C^T+Sigma_DeltaDelta, with observed-state and F endpoint increments and full-map L-I."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Quantile attenuation, weighted Bessel divisor 1-sum(w^2), N*V_cc scaling, weighted-mean telescoping, rate thresholds, Gram covariance blocks and the Frobenius norm identity agree."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The master chain retains Steps 01-11 with pre-batch timing, D tracking separate from random forces, ordered cross terms, and the final Gram, quantile, Bessel and Frobenius statements."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The reported implementation keeps the V0218 sector roles, unit critic and trace actor multipliers, sequential state and F handoff, pre-batch tracking, and separates nonfinite failure from finite split breakdown."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The NGQ route transports particles without observation weights, uses R only for quantile weights and moments, retains both policy cross blocks, applies weighted Bessel covariance, and carries bias offsets and Gram field moments."
+      },
+      {
+        "unit": "grid",
+        "checked": "The grid expansion and override checks are consistent, but tracing the diagnostic window flow reproduces the four grid-runner implementation defects listed below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "last_common_t, curve_cap_t, cap_reason = _comparison_window(cell, mic_res, mac_res)",
+        "contradiction": "With batch_B=10, horizon 1000, and tracked_log_m2 first reaching 0 at t=30, _compute_dynamic_m2_crossing returns dyn_c2_cross_t=30, but _comparison_window never receives it. The returned cap is therefore 1000 instead of 20, and checkpoints at and after the crossing are marked in-window even though the cell is classified DYNAMIC_C2_CROSSING_SUPERCRIT and the window rule excludes the failing batch.",
+        "correction": "Pass dyn_c2_cross_t into _comparison_window and append (max(0, math.ceil(dyn_c2_cross_t / batch) - 1) * batch, dyn_c2_cross_t, 'dynamic_c2') to the bounds before the last-common bound."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "If a numerical overflow is recorded at t=5 with batch_B=10, the cap is 0, but a shared checkpoint at t=10 containing the post-overflow nonfinite Vc or mean is still passed to _checkpoint_metrics before its in_window status is tested. _matrix_norm or _state_norm then raises, preventing the already-classified NUMERICAL_FAILURE cell from producing a row.",
+        "correction": "For t greater than curve_cap_t, skip that diagnostic or catch FloatingPointError and record its fields as missing, while retaining the raise for an in-window nonfinite checkpoint."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "norm_order_ratio is initialized to 1.0 and updated only when valid_pairs is nonempty. If curve_cap_t>0 and every common point lacks both w_norm and theta_norm, valid_pairs is empty but the emitted ratio is 1.0, falsely indicating perfect order agreement and entering the summary maximum, while curve_l2_rel_err_pct correctly returns None.",
+        "correction": "Track whether any valid norm pair was observed and emit None for valid_window_norm_order_ratio when that count is zero; report 1.0 only after observed pairs actually produce a ratio of 1.0."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "and all(row.get(\"return_evaluated\", False)",
+        "contradiction": "The optional return_evaluated flag has inconsistent defaults: curve_l2_rel_err_pct and the contrast plot use True while paired_returns uses False. With finite return_pi and return_mu but an omitted flag, the curve includes the pair whereas paired_returns excludes it, giving valid_return_count=0, final_return_n=None, and a no_return_in_window count despite present return data.",
+        "correction": "Use one convention consistently: replace False here with True to match the curve and plot, or explicitly set return_evaluated on every curve row."
+      }
+    ]
+  }
+}

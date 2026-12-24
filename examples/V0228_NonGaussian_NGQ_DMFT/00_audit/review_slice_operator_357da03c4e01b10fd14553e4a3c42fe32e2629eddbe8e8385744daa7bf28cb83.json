@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "357da03c4e01b10fd14553e4a3c42fe32e2629eddbe8e8385744daa7bf28cb83",
+  "review": {
+    "config_id": "V0228",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "TD critic update applies exact f*(s)=m(s)/q(s) at the pre-update state with current φ(s), ρ, and Δ=r+γV(s′)-V(s); w and the state-value projection update synchronously."
+      },
+      {
+        "unit": "M2",
+        "checked": "The actor vector term uses pre-update trace F, ρ, Δ, and score R/σπ² with the old θμ in the proximal pull, but the target-offset equation omits the corresponding actor-gradient term (see finding)."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior vector and offset move toward the old target pair at rate ημ, and CUDA captures old_pi and old_mu before either policy field is changed."
+      },
+      {
+        "unit": "M4",
+        "checked": "The trace starts at i0(s0), recurses as i_n(s′)+γρF, and carries F_{n,B+1} to F_{n+1,1}; the active M branch preserves this trace between transitions."
+      },
+      {
+        "unit": "M5",
+        "checked": "One action draw generates the shared reward and successor used by all active sectors, while Δ uses the pre-update critic value; the continuing successor is carried to the next step."
+      },
+      {
+        "unit": "M6",
+        "checked": "The Gaussian means use b+θᵀψ/√M, τ=mμ-mπ, and R=a-mπ; CUDA's behavior and target residuals use the same sign and mean gap."
+      },
+      {
+        "unit": "M7",
+        "checked": "The ratio is π/μ=σμ/σπ exp[-R²/(2σπ²)+(R-τ)²/(2σμ²)], and D follows the pure tracking Gaussian branch rather than the mixture branch."
+      },
+      {
+        "unit": "M8",
+        "checked": "Interest is (1-γ)/(128 q(s)), the behavior kernel is marginalized over the D Gaussian action law, the first state is uniform, and the final state carries into the next batch."
+      },
+      {
+        "unit": "grid",
+        "checked": "The v2 suites expand to 104 unique cells, preserve N_dim/R_traj/Q_particles separately, apply S6 eta and S7 dimension/mode/seed overrides, match all contrast-line IDs, and pass the 1000-divisible-by-batch_B check."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "By M6, mπ=bπ+θπᵀψ/√M, so the same actor scalar c_{n,b}=F_{n,b}ρ_{n,b}Δ_{n,b}R_{n,b}/σπ² has derivatives cψ/√M with respect to θπ and c with respect to bπ. M2 updates θπ by ηπ/B times cψ/√M but gives bπ no actor contribution. For B=1, c≠0, and bμ,n=bπ,n, the displayed update leaves bπ unchanged while the policy-parameter gradient should change the mean through the bias, contradicting the H_theta score update for the full Gaussian mean.",
+        "correction": "Replace it with b_{π,n+1}=b_{π,n}+(η_π/B)Σ_{b=1}^{B}F_{n,b}ρ_{n,b}Δ_{n,b}(R_{n,b}/σ_π²)+η_πλ(b_{\\mu,n}-b_{\\pi,n})."
+      }
+    ]
+  }
+}

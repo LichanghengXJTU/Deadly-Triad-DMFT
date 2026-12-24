@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "a22d01ed739ef02a75039d353d69b140a2a14b41d77e4c08e99d38996e6695bd",
+  "review": {
+    "config_id": "V0251",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Catalog routes V0251 to J/TD/D/T with exact critic and fixed actor multipliers, and the TD kernel applies z.exact[s]=[(1-gamma)p0^T(I-gamma P_pi)^-1]_s/q(s) to rho*delta at the current state."
+      },
+      {
+        "unit": "M2",
+        "checked": "The current-state score k0(s)*rho*delta*R/sigma_pi^2 and pull lambda(beta-theta) match the map, but the separate b_pi update omits the bias score contribution that CUDA accumulates at coordinate 0."
+      },
+      {
+        "unit": "M3",
+        "checked": "The behavior parameters use the old pair and update as theta_mu^+=(1-0.10)theta_mu+0.10 theta_pi, with initial offset 0.3 matching b_mu,0 and no actor-policy mixture in D."
+      },
+      {
+        "unit": "M4",
+        "checked": "Every T batch draws fresh path starts from initial[n*paths+j], uses one shared reward and successor in delta=r+gamma V(s')-V(s), and the next batch restarts from the next initial slice without carrying state."
+      },
+      {
+        "unit": "M5",
+        "checked": "The target and behavior means are the psi projections of theta and beta, with the offset carried in the constant coordinate, and R=action-m_pi and tau=m_mu-m_pi have the stated signs."
+      },
+      {
+        "unit": "M6",
+        "checked": "For D the code samples N(m_mu,1) and uses the pure-likelihood ratio sigma_mu/sigma_pi*exp[-R^2/(2 sigma_pi^2)+(a-m_mu)^2/(2 sigma_mu^2)]; the mixture branch is restricted to behavior==1."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells preserves raw E3+/E3- environment names while slugging IDs, carries all cell overrides for N, seeds, kernel mode, learning rates, gamma, sigmas, B and delta_m, resolves every contrast cell ID, and passes the 1000/B divisibility check."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "In the first batch theta=0, beta[0]=0.3 supplies the state-independent behavior offset, and w=0. For a reachable env0 transition with action different from the target mean, R is nonzero and reward=exp(-(action-model_s(s))^2/2)>0, hence delta>0 and rho is finite positive. CUDA accumulates actor=k0*rho*delta*R/0.64 at the source state and, in the j=0 parameter reduction, multiplies it by the constant feature coordinate, so the bias receives eta_pi/B times the summed k0*rho*delta*R/0.64. The quoted b_pi map receives only eta_pi*lambda*(b_mu-b_pi); the score difference is nonzero.",
+        "correction": "Replace the bias update by b_{\\pi,n+1}=b_{\\pi,n}+(\\eta_\\pi/B)\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}R_{n,b}/\\sigma_\\pi^2+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})."
+      }
+    ]
+  }
+}

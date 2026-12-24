@@ -1,0 +1,125 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "cc7cbe63efbf241a79480db0fa029d7e578c487fe9774d818a3fc905d7c2903b",
+  "review": {
+    "config_id": "V0231",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the active J/TD/trace sector: F_t rho delta drives w with no TD successor term in the critic update, matching M1."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor score R/sigma_pi^2, fixed k0(s), and the synchronous proximal pull from the old theta_mu and b_mu values; signs and timing match M2."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D tracking of the old target policy, with target bias initially 0, behavior bias initially 0.3, and one simultaneous old-pair map."
+      },
+      {
+        "unit": "M4",
+        "checked": "Traced F0=i0(s0), F'=i_n(s')+gamma rho F sequentially within each batch and F_{n,B+1} to F_{n+1,1} at batch handoff."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked one shared sampled action, reward and successor, and the pre-update residual r+gamma w dot v_phi(s')-w dot v_phi(s)."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked tau=m_mu-m_pi and R=a-m_pi=tau+sigma_mu xi under behavior D, including the unique behavior-target gap."
+      },
+      {
+        "unit": "M7",
+        "checked": "Verified the single-Gaussian ratio sigma_mu/sigma_pi and exponent in both the R and tau+sigma_mu xi parameterizations."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked i_n=(1-gamma)p0/q_mu_n with p0=1/128 and continued state sampling even when the adaptive marginal differs from the current stationary q."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Verified row-stochastic continuation, stationary normalization, the interest definition, F and Delta recursions, and the pre-update path constraints."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked U signs and synchronous tilde updates, the F-square identity, all Fourier delta constraints and counts, and the force factorization."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the kinetic/feature split, current and successor projections, and scalings; the alternate R=a-m_mu+tau equals a-m_pi."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the phi/psi currents, symmetric Gram quadratic S_GA=-(Q_phi+Q_psi)/2, Gaussian characteristic factor, and retained role Grams."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked normalized projections, H/g decomposition, causal U=0 for n<=m, ordered Q_ww/Q_pipi/Q_wpi, zero direct behavior force, and L updates."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Recomputed the alpha/beta coefficients, both cross-term orders, pair/AC/trajectory constraints, and the -1/2 full quadratic form identity."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked saddle H, U and BQ relations, the m<=n versus m>n splits, the Lambda_Q=D relation, and the block-kernel statements."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked charge updates, F/state handoff, the positive-definite 2x2 Gaussian completion, zero direct mu covariance, and conditional mass conservation."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Verified the Gaussian completions, canonical 9/32 identity, d and h domains, second-moment expression and bounds, and normalized density integral."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the synchronous L and source updates, observation handoff, weighted mean and covariance with both cross terms, and the conditional raw-moment relation."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked quantile weights, Bessel-normalized covariance, P=N V_c, and the parameter/field covariance Frobenius identity for unequal feature widths."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Verified the conjunction of Steps 01-11 preserves the old policy pair, trace and state handoff, centered cross terms, and rectangular Gram projection identity."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported active TD/D/M path: frozen pre-batch fields, pre-update trace and multipliers, shared transitions, correct state/F handoff, and simultaneous sector updates."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked Q/R separation, behavior tracking, trace and state transport, and quantile/Bessel observables against Step11; the per-row overflow contraction remains as reported below."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked checkpoint and transition conventions, window cutoffs, and scaled isolated-point evaluation; two post-cutoff nonfinite handling paths remain as reported below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "norms = scale * squared.clamp_min(0.0).sqrt()",
+        "contradiction": "A finite row can have c_pi^T K_psi c_pi just above DBL_MAX^2, so its physical norm is slightly above DBL_MAX, while its Cramer weight is about 1e-312 from a finite trace outlier near 6e153. Its weighted norm contribution is about 1.8e-4 and weighted outer-product entries are about 1e304, both finite. With the row scale near 2^1023, the displayed multiplication first creates +Inf, so the weighted sum and the theta RMS fallback become Inf/NaN and numerical_overflow_t is set instead of retaining the finite half-split diagnostic.",
+        "correction": "Carry each row's power-of-two scale through weighting: form weighted sums without materializing scale_i times its scaled norm, use a common power-of-two rescaling and zero-weight masking for RMS and covariance, and only then classify the checkpoint."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if math.isnan(log_m2):",
+        "contradiction": "Take c2_satisfied_at_origin=true with no innate pole, batch_B=10, numerical_overflow_t=15, and macro checkpoints at t=0,10,20 with tracked_log_m2 NaN at t=20. The eligible window ends at t=10 and the regime is NUMERICAL_FAILURE, but scanning the full tracked-moment curve first reaches the post-cutoff NaN at t=20 and raises FloatingPointError before cutoff classification or windowing.",
+        "correction": "Skip or stop the tracked-moment scan at and beyond the recorded numerical-failure cutoff, classify the failure first, and retain an error only for a nonfinite eligible pre-failure point."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=15, the comparison window ends at t=10, but evaluating every shared checkpoint also calls _checkpoint_metrics for t=20. If that out-of-window checkpoint has NaN or Inf in cbar, ubar, Vc, or Vu, _state_norm or _matrix_norm raises, so the recorded numerical failure cannot be classified or summarized.",
+        "correction": "Screen checkpoints before metric evaluation: mark nonfinite checkpoints outside the eligible window or after the failure cutoff unavailable without calling _checkpoint_metrics, while still raising for nonfinite eligible checkpoints and retaining finite full-horizon fields."
+      }
+    ]
+  }
+}

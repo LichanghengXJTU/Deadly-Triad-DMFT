@@ -1,0 +1,27 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "c8d803c5ba40ba3933923f5ad5aa62572d820da5f05f8bd6acfd44cdb7bc5f16",
+  "review": {
+    "config_id": "V0257",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Traced active sectors w/theta_pi/theta_mu with phi/psi/psi Grams, TD and trace/exact forces, synchronous D tracking of old theta, fresh T resets, unweighted nonlinear norms and returns, and R-1 checkpoint covariance into diagnostics."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Traced NGQ particle count Q versus quenched R, equal-weight transport versus weighted observations, critic Gram quantile and Bessel correction into physical Vc, T reset, D tracking, return averaging, and grid checkpoint comparison."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if any(isinstance(x, float) and not math.isfinite(x) for x in pt.values()):",
+        "contradiction": "In the active NGQ D/T trace route, take h=D_2 in (0,1], for example h=1e-3, and one finite theta_pi coefficient whose policy gap is about 1e153. With Q>=25600 and an ordinary Cramer weight about 1/Q, the weighted gap variance is about 1e301 and remains finite, as do z_q, Vc and Vu; however the tracked Gaussian reference term evaluates 1e306/1e-3=1e309, so tracked_log_m2 becomes +inf. This generic finite check then sets numerical_overflow_t and breaks before appending the point or setting gaussian_reference_pole_t, even though the transported state is finite and 2*max_gap_var>=h already identifies the Gaussian reference pole. The code therefore conflates an unrepresentable reference exponential moment with a nonfinite NGQ particle event and stops a valid NGQ continuation.",
+        "correction": "Do not invalidate the point merely because tracked_log_m2 is +inf (or saturate that diagnostic at DBL_MAX); set gaussian_reference_pole_t from 2*max_gap_var>=D_2 and continue NGQ transport, reserving numerical_overflow_t for nonfinite particle or physical observable quantities and for NaN tracked moments."
+      }
+    ]
+  }
+}

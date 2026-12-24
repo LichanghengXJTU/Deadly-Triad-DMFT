@@ -1,0 +1,138 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "4552fea4801813b502e38958eae780a0b47f1976278ef0053b6c7355dede77b8",
+  "review": {
+    "config_id": "V0249",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the fixed state multiplier k0(s)=1+x_s/2 and the batch-averaged critic force w^+ = w + eta_w/B sum rho*Delta*k0*phi/sqrt(N)."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor score R/sigma_pi^2*f_eta*psi/sqrt(M) and the tracking-only scalar b_pi recursion; the constant feature coordinate carries the actor intercept score, so the scalar tracking update is not missing a required force."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked D tracking: theta_mu and b_mu use eta_mu=0.10, lambda=0.05, initial b_mu=0.3, and no mixture branch."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the eta force i+gamma*rho*f_eta(s)-f_eta(s') times psi(s') and the baseline 1; initializing a constant feature coefficient to 1 instead of carrying an explicit 1 is the same coordinate shift."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked Delta=r+gamma*w^T*phi(s')/sqrt(N)-w^T*phi(s)/sqrt(N), initial p0=1/S, sequential transitions, and reset at each batch start."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked m_pi, m_mu, tau=m_mu-m_pi, R=a-m_pi=tau+sigma_mu*xi, including the separate tracking biases and the normalized constant feature."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked rho=(sigma_mu/sigma_pi)*exp(-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2)), including its normalizer and sign."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the state X_n, scalar bias clocks, bridge law, stationary q_mu versus finite-horizon nu, total first and second forces, and synchronous update."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked c_w, c_pi, c_eta, F_w, F_pi, F_eta, the Delta, tau, and f_eta delta constraints, and the parameter residual definitions."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the local Fourier split and signs of all feature currents for Delta, tau, current/successor f_eta, plus the 2*pi factors and 4*B*L auxiliary conjugate measures."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the normalized feature Gram K_z, constant coordinate, path bridge probabilities, and the Gaussian-field average yielding S_GA under the stated closure."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked expansion of S_GA into C^{alpha alpha}, C^{beta alpha}, and ordered C^{beta beta} contractions and the B factor in Q^{traj}."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the B-scaled dualization H,U,Q, the cancellation yielding S_GA, and agreement between ordered Q blocks and the pair/AC/trajectory decomposition."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the saddle variations, complementary causality support for U and Lambda_U, vanishing S_pair, and role Gram factorization modulo kernel."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the pre-transition affine pair (Delta,tau), covariance C_n, quadratic completion with chi, conditional HST covariance versus unconditional Cov(G), and the V_n recursion."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked E_xi[rho]=1, E_xi[rho*R]=0, the rho^2 finiteness boundary h>0 and v_s<h/2, the tilted Gaussian moments including the fourth moment, and the rho^2 force integral."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked exact charge-dynamics conversion, q_mu tangent equation, J_n response, A_n, covariance propagation P_{n+1}, and the Gram-Frobenius norm identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the reported tracking, visit/projection indices, successor eta draws, full cross-covariance blocks, and assembly theorem against Steps 08-10; no inconsistent index or orientation was reproduced."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported D tracking, sector order, eta constant-coordinate shift, B-averaged forces, and strict transition boundaries; the proposed missing-bias and baseline-one mismatches do not survive the constant-feature representation."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported Gaussian first and mixed second moments, synchronized tracking, D covariance with both cross orientations, and in-window finite failure split."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the grid norm, paired-comparison defaults, checkpoint windowing, pole predicate, and split-maximum logic; six reachable edge-case contradictions in remote_grid_runner.py are reproduced below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Take K=1*1^T+I, c=(t,-t,0,...), and t=1e200. Then sum(c)=0 and ||U^T c||_2=sqrt(2)*t is representable, but gram-1.0=I and the torch contraction forms 2*t^2=2e400, overflows to inf, and makes _state_norm raise even though the exact norm is finite.",
+        "correction": "Scale c by s=max(abs(c)) before the Gram contraction, compute the scaled quadratic, and combine s*sqrt(max(q,0)) with sum(c)+a using math.hypot."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If curve_cap_t>0 but every paired point has a missing w_norm or theta_norm, valid_pairs is never appended and this initialization remains; the row nevertheless emits valid_window_norm_order_ratio=1.0 with no compared pairs.",
+        "correction": "Initialize the emitted ratio to None and set it only after at least one finite paired comparison exists."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "A finite return_pi/return_mu record that omits the optional return_evaluated flag is treated as evaluated by the return-curve error and contrast plot but as unevaluated by paired_returns; it can therefore enter the curve while valid_return_count=0 and final_return_n=None.",
+        "correction": "Use row.get(\"return_evaluated\", True) in paired_returns so all return-selection paths share the same default."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and a first-batch failure setting curve_cap_t=0, checkpoint n=1 is outside the eligible window but still contains NaN; because _checkpoint_metrics is called before the in-window filter, a norm routine raises instead of recording the numerical-failure boundary.",
+        "correction": "Detect nonfinite checkpoint tensors before evaluating metrics and emit an out-of-window placeholder when t>curve_cap_t; keep strict failure only inside the eligible window."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and no dynamic or macro pole has window end 0 and is classified as INNATE_NARROW_MU_POLE, yet has_finite_window_or_pole returns False because innate_gauss_pole is not tested; the cell is omitted from pole aggregate subsets.",
+        "correction": "Add or bool(row.get(\"innate_gauss_pole\", False)) to the returned finite-window-or-pole predicate."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Python max retains a NaN if it appears first because later finite values do not compare greater, while a NaN after a finite value is ignored. Thus half_split_cov_discrepancy_pct=NaN at one curve point can erase all finite split diagnostics depending only on point order.",
+        "correction": "Filter with both v is not None and math.isfinite(v) before taking max."
+      }
+    ]
+  }
+}

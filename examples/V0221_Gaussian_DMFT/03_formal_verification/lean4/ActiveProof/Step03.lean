@@ -1,31 +1,69 @@
 import DMFTFoundations
-
 noncomputable section
-
 namespace V0221Cert
-
 open DMFTFoundations
 
+theorem Step03_join (l k f x y z : ℝ) (a : l=k+f) (b : x=y+z) :
+    l+x = (k+y)+(f+z) := by rw [a,b]; ring
+
+theorem Step03_addKin (l k f x y : ℝ) (a : l=k+f) (b : x=y) :
+    l+x = (k+y)+f := by rw [a,b]; ring
+
+theorem Step03_splitSum (d : ℕ) (x y z : Vec) (h : ∀ i, i < d → x i = y i + z i) :
+    sumN d x = sumN d y + sumN d z := by
+  rw [← sumN_plus]
+  exact sumN_ext d _ _ h
+
+-- V0221 / D / M, critic fixed, actor fixed. Indices n and b start at zero.
+-- Take the coefficient of the common Fourier factor. External sources including the terminal term are separate.
 theorem v0221_step03_multi_iteration_fourier_split
-    (L N M B : ℕ) (gamma b_mu cw cpi cmu : ℝ)
-    (phi psi : ℕ → ℕ → Vec) (w_R : Vec)
-    (X_path Xhat_path J_path : ℕ → Param3)
-    (aux_path : ℕ → AuxFieldsB)
-    (s_of s_next_of : ℕ → ℕ → ℕ) :
-    sumN L (fun n =>
-      S_fourier_step_LHS N M B gamma b_mu cw cpi cmu
-        (phi n) (psi n) w_R (X_path n) (X_path (n + 1))
-        (Xhat_path n) (J_path n) (aux_path n)
-        (s_of n) (s_next_of n)) =
-    sumN L (fun n =>
-      S_kin_src_aux_step N M B b_mu
-        (X_path n) (X_path (n + 1)) (Xhat_path n)
-        (J_path n) (aux_path n)) +
-    sumN L (fun n =>
-      S_feature_linear_step N M B gamma cw cpi cmu
-        (phi n) (psi n) w_R (X_path n) (Xhat_path n)
-        (aux_path n) (s_of n) (s_next_of n)) := by
-  exact eq07b_multi_iteration_fourier_split L N M B gamma b_mu cw cpi cmu
-    phi psi w_R X_path Xhat_path J_path aux_path s_of s_next_of
+    (L N M B : ℕ)
+    (gamma sigPi etaW etaPi etaMu lam : ℝ)
+    (X Xhat : ℕ → Param3)
+    (phi psi : ℕ → ℕ → Vec)
+    (cur nxt : ℕ → ℕ → ℕ)
+    (bPi bMu : Vec)
+    (sampleReward deltaVal tauVal rho rAct delHat tauHat : Mat)
+    (xState : Vec) :
+    let cw := etaW / ((B : ℝ) * Real.sqrt (N : ℝ));
+    let cpi := etaPi / ((B : ℝ) * Real.sqrt (M : ℝ));
+    let aux := fun (n : ℕ) => (
+      ⟨(deltaVal n),
+      (tauVal n),
+      (delHat n),
+      (tauHat n),
+      (fun b => (1+xState (cur n b)/2) * rho n b * deltaVal n b),
+      (fun b => (1+xState (cur n b)/2) * rho n b * deltaVal n b * rAct n b / (sigPi ^ 2)),
+      (fun _ => 0)⟩ : AuxFieldsB);
+    (sumN L (fun n => S_fourier_step_LHS N M B gamma 0 cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (X (n+1)) (Xhat n) (zero_sources n) (aux n) (cur n) (nxt n))
+    + sumN L (fun n => sumN M (fun j =>
+        -((Xhat n).p_pi j * (etaPi * lam * ((X n).p_mu j - (X n).p_pi j)))
+        - (Xhat n).p_mu j * (etaMu * ((X n).p_pi j - (X n).p_mu j))))
+    + sumN L (fun n => sumN B (fun b =>
+        -(delHat n b * sampleReward n b) - tauHat n b * (bMu n - bPi n)))) =
+    (sumN L (fun n => S_kin_src_aux_step N M B 0 (X n) (X (n+1)) (Xhat n) (zero_sources n) (aux n))
+    + sumN L (fun n => sumN M (fun j =>
+        etaPi * lam * (Xhat n).p_pi j * ((X n).p_pi j - (X n).p_mu j)
+        + etaMu * (Xhat n).p_mu j * ((X n).p_mu j - (X n).p_pi j)))
+    + sumN L (fun n => sumN B (fun b =>
+        tauHat n b * bPi n - tauHat n b * bMu n - sampleReward n b * delHat n b))) +
+    (sumN L (fun n => S_feature_linear_step N M B gamma cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (Xhat n) (aux n) (cur n) (nxt n))) := by
+  dsimp only
+  apply Step03_addKin
+  apply Step03_addKin
+  · apply eq07b_multi_iteration_fourier_split
+  · apply sumN_ext
+    intro n _
+    apply sumN_ext
+    intro j _
+    ring
+  · apply sumN_ext
+    intro n _
+    apply sumN_ext
+    intro b _
+    ring
 
 end V0221Cert
+end

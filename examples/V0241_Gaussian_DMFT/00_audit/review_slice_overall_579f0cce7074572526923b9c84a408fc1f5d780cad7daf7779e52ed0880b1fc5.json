@@ -1,0 +1,106 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "579f0cce7074572526923b9c84a408fc1f5d780cad7daf7779e52ed0880b1fc5",
+  "review": {
+    "config_id": "V0241",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the unit critic multiplier, current-state phi feature, TD residual, and synchronous batch average; M1 is consistent with the active scope."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the Gaussian actor score, frozen k0(s), and old-pair proximal pull; the active bias coordinate receives an actor-score term omitted from M2, as reported."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior-D tracking with old policy pairs, the 0.3 initial behavior offset, and matching offset tracking; M3 is consistent."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the 1/128 rollout-start law, within-batch state chaining, shared reward and successor, and gamma-discounted TD residual; M4 is consistent."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked both affine policy means, the signed mean gap tau, and R=a-m_pi using pre-round parameters; M5 is consistent."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the sigma_pi and sigma_mu Gaussian ratio, R and R-tau placement, and mean-gap cross term; M6 is consistent."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked zero-source normalization, Gaussian importance-ratio expansion, separation of q from reset path marginals, and bridge weights; no contradiction found."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked TD and tau constraints, critic and actor force scalings, synchronized D_mu maps, and state-measure normalization; no contradiction found."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Fourier variables, constraint signs, three feature-current decompositions, and occurrence sums; no contradiction found."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the Gram covariance representation, shared-state contractions, and the -1/2 factor from iS_GA=-Q_GA/2; no contradiction found."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the alpha and beta coefficients, support deltas, N and M widths, symmetric cross blocks, and B factors in the quadratic split; no contradiction found."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the double-visit kernels, B-scaled beta-beta cancellation, and matching three-part identities reducing to minus one half of Q_GA; no contradiction found."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked complementary causal response supports, pure-response zeros, Gram reduction, saddle equations, and both residuals; no contradiction found."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the fixed-edge Gaussian pushforward, singular-C caveat, reset-sampling covariance decomposition, and synchronous charge transition; no contradiction found."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the reweighted Gaussian moments, h and v_s finiteness thresholds, force-action A2 law, and both divergence branches; no contradiction found."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked charge dynamics, conditional centering, D=NC_XG-P_nJ_n^T, the exact covariance recurrence, policy derivative score terms, and unequal Gram-Frobenius identities; no contradiction found."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the master chains against the Step01-Step10 mappings, tracked covariance terms, stationary responses, and projected Gram identities; no reproducible contradiction found."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported active T/D/TD path, fresh starts, frozen round fields, current-state k0(s), synchronous D behavior, ordered w/theta_pi/theta_mu sectors, and nonfinite reporting; no additional mismatch reproduced."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported role-block Grams, behavior-D transitions, source multiplier, reset paths, theta_pi-theta_mu cross-covariance, and Gaussian gap variance; no additional mismatch reproduced."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked grid normalization, empty and exact windows, classification selectors, and finite-vector scaling; the float64 quadratic overflow is reproducible, while the claimed innate-pole/C2 row is not because innate pole implies h<=0 and forbids C2 satisfaction at the origin."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "The active branch stores the tracked offset in actor coordinate 0, initialized to 0.3, and accumulates the actor force into every coordinate including 0. On any sampled transition with nonzero rho, delta and R, coordinate 0 therefore receives eta_pi/B times sum_b k0(s_nb) rho_nb delta_nb R_nb/sigma_pi^2, whereas M2 gives b_pi only the proximal increment and no actor-score increment.",
+        "correction": "Use b_pi(n+1)=b_pi(n)+eta_pi*lambda*(b_mu(n)-b_pi(n))+(eta_pi/B)*sum_{b=1}^B k0(s_nb)*rho_nb*Delta_nb*R_nb/sigma_pi^2."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Take c=1e200*e0 and a positive-semidefinite B=K-11^T with B_00=1. The true norm sqrt(c^T B c) is finite and equals 1e200, but the displayed float64 quadratic evaluates to 1e400 and becomes inf, so the following isfinite check raises an error; the c.square().sum() tolerance calculation also overflows.",
+        "correction": "Let s=max|c| and, for s>0, y=c/s; evaluate q=y^T(K-11^T)y with scaled tolerance and form s*sqrt(max(0,q)) without materializing s^2, returning zero when s=0."
+      }
+    ]
+  }
+}

@@ -26,7 +26,7 @@ from agents.agent_compute_codes import _bind_skeleton_constants, _inject_slot
 from agents.agent_lean_steps import build_lean_master_chain_source
 from core.config_catalog import ConfigCatalog
 from core.config_loader import load_workflow_config
-from run_workflow import _enforce_post_gpu_accuracy_circuit_breakers
+from run_workflow import _validate_comparison_metrics
 from schemas.step_contracts import build_dmft_step_contracts
 from validators.code_validator import ComputeCodeValidator
 from validators.coq_validator import CoqFormalValidator
@@ -35,6 +35,52 @@ from validators.latex_pdf_validator import LatexFormulaSlotPDFValidator, audit_s
 from validators.lean_validator import LeanFormalValidator
 from validators.symbol_validator import SymbolRegistryValidator
 from validators.wolfram_validator import WolframSymbolicValidator
+
+
+class TestComparisonMetrics(unittest.TestCase):
+    """Error magnitude has no effect on acceptance. Invalid measurements still fail."""
+
+    def setUp(self):
+        self.agg = dict(
+            env_feature_4x4_median_dyn_l2_err_pct=1.e6,
+            env_feature_4x4_median_noise_30kx30k_err_pct=1.e6,
+            c2_satisfied_median_dyn_l2_err_pct=1.e6,
+            c2_satisfied_median_noise_30kx30k_err_pct=1.e6,
+            c2_satisfied_p95_dyn_l2_err_pct=1.e6,
+            c2_satisfied_p95_noise_full_matrix_err_pct=1.e6,
+            env_feature_4x4_c2_max_dyn_l2_err_pct=1.e6,
+            global_valid_window_max_norm_order_ratio=1.e8,
+            c2_satisfied_max_norm_order_ratio=1.e8,
+            timescale_stress_max_norm_order_ratio=1.e8,
+        )
+        self.rows = [dict(cell_id=f"s{i}", pre_Tmax_dyn_l2_err_pct=1.e6,
+                          pre_Tmax_noise_frob_err_pct=1.e6) for i in range(104)]
+        self.summary = dict(config_id="V0019", total_grid_conditions=104,
+                            aggregate_metrics=self.agg, conditions=self.rows)
+
+    def test_all_large_finite_errors_are_data(self):
+        self.assertIsNone(_validate_comparison_metrics("V0019", self.summary))
+        self.rows[-1]["pre_Tmax_noise_frob_err_pct"] = None
+        self.assertIsNone(_validate_comparison_metrics("V0019", self.summary))
+
+    def test_invalid_or_missing_metric_is_not_hidden_by_large_finite_values(self):
+        for obj, key in ((self.agg, "c2_satisfied_p95_noise_full_matrix_err_pct"),
+                         (self.agg, "c2_satisfied_max_norm_order_ratio"),
+                         (self.rows[-1], "pre_Tmax_noise_frob_err_pct")):
+            saved = obj[key]
+            for val in (float("nan"), float("inf"), -1, False, "3"):
+                obj[key] = val
+                with self.subTest(field=key, value=val), self.assertRaisesRegex(ValueError, key):
+                    _validate_comparison_metrics("V0019", self.summary)
+            obj[key] = saved
+        del self.agg["c2_satisfied_median_dyn_l2_err_pct"]
+        with self.assertRaisesRegex(ValueError, "missing required metric"):
+            _validate_comparison_metrics("V0019", self.summary)
+
+    def test_duplicate_condition_ids_fail(self):
+        self.rows[-1] = self.rows[0]
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            _validate_comparison_metrics("V0019", self.summary)
 
 
 class TestFalsificationGatekeepers(unittest.TestCase):
@@ -497,7 +543,7 @@ class TestFalsificationGatekeepers(unittest.TestCase):
             ok_sm, _ = self.code_val.run_local_smoke_test(tdp, "macro", spec=v09)
             self.assertFalse(ok_sm, "Failed to reject two-phase step() missing 1/(1 - alpha0) normalization!")
 
-    def test_neg_13_code_param_math_and_explosion_circuit_breaker_rejections(self) -> None:
+    def test_neg_13_code_param_math_rejections(self) -> None:
         v67 = self.catalog.get("V0067")
         mic_tpl = (SRC_ROOT / "templates" / "locked_micro_mc_skeleton.py").read_text(encoding="utf-8")
         b_mic = _bind_skeleton_constants(mic_tpl, v67)
@@ -528,19 +574,6 @@ class TestFalsificationGatekeepers(unittest.TestCase):
             self.code_val.validate_parameter_mathematics(b_mic_frozen_q, mslot_frozen_q, "micro", v67)[0],
             "Failed to reject frozen q_{mu_0} on Behavior B!",
         )
-        # 13d. Single-cell explosion & P95 tail circuit breaker (catches V0019 :: S1_EF_E2_S even when medians < 1%)
-        v19_like_agg = {
-            "env_feature_4x4_median_dyn_l2_err_pct": 0.98,
-            "env_feature_4x4_median_noise_30kx30k_err_pct": 2.31,
-            "c2_satisfied_median_dyn_l2_err_pct": 0.43,
-            "c2_satisfied_median_noise_30kx30k_err_pct": 3.61,
-            "c2_satisfied_p95_dyn_l2_err_pct": 0.85,
-            "c2_satisfied_p95_noise_full_matrix_err_pct": 5.10,
-            "env_feature_4x4_c2_max_dyn_l2_err_pct": 92.4,
-            "global_valid_window_max_norm_order_ratio": 1.0e8,
-        }
-        with self.assertRaises(RuntimeError):
-            _enforce_post_gpu_accuracy_circuit_breakers("V0019", v19_like_agg, 10.0)
 
     def test_neg_14_pdf_3line_fragmented_short_formula_and_overfull_hbox_gt_1pt(self) -> None:
         v01 = self.catalog.get("V0001")

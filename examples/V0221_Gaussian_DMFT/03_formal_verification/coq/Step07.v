@@ -2,189 +2,116 @@ From Coq Require Import Reals Lra Psatz.
 From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition Step07_gateaux_action
-  (Bbatch Hval Uval Qval dLH dLU dLQ hval rval Fsq t : R) : R :=
-  (Bbatch / 4) * ((Hval + t * dLH) ^ 2 - 2 * (Hval + t * dLH) * hval)
-  + (Bbatch / 2) * ((Uval + t * dLU) ^ 2 - 2 * (Uval + t * dLU) * rval)
-  + (Bbatch / 4) * ((Qval + t * dLQ) ^ 2 - 2 * (Qval + t * dLQ) * Fsq)
-  + t * (dLH * Hval + dLU * Uval + dLQ * Qval)
-  - t * (dLH * Hval + dLU * Uval + dLQ * Qval).
-
-Definition Step07_gateaux_rhs
-  (Bbatch Hval Uval Qval dLH dLU dLQ hval rval Fsq : R) : R :=
-  (Bbatch / 2) * dLH * (Hval - hval)
-  + Bbatch * dLU * (Uval - rval)
-  + (Bbatch / 2) * dLQ * (Qval - Fsq).
-
-Definition Step07_gateaux_quad
-  (Bbatch dLH dLU dLQ : R) : R :=
-  (Bbatch / 4) * dLH ^ 2 + (Bbatch / 2) * dLU ^ 2 + (Bbatch / 4) * dLQ ^ 2.
-
-Definition Step07_m_mean
-  (Mdim Sdim : nat) (b inv_sM : R) (Psi : Mat) (c : Vec) (s : nat) : R :=
-  b + sumN Sdim
-        (fun t0 => gram_from_Phi Mdim (inv_sM * inv_sM) Psi s t0 * c t0).
-
-Definition Step07_tau
-  (Mdim Sdim : nat) (b_pi b_mu inv_sM : R)
-  (Psi : Mat) (c_pi c_mu : Vec) (s : nat) : R :=
-  Step07_m_mean Mdim Sdim b_mu inv_sM Psi c_mu s
-  - Step07_m_mean Mdim Sdim b_pi inv_sM Psi c_pi s.
-
-Definition Step07_pair_star
-  (LambdaH LambdaU LambdaQ H U Q : R) : R :=
-  - (LambdaH * H) - (LambdaU * U) - (LambdaQ * Q)
-  - (1 / 2) * (H + 2 * U + Q).
-
-Lemma Step07_kernel_span_projection :
-  forall (Ndim Sdim : nat) (inv_sN : R) (Phi : Mat) (c : Vec) (s : nat),
-    inv_sN * sumN Ndim
-      (fun j => Phi s j * (inv_sN * sumN Sdim (fun t => Phi t j * c t)))
-    = sumN Sdim
-      (fun t => gram_from_Phi Ndim (inv_sN * inv_sN) Phi s t * c t).
+Theorem Step07_path_pair :
+  forall (A I:nat) (tA tI:nat -> nat) (LU U:Mat),
+  (forall a i, (tI i <= tA a)%nat -> U a i = 0) ->
+  (forall a i, (tA a < tI i)%nat -> LU a i = 0) ->
+  sumN A (fun a => sumN I (fun i => LU a i * U a i)) = 0.
 Proof.
-  intros Ndim Sdim inv_sN Phi c s.
-  unfold gram_from_Phi.
-  cbn.
-  assert (H1 : forall j,
-    Phi s j * (inv_sN * sumN Sdim (fun t => Phi t j * c t))
-    = inv_sN * (Phi s j * sumN Sdim (fun t => Phi t j * c t)))
-    by (intro j; ring).
-  rewrite (sumN_ext Ndim
-    (fun j => Phi s j * (inv_sN * sumN Sdim (fun t => Phi t j * c t)))
-    (fun j => inv_sN * (Phi s j * sumN Sdim (fun t => Phi t j * c t)))
-    (fun j _ => H1 j)).
-  rewrite sumN_scale_l.
-  replace (inv_sN * (inv_sN * sumN Ndim
-            (fun j => Phi s j * sumN Sdim (fun t => Phi t j * c t))))
-    with ((inv_sN * inv_sN) * sumN Ndim
-            (fun j => Phi s j * sumN Sdim (fun t => Phi t j * c t)))
-    by ring.
-  assert (H2 :
-    sumN Ndim (fun j => Phi s j * sumN Sdim (fun t => Phi t j * c t))
-    = sumN Ndim
-        (fun j => sumN Sdim (fun t => Phi s j * (Phi t j * c t)))).
-  { apply sumN_ext; intros j Hj.
-    rewrite <- (sumN_scale_l Sdim (Phi s j) (fun t => Phi t j * c t)).
-    apply sumN_ext; intros t Ht. ring. }
-  rewrite H2.
-  rewrite sumN_comm.
-  assert (H3 : forall t,
-    sumN Ndim (fun j => Phi s j * (Phi t j * c t))
-    = sumN Ndim (fun j => (Phi s j * Phi t j) * c t)).
-  { intro t. apply sumN_ext; intros j Hj. ring. }
-  rewrite (sumN_ext Sdim
-    (fun t => sumN Ndim (fun j => Phi s j * (Phi t j * c t)))
-    (fun t => sumN Ndim (fun j => (Phi s j * Phi t j) * c t))
-    (fun t _ => H3 t)).
-  assert (H4 : forall t,
-    sumN Ndim (fun j => (Phi s j * Phi t j) * c t)
-    = (sumN Ndim (fun j => Phi s j * Phi t j)) * c t).
-  { intro t. apply sumN_scale_r. }
-  rewrite (sumN_ext Sdim
-    (fun t => sumN Ndim (fun j => (Phi s j * Phi t j) * c t))
-    (fun t => (sumN Ndim (fun j => Phi s j * Phi t j)) * c t)
-    (fun t _ => H4 t)).
-  rewrite <- (sumN_scale_l Sdim (inv_sN * inv_sN)
-    (fun t => (sumN Ndim (fun j => Phi s j * Phi t j)) * c t)).
-  apply sumN_ext; intros t Ht. ring.
+  intros A I tA tI LU U hu hl.
+  transitivity (sumN A (fun _ => 0)).
+  - apply sumN_ext. intros a ha.
+    transitivity (sumN I (fun _ => 0)).
+    + apply sumN_ext. intros i hi.
+      destruct (le_lt_dec (tI i) (tA a)) as [H|H].
+      * rewrite (hu a i H). ring.
+      * rewrite (hl a i H). ring.
+    + apply sumN_zero.
+  - apply sumN_zero.
 Qed.
 
-Theorem v0221_step07_causal_saddle_reduction :
-  forall (Ndim Mdim Sdim : nat)
-         (Bbatch inv_sN inv_sM B_r gamma kw kpi kmu yD ytau Fw Fpi Fmu : R)
-         (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : R)
-         (LUwd LUwt LUpd LUpt LUmd LUmt : R)
-         (w_R : Vec) (X Xhat : Param3) (KB : KernelBlocks)
-         (Hval Uval Qval dLH dLU dLQ hval rval Fsq t_beta : R)
-         (Phi Psi : Mat) (c_w c_pi c_mu : Vec)
-         (b_pi b_mu : R),
-  Step07_gateaux_action Bbatch Hval Uval Qval dLH dLU dLQ hval rval Fsq t_beta
-    = Step07_gateaux_action Bbatch Hval Uval Qval dLH dLU dLQ hval rval Fsq 0
-      + t_beta * Step07_gateaux_rhs Bbatch Hval Uval Qval dLH dLU dLQ hval rval Fsq
-      + t_beta ^ 2 * Step07_gateaux_quad Bbatch dLH dLU dLQ
-  /\
-  S_collective_pair B_r
-    (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
-    (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) = 0
-  /\
-  (forall s : nat,
-    inv_sN * sumN Ndim
-      (fun j => Phi s j * (inv_sN * sumN Sdim (fun t0 => Phi t0 j * c_w t0)))
-    = sumN Sdim
-      (fun t0 => gram_from_Phi Ndim (inv_sN * inv_sN) Phi s t0 * c_w t0))
-  /\
-  (forall s : nat,
-    inv_sM * sumN Mdim
-      (fun j => Psi s j * (inv_sM * sumN Sdim (fun t0 => Psi t0 j * c_pi t0)))
-    = sumN Sdim
-      (fun t0 => gram_from_Phi Mdim (inv_sM * inv_sM) Psi s t0 * c_pi t0))
-  /\
-  (forall s : nat,
-    Step07_tau Mdim Sdim b_pi b_mu inv_sM Psi c_pi c_mu s
-    = (b_mu - b_pi)
-      + sumN Sdim
-          (fun t0 => gram_from_Phi Mdim (inv_sM * inv_sM) Psi s t0 * c_mu t0)
-      - sumN Sdim
-          (fun t0 => gram_from_Phi Mdim (inv_sM * inv_sM) Psi s t0 * c_pi t0))
-  /\
-  (forall (Kc : nat) (Uc scale source : Vec),
-    (forall i, (i < Kc)%nat -> scale i <> 0) ->
-    (forall i, (i < Kc)%nat -> source i = 0) ->
-    (forall i, (i < Kc)%nat -> Uc i * scale i = source i) ->
-    (forall i, (i < Kc)%nat -> Uc i = 0) /\ 2 * sumN Kc Uc = 0)
-  /\
-  (forall (LambdaH0 LambdaU0 LambdaQ0 Hstar0 Ustar0 Qstar0 : R),
-    LambdaH0 = 0 -> LambdaQ0 = 0 -> Ustar0 = 0 -> Hstar0 + Qstar0 = 0 ->
-    Step07_pair_star LambdaH0 LambdaU0 LambdaQ0 Hstar0 Ustar0 Qstar0 = 0).
+Lemma Step07_pure : forall (D:nat) (L X:Mat),
+  (forall i j, L i j=0) -> sumN D (fun i => sumN D (fun j => L i j * X i j))=0.
 Proof.
-  intros Ndim Mdim Sdim
-         Bbatch inv_sN inv_sM B_r gamma kw kpi kmu yD ytau Fw Fpi Fmu
-         Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
-         LUwd LUwt LUpd LUpt LUmd LUmt
-         w_R X Xhat KB
-         Hval Uval Qval dLH dLU dLQ hval rval Fsq t_beta
-         Phi Psi c_w c_pi c_mu
-         b_pi b_mu.
-  repeat match goal with
-  | |- _ /\ _ => split
-  end.
-  - unfold Step07_gateaux_action, Step07_gateaux_rhs, Step07_gateaux_quad.
-    field; repeat split; try lra; try nra.
-  - pose proof
-      (eq16_causal_saddle_traj_and_susceptibility_reduction
-        Ndim Mdim KB B_r inv_sN inv_sM gamma kw kpi kmu
-        0 0 0 yD ytau Fw Fpi Fmu
-        Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
-        LUwd LUwt LUpd LUpt LUmd LUmt
-        w_R X Xhat) as H16.
-    simpl in H16.
-    destruct H16 as [_ [Hpair _]].
-    exact Hpair.
-  - intro s. apply Step07_kernel_span_projection.
-  - intro s. apply Step07_kernel_span_projection.
-  - intro s.
-    unfold Step07_tau, Step07_m_mean.
-    ring.
-  - intros Kc Uc scale source Hscale Hsource Hrel.
-    assert (Hpoint : forall i, (i < Kc)%nat -> Uc i = 0).
-    { intros i Hi.
-      assert (Hnz : scale i <> 0) by (apply Hscale; exact Hi).
-      assert (Hmul : Uc i * scale i = 0)
-        by (rewrite (Hrel i Hi); exact (Hsource i Hi)).
-      destruct (Rmult_integral _ _ Hmul) as [HU0 | Hs0];
-        [exact HU0 | exfalso; exact (Hnz Hs0)]. }
-    split.
-    + exact Hpoint.
-    + rewrite (sumN_ext Kc Uc (fun _ : nat => 0)
-                 (fun i Hi => Hpoint i Hi)).
-      rewrite sumN_zero.
-      ring.
-  - intros LambdaH0 LambdaU0 LambdaQ0 Hstar0 Ustar0 Qstar0
-           HLH HLQ HU HQ.
-    rewrite HLH, HLQ, HU.
-    unfold Step07_pair_star.
-    assert (Hsum : Hstar0 + 2 * 0 + Qstar0 = 0) by lra.
-    rewrite Hsum.
-    field; repeat split; try lra; try nra.
+  intros D L X hz. transitivity (sumN D (fun _ => 0)).
+  - apply sumN_ext. intros i _. transitivity (sumN D (fun _ => 0)).
+    + apply sumN_ext. intros j _. rewrite hz. ring.
+    + apply sumN_zero.
+  - apply sumN_zero.
+Qed.
+
+Lemma Step07_gram : forall (D S_cnt s:nat) (Z:Mat) (c:Vec) (b r:R),
+    b + r * sumN D (fun j => Z s j *
+       (r * sumN S_cnt (fun u => Z u j * c u))) =
+     b + sumN S_cnt (fun u => gram_from_Phi D (r * r) Z s u * c u).
+Proof.
+  intros D S_cnt s Z c b r. f_equal.
+  unfold gram_from_Phi. rewrite <- sumN_scale_l.
+  transitivity (sumN D (fun j => sumN S_cnt (fun u => r * (Z s j * (r * (Z u j * c u)))))).
+  - apply sumN_ext. intros j _. rewrite !sumN_scale_l. reflexivity.
+  - rewrite sumN_comm. apply sumN_ext. intros u _.
+    rewrite <- sumN_scale_l, <- sumN_scale_r. apply sumN_ext. intros j _. ring.
+Qed.
+
+(* Step06 entrywise variations and response support. The support and pure-response hypotheses are explicit. *)
+(* Time labels include all sectors. The projection uses accumulated coefficients, including each policy offset. *)
+Theorem v0221_step07_causal_saddle_reduction :
+  forall (A I : nat)
+    (tA tI : nat -> nat)
+    (LU U : Mat)
+    (Hpath Qpath LHpath LQpath : Mat)
+    (N M S_cnt s : nat)
+    (Phi Psi : Mat)
+    (cW cPi cMu : Vec)
+    (bPi bMu B : R)
+    (hObs uObs dObs Caa Cba Cbb : R)
+    (h0 u0 q0 lh lu lq dh du dq dlh dlu dlq t : R)
+    (yD yTau cw cpi Fw Fpi Hdd Hdt Htt Qww Qpp Qwp LUwd LUwt LUpd LUpt : R),
+    (forall a i, (tI i <= tA a)%nat -> U a i = 0) ->
+    (forall a i, (tA a < tI i)%nat -> LU a i = 0) ->
+    (forall i j, LHpath i j = 0) ->
+    (forall a b, LQpath a b = 0) ->
+    ((B * (lh * (h0+t*dh) / 2 + lu * (u0+t*du) + lq * (q0+t*dq) / 2)
+     - B * (lh * hObs / 2 + lu * uObs + (q0+t*dq) * dObs / 2)
+     - ((h0+t*dh) * Caa / 2 + (u0+t*du) * Cba + lq * Cbb / 2)) -
+    (B * (lh * h0 / 2 + lu * u0 + lq * q0 / 2)
+     - B * (lh * hObs / 2 + lu * uObs + q0 * dObs / 2)
+     - (h0 * Caa / 2 + u0 * Cba + lq * Cbb / 2)) =
+    t * (dh * (B * lh - Caa) / 2 + du * (B * lu - Cba) + dq * B * (lq - dObs) / 2)) /\
+    ((B * ((lh+t*dlh) * h0 / 2 + (lu+t*dlu) * u0 + (lq+t*dlq) * q0 / 2)
+     - B * ((lh+t*dlh) * hObs / 2 + (lu+t*dlu) * uObs + q0 * dObs / 2)
+     - (h0 * Caa / 2 + u0 * Cba + (lq+t*dlq) * Cbb / 2)) -
+    (B * (lh * h0 / 2 + lu * u0 + lq * q0 / 2)
+     - B * (lh * hObs / 2 + lu * uObs + q0 * dObs / 2)
+     - (h0 * Caa / 2 + u0 * Cba + lq * Cbb / 2)) =
+    t * (dlh * B * (h0 - hObs) / 2 + dlu * B * (u0 - uObs) + dlq * (B * q0 - Cbb) / 2)) /\
+    (sumN A (fun a => sumN I (fun i => LU a i * U a i)) = 0) /\
+    (B * (sumN I (fun i => sumN I (fun j => LHpath i j * Hpath i j)) / 2 +
+      sumN A (fun a => sumN I (fun i => LU a i * U a i)) +
+      sumN A (fun a => sumN A (fun b => LQpath a b * Qpath a b)) / 2) = 0) /\
+    (0 + (1 / sqrt (INR N)) * sumN N (fun j => Phi s j *
+       ((1 / sqrt (INR N)) * sumN S_cnt (fun u => Phi u j * cW u))) =
+     0 + sumN S_cnt (fun u => gram_from_Phi N ((1 / sqrt (INR N)) * (1 / sqrt (INR N))) Phi s u * cW u)) /\
+    (bPi + (1 / sqrt (INR M)) * sumN M (fun j => Psi s j *
+       ((1 / sqrt (INR M)) * sumN S_cnt (fun u => Psi u j * cPi u))) =
+     bPi + sumN S_cnt (fun u => gram_from_Phi M ((1 / sqrt (INR M)) * (1 / sqrt (INR M))) Psi s u * cPi u)) /\
+    (bMu + (1 / sqrt (INR M)) * sumN M (fun j => Psi s j *
+       ((1 / sqrt (INR M)) * sumN S_cnt (fun u => Psi u j * cMu u))) =
+     bMu + sumN S_cnt (fun u => gram_from_Phi M ((1 / sqrt (INR M)) * (1 / sqrt (INR M))) Psi s u * cMu u)) /\
+    (S_collective_pair B (zero_U_OP Hdd Hdt Htt Qww Qpp 0 Qwp 0 0)
+      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt 0 0) = 0) /\
+    (S_traj_single_exponent cw cpi 0 yD yTau Fw Fpi 0
+      (zero_U_OP Hdd Hdt Htt Qww Qpp 0 Qwp 0 0)
+      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt 0 0) =
+      -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * yTau * Hdt + yTau ^ 2 * Htt)).
+Proof.
+  intros A I tA tI LU U Hpath Qpath LHpath LQpath N M S_cnt s Phi Psi cW cPi cMu bPi bMu B hObs uObs dObs Caa Cba Cbb h0 u0 q0 lh lu lq dh du dq dlh dlu dlq t yD yTau cw cpi Fw Fpi Hdd Hdt Htt Qww Qpp Qwp LUwd LUwt LUpd LUpt hu hl hh hq.
+  pose proof (Step07_path_pair A I tA tI LU U hu hl) as hp.
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { exact hp. }
+  split.
+  { rewrite hp. rewrite (Step07_pure I LHpath Hpath hh), (Step07_pure A LQpath Qpath hq). unfold Rdiv; ring. }
+  split.
+  { apply Step07_gram. }
+  split.
+  { apply Step07_gram. }
+  split.
+  { apply Step07_gram. }
+  split.
+  { unfold S_collective_pair, zero_U_OP, zero_LQ_LH_Conj. cbn. unfold Rdiv; ring. }
+  { unfold S_traj_single_exponent, zero_U_OP, zero_LQ_LH_Conj. cbn. unfold Rdiv; ring. }
 Qed.

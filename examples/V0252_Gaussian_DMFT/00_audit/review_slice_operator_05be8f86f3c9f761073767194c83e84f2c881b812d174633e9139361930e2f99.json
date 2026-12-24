@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "05be8f86f3c9f761073767194c83e84f2c881b812d174633e9139361930e2f99",
+  "review": {
+    "config_id": "V0252",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The J/TD exact-multiplier branch solves m=(I-γP_π^T)^-1(1-γ)p0, forms f*=m/q_μ, and averages f*(s)ρΔφ(s) at the source state; the TD successor term w1 is zero and w is updated synchronously at batch end."
+      },
+      {
+        "unit": "M2",
+        "checked": "The actor score vector uses R/0.8² and the CUDA pull λ=0.05 acts on both actor coordinates from the round-start target/behavior pair, but the separately written b_π update omits its actor data force, as reported."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D uses tracking rather than a mixture: CUDA updates β from the old pair by 0.1(θ-β), initializes its offset coordinate to 0.3, and adds no policy-gradient term to the behavior update."
+      },
+      {
+        "unit": "M4",
+        "checked": "For T sampling, each path starts at floor(128*initial[n*paths+j]), runs horizon transitions, shares one successor and reward in Δ=r+0.995V(s')-V(s), and batch n+1 starts from fresh initial entries with the already updated parameters."
+      },
+      {
+        "unit": "M5",
+        "checked": "The round-start policy fields are reconstructed as target and behavior feature dot products; the Gaussian logs use action-m_π=R and action-m_μ=R-τ, consistent with τ=m_μ-m_π."
+      },
+      {
+        "unit": "M6",
+        "checked": "Behavior D draws N(m_μ,1), not a mixture; the implemented log-density difference gives ρ=(1/0.8)exp(-R²/(2*0.8²)+(R-τ)²/2), including the mean-gap cross terms."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells propagates all declared dynamics, learning-rate, feature-dimension, kernel-mode and seed overrides, maps E3± to the E3p/E3m IDs used by contrast_lines, and enforces positive integral batch divisions at horizon 1000."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 defines m_π=b_π+θ_π^Tψ/√M, so the Gaussian score in M6 gives ∂log π/∂b_π=R/σ_π². A batch proximal-gradient step for b_π must therefore contain η_π/B times the sum of f*ρΔR/σ_π² in addition to η_πλ(b_μ-b_π). The displayed equation contains no data term; with λ=0 it remains unchanged even for a reachable sample with R, f*, ρ and Δ all nonzero. This also disagrees with the active CUDA actor map, which computes rho*delta*(action-z.pi)/0.8² and applies it through every actor feature/offset coordinate.",
+        "correction": "Replace it by b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B} f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}), retaining b_{\\pi,0}=0."
+      }
+    ]
+  }
+}

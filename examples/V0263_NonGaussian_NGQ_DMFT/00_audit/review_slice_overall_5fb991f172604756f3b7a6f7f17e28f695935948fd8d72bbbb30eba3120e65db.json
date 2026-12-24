@@ -1,0 +1,136 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "5fb991f172604756f3b7a6f7f17e28f695935948fd8d72bbbb30eba3120e65db",
+  "review": {
+    "config_id": "V0263",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the batch-averaged critic force rho*Delta*f_eta(s)*phi(s)/sqrt(N) and its synchronous use of old parameters."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the Gaussian actor vector score and proximal pull; the missing offset-score term is recorded."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked D-sector vector and offset tracking, the zero target initial vector, and the 0.3 behavior offset."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the initial trace F=i(s_1), recursion F_next=i(s')+gamma*rho*F, and reset for each new rollout."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the successor-feature eta accumulation and learned multiplier timing; the fixed-baseline mismatch is recorded."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the TD residual r+gamma*w.phi'/sqrt(N)-w.phi/sqrt(N) against the sampled successor and reward."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked both policy means, the unique gap tau=m_mu-m_pi, and the action residual R=a-m_pi."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked rho=(sigma_mu/sigma_pi)*exp[-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2)] against the Gaussian density ratio."
+      },
+      {
+        "unit": "M9",
+        "checked": "Checked i(s)=(1-gamma)*p0/q, p0=1/128, uniform segment resets, behavior action sampling, and successor indexing."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked trajectory normalization, fresh p0 resets, q/i conservation, trace recursion, C_step, and the vector and eta force constraints."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the four updates, auxiliary counts and constraints, the N+3M Fourier measure, force factorization, and charge transport."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked split feature currents, f/f-prime and tau constraints, trace and residual signs, successor indices, and the Fourier weight."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked centered Gaussian field covariance K_phi/K_psi, ordered contractions Q, and S_GA=S_kin-(Q_phi+Q_psi)/2."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the alpha/beta currents, H/U/D Gram contractions, B-scaled Q_traj, and all force-product blocks including cross terms."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the B-weighted H/U/Q pairings and their cancellation to minus one half of Q_full."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked separate v/e shifts, U zero for m<=n, cross-contraction zero for m>n, macro saddle zeros, and kernel/rank identities."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the 2x2 inverse identity, fresh rollout versus observation timing, pushforward mass and moments, and terminal trace composition."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked R=tau+sigma_mu*xi, the rho square completions, the 9/32 specialization, divergence conditions, and the second-moment formulas."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked kernel dynamics, L-I drift, centered covariance expansion with both cross terms, and terminal-observation pushforward moments."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked quantile weights, Bessel denominators, P=N*V_c, parameter and field projections, Gram trace identity, and T_max."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the ordered eleven-step bundle, fresh trace reset, zero behavior force, four-term covariance expansion, and rectangular Gram identity."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the T resets, active sector order, synchronous TD/D/TD updates, constant biases, covariance handling, and split diagnostics; two multiplier/offset mismatches are recorded."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked uniform fresh rollouts, old-policy pulls, synchronous updates, gap cross-covariance, quantile reweighting, and weighted physical covariance."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the 104-cell horizon constraints, checkpoint metrics, Mellin scan, and failure classification; two post-overflow evaluation defects are recorded."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M7 defines m_pi=b_pi+theta_pi^T*psi/sqrt(M), so for a Gaussian policy the score derivative with respect to b_pi is R/sigma_pi^2. The active operator H_theta=F*rho*Delta*g+lambda*(beta-theta), with g=grad log pi, therefore requires an offset-score contribution. The displayed b_pi update has only the pull: with a one-transition batch in which F*rho*Delta*R is nonzero, its right-hand side changes only by eta_pi*lambda*(b_mu-b_pi), omitting eta_pi*F*rho*Delta*R/sigma_pi^2. Folding the offset into a constantly-one feature coordinate updates it by the score, so it cannot match the displayed separate b_pi rule either.",
+        "correction": "Add + eta_pi/B sum_b F_{n,b} rho_{n,b} Delta_{n,b} R_{n,b}/sigma_pi^2 to the b_pi update, retaining the existing pull term."
+      },
+      {
+        "unit": "M5",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s)=1+\\eta_n^\\top\\psi(s)/\\sqrt{M}",
+        "contradiction": "The stated operator has H_w=(psi^T*eta)*rho*delta*phi and H_eta=psi'[(1-gamma)p0/q+gamma*rho*(psi^T*eta)-(psi')^T*eta], with no fixed additive one, while Step02 fixes eta_0=0. The displayed definition instead gives f_eta(s)=1 at eta_0=0, making the critic multiplier nonzero and changing the eta residual from i(s')+gamma*rho*0-0=i(s') to i(s')+gamma*rho-1. The fixed one also never moves when eta is updated, unlike a constant coordinate of psi^T*eta.",
+        "correction": "Replace the definition by f_{eta,n}(s)=eta_n^T*psi(s)/sqrt(M), removing the fixed 1+ term from this and all dependent residuals."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "for n in shared_cks:",
+        "contradiction": "Take batch_B=10, shared_cks={1,2}, mic_res numerical_overflow_t=10, and an overflowed Vc or Vu entry that is nonfinite. The comparison window is capped at t=0, but this loop still passes checkpoint n=1 at t=10 to _checkpoint_metrics; its _matrix_norm raises FloatingPointError on the nonfinite entry before a NUMERICAL_FAILURE row can be emitted, so the recorded cutoff is not honored and the grid aborts.",
+        "correction": "Skip checkpoints whose time is at or after the earliest recorded numerical_overflow_t, recording them as unscored rather than passing them to _checkpoint_metrics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if math.isnan(log_m2):",
+        "contradiction": "Take mac_res numerical_overflow_t=10 with tracked_log_m2=nan at t=10 even though a finite crossing occurs before t=10. _compute_dynamic_m2_crossing scans the whole curve, reaches this NaN test at the overflowed batch, and raises FloatingPointError before _comparison_window can exclude t>=10, so a numerical-failure cell is aborted instead of preserving the finite pre-overflow crossing.",
+        "correction": "Stop the tracked-Mellin scan before the earliest recorded numerical overflow, or treat a NaN only at or after that overflow as terminal while retaining pre-overflow NaN rejection."
+      }
+    ]
+  }
+}

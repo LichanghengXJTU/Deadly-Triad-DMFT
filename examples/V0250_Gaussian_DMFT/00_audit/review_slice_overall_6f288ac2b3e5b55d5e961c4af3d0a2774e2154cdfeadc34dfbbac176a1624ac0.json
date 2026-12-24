@@ -1,0 +1,127 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "6f288ac2b3e5b55d5e961c4af3d0a2774e2154cdfeadc34dfbbac176a1624ac0",
+  "review": {
+    "config_id": "V0250",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the old-pair TD critic force w += eta_w/B sum f*(s) rho Delta phi/sqrt(N), with f*=d_pi,gamma/q_mu and T resets."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the theta_pi score R*psi/sigma_pi^2 plus lambda pull and the b_pi pull; the normalized first feature component one already places the constant-policy score in theta_pi, so adding it again to b_pi would double count."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked pure D tracking of theta_mu and b_mu toward the old theta_pi and b_pi at eta_mu=0.10, with b_mu,0=0.3 and zero theta vectors."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked Delta=r+gamma*w.phi(s')/sqrt(N)-w.phi(s)/sqrt(N), successor chaining for b<B, and a fresh p0 start in every T batch."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked that m_pi and m_mu include their bias offsets, tau=m_mu-m_pi, and R=a-m_pi, with the round-start fields frozen through the batch."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked that rho=(sigma_mu/sigma_pi) exp(-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)) equals the Gaussian pi/mu ratio without a mixture term."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Verified W0 normalization after response elimination, stationary q_mu, exact f*=d_pi,gamma/q_mu, path marginal versus stationary law, bridge law, and parameter/bias clocks."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked c_w and c_pi batch scalings, F_w/F_pi signs, F_mu=0, Delta and tau delta constraints, and synchronous C_eta updates using round-start fields."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked Fourier measures, kinetic and field constraints, J_phi/J_phi-prime/J_psi signs, and retention of reward, bias, and target-score terms."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked normalized Gram factors, centered auxiliary Gaussian covariance, state-indexed A_phi/A_psi sums, the negative-half S_GA factor, and the stated Gaussian-closure scope."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the alpha/beta decomposition, C contractions, U:C_p^{beta alpha} factor, Q_traj 1/B normalization, and distinction among Q_traj, Q^(1), and Q^(full)."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the pair/AC/trajectory B factors and the cancellation under H=h, U=u, and BQ_traj=sum_p C_p^{beta beta} to recover S_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the variational derivatives, complementary causal supports, saddle identities, charge projection, and Gram-kernel quotient."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the fixed-state affine Gaussian Delta/tau map, singular-covariance caveat, reset-path conditional covariance, L update, zero mu noise, and retained cross covariance."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked h=2 sigma_mu^2-sigma_pi^2>0 domains, rho-squared moments, v_s<h/2 and h-2 C_tau,tau>0 tilt conditions, tilted moments, Wick identity, and A2 law."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked charge and bias recurrences, stationary-q and P_pi derivatives, J/A linearization, D and Sigma covariance propagation, and the final K-block Frobenius identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the Step01-Step10 conjunction, simultaneous updates, T reset, D tracking, both policy-gap covariance cross terms, and final Gram/Frobenius projections."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked reachable two-transition TD batches with unequal pi/mu means and offsets, fresh T starts, exact f*, checkpoint sector order, B averaging, and failure recording."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active GAUSSIAN/TD/D/T rollout, old-pair tracking, environment successor rewards, checkpoints, total gap variance, and finite/nonfinite separation; the E1 indexing defect is recorded in findings."
+      },
+      {
+        "unit": "grid",
+        "checked": "Recalculated shared-checkpoint cutoffs, norm checks, window/pole selection, and aggregate summaries; reproduced the overflow, nonfinite out-of-window evaluation, innate-pole omission, and default-ratio defects in findings."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "stationary * mass + (0.5 - stationary) * transient",
+        "contradiction": "For E1, f_0=1/2 and f_{t+1}=a f_t+b, while the generic and sparse successor-reward paths use the next-state reward distribution. The first reward should therefore use f_1=a/2+b, but this expression uses f_0=1/2. Over RETURN_HORIZON=1000 the summed difference is (1-a)(0.5-stationary)*transient*(reward @ du), which is nonzero for reachable policies when a!=1, the stationary value differs from 0.5, and reward @ du!=0.",
+        "correction": "Use stationary*mass + a*(0.5-stationary)*transient, or equivalently initialize the summed successor distribution at f_1."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Take the valid Gram matrix K=J+I with J all-ones, so gram-1.0 is the identity, and let c have one finite entry 1e200 with a=0. The documented norm is about 1e200 and finite, but the double product squares that entry to about 1e400, overflows float64 to inf, and makes the finiteness conversion fail.",
+        "correction": "Scale c by s=max(abs(c)), evaluate the quadratic on c/s, multiply its square-root contribution and sum(c/s) by s, and combine with a using math.hypot, checking finiteness and negativity only after scaling."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "If numerical_overflow_t lies in (0,batch_B], the comparison window ends at 0, so the failed batch and checkpoint n=1 are out of window. Nevertheless shared_cks still contains 1 and this unconditional call evaluates its nonfinite failed-batch covariance or mean through _matrix_norm before in_window is tested, raising and preventing summary of an empty-window numerical failure.",
+        "correction": "For out-of-window nonfinite checkpoints, omit the record and leave full-horizon averages unavailable instead of evaluating it; continue evaluating all in-window checkpoints normally."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "With innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and no dynamic or later macro crossing, _comparison_window selects the innate-pole bound with window end 0, but this selector returns False because it never tests innate_gauss_pole. The row is therefore omitted from the finite-window-or-pole aggregate despite being an innate theoretical pole.",
+        "correction": "Add or bool(row[\"innate_gauss_pole\"]) to the return disjunction."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "When curve_cap_t>0 but w_norm and theta_norm are both missing at every valid paired time, valid_pairs is empty, no ratio is evaluated, and the row still emits 1.0. The aggregate maximum then treats absent data as an observed perfect ratio.",
+        "correction": "Initialize the aggregate to None, evaluate a local ratio starting from 1.0 only when valid_pairs is nonempty, merge it into the aggregate, and emit None when no finite pair exists."
+      }
+    ]
+  }
+}

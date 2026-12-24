@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "e2bc725d61a03a026dbac3e2a805592af2f68fd41a351d77364fe217194564ef",
+  "review": {
+    "config_id": "V0216",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the Step10 Gram-weighted checkpoint norms, batch-to-transition cutoff conversion, empty and checkpoint-aligned windows, missing and nonfinite diagnostics, summary and plot selections, and theoretical-pole versus empirical-failure classification."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and a shared checkpoint n=2, setting mic_res[\"numerical_overflow_t\"]=20 caps the comparison window at t=10, but the loop still calls _checkpoint_metrics for n=2 before marking it in_window. If checkpoint 2 contains a NaN or Inf entry, _matrix_norm or _state_norm raises FloatingPointError, so the intended NUMERICAL_FAILURE row is never emitted even though the failing batch was explicitly excluded.",
+        "correction": "Guard out-of-window checkpoint diagnostics: when a shared checkpoint is beyond a numerical-failure cutoff, do not let _checkpoint_metrics raise on its nonfinite state; record that checkpoint as unavailable while retaining in-window and finite full-horizon diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "An accepted row with innate_gauss_pole=true, c2_satisfied_at_origin=true, theoretical_T_max=None, and no dynamic_c2 or macro-pole crossing is capped at t=0 by _comparison_window with reason innate_pole and is classified INNATE_NARROW_MU_POLE, yet has_finite_window_or_pole returns false because it omits row[\"innate_gauss_pole\"]. The cell is consequently dropped from super_or_pole_sub and the related aggregate selection.",
+        "correction": "Add `or row[\"innate_gauss_pole\"]` to the return expression of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "When curve_cap_t>0 but every paired w_norm and theta_norm value is missing (None), curve_l2_rel_err_pct silently skips them and both valid_pairs loops are empty. norm_order_ratio nevertheless remains 1.0, and _evaluate_cell_pair reports 1.0 because it gates only on curve_cap_t>0. Thus absent data produces the same value as an observed perfect order ratio (all computed ratios are at least 1), whereas an actual empty window returns None.",
+        "correction": "Initialize norm_order_ratio as None, update it only when at least one valid pair exists, and emit None in the row when no valid pair was available."
+      }
+    ]
+  }
+}

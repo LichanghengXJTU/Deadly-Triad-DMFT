@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "e6d0ba5befce5a05583d6e3aa4d8edb012e279a8abfb511533815e8d7147cf4d",
+  "review": {
+    "config_id": "V0245",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated checkpoint norms, cutoff quantization, curve denominators and missing-value handling, dynamic C2 and regime classification, plot/summary selections, and empty, first-batch, checkpoint, large-finite, and nonfinite cases in remote_grid_runner.py."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "In _state_norm, a finite charge c with one component 1e200 and a valid Gram such as K=I+J has a finite projected norm sqrt(c^T(K-11^T)c)=1e200, but the code forms the squared quadratic first, producing inf, and raises 'Invalid Gram mean norm'. The same function already scales products in _matrix_norm to handle values above sqrt(DBL_MAX), so rejecting this finite checkpoint is inconsistent.",
+        "correction": "Scale c by max(abs(c)) before evaluating the Gram quadratic, check the scaled value, and compute the bulk term as scale*sqrt(max(0, scaled_quadratic)) before combining it with sum(c)+offset via hypot; continue rejecting nonfinite inputs."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bounds.append((last_common, math.inf, \"complete\" if last_common == horizon else \"truncated\"))",
+        "contradiction": "With batch=10, last_common=10, horizon>10, and macro_pole_cross_t=15, the pole candidate is (10, 15) while the complete/truncated candidate is (10, inf). The key pair[:2] selects the pole and reports valid_window_reason='gaussian_pole', although the common curve ended at transition 10 before the pole at 15; the analogous error occurs for a theoretical horizon at 15.",
+        "correction": "Use last_common instead of math.inf as the second tuple coordinate for the complete/truncated boundary, so an actual earlier common-curve truncation wins equal-checkpoint ties."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "has_finite_window_or_pole omits innate_gauss_pole. A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None is handled as an innate pole by _comparison_window (cap 0) and classified INNATE_NARROW_MU_POLE, yet this function returns False and excludes it from super_or_pole_sub and its full-horizon pole summaries.",
+        "correction": "Include row.get('innate_gauss_pole', False) in the return expression of has_finite_window_or_pole."
+      }
+    ]
+  }
+}

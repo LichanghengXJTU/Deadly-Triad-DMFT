@@ -1,0 +1,146 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "59d718e9cfd0e7d2b014a396b377f0f16fbda47edbed6264d4a07d7fbecbb5c8",
+  "review": {
+    "config_id": "V0258",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the trace-weighted critic batch force and TD residual scaling; the single-chain B average is missing the P-segment T-sampling mean reported under M1."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the target score, proximal pull and offset map; P-segment averaging and the offset derivative R/σπ² are missing as reported."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D synchronous tracking: θμ and bμ move toward the old θπ and bπ at ημ, not a mixture, with old-pair use and initial bias 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked trace restart F_{n,1}=i_n(s_{n,1}) and recursion i_n(s′)+γρF, with pre-update multiplier and successor-state interest."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked Δ=r+γw·φ(s′)/√N−w·φ(s)/√N and the shared sampled successor and reward."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked mπ=bπ+θπ·ψ/√M, mμ=bμ+θμ·ψ/√M, τ=mμ−mπ and R=a−mπ against the pre-update policy pair."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the Gaussian likelihood ratio (σμ/σπ)exp[−R²/(2σπ²)+(R−τ)²/(2σμ²)] for action sampled from μ."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked p0=1/128, normalized stationary qμ, i=(1−γ)/(128q), integrated behavior transitions and uniform initial mass."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked Z[0]=1, uniform starts, action/successor laws, τ/R/ρ, trace recursion and D-map timing; the M1/M2 gaps propagate into its update."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked force definitions, Fμ=0, delta constraints, D matrix, initial pairs, F² expansion and target-only hπ; signs and scaling agree apart from inherited M1/M2 gaps."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked all eleven kinetic terms, event indicators, one Fourier factor per residual, and Jφ, Jφ′, Jψ, Kψ reproduction of S_kin+S_feat."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Expanded the six block currents over all 36 ordered pairs; event positions, block kernels, i/2 sign and 1/N,1/M role scaling give the stated Gaussian NGQ action."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked H,U,D,Q path contractions, 1/B normalization, unsymmetrized partner, zero μ force and trace-pair expansions; no extra contradiction beyond M1/M2 was found."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked Pφ/Pψ membership, J_p decomposition, transpose identity, H=h, U=u, BQ=sum Cββ and the negative quadratic equal to iS_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked causal U support at m≤n and Cβα support at m>n, saddle zeros, charge updates, kernel quotient and pre-update behavior timing."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the 2x2 quadratic completion, probability transport, mass and first/second moment conservation, fresh trace resets and terminal observation timing."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the ξ/R substitution, d and h completions, 9/32 identity, divergence branches, ρ and M2 bounds, and Gaussian density prefactors."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked z and Δz reconstruction, fresh trace reset, independent initial observation, Σzz+C+Cᵀ+ΣΔΔ covariance and terminal second-moment reconstruction."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked Q quantile damping, the piecewise T_max including +∞, m2 and I(v2), Bessel covariance denominator, P=NVc and the projected Frobenius identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the reported MasterChain forwarding of all eleven step results and covariance lemmas, including shared pre-update trace and unequal-index cross terms."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported active TD/trace/T/D micro path: fresh segment starts and resets, P-segment averaging, score including the offset, synchronous checkpoints and distinct successor gathers."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported NGQ macro path: pre-update shared trace multipliers, behavior occupancy interest, synchronous D tracking, particle/quantile transport and covariance cross terms."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the Step11 infinite-horizon branch, innate-pole summary predicate and empty-valid-pair norm ratio against the reported grid logic; three reachable errors are listed."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M1",
+        "file": "micro.tex",
+        "excerpt": "\\frac{\\eta_w}{B}\\sum_{b=1}^{B}F_{n,b}",
+        "contradiction": "Active T sampling averages the force over every ordered rollout segment and restarts the trace for each segment. M1 instead divides one b=1,...,B chain by B; with two segments and B=1 it retains one of two required force contributions instead of their mean.",
+        "correction": "Average over all P segments, e.g. w_{n+1}=w_n + (η_w/(P B √N)) sum_{r=1}^{P} sum_{b=1}^{B} F_{n,r,b}ρ_{n,r,b}Δ_{n,r,b}φ(s_{n,r,b})."
+      },
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "\\frac{\\eta_{\\pi}}{B}\\sum_{b=1}^{B}F_{n,b}",
+        "contradiction": "M2 likewise averages the target-actor force over one B-chain. T sampling requires all P segment transitions; with P=2 and B=1 the displayed 1/B average contains only one of the two contributions and cannot give the end-of-round mean.",
+        "correction": "Use (η_π/(P B √M)) sum_{r=1}^{P} sum_{b=1}^{B} F_{n,r,b}ρ_{n,r,b}Δ_{n,r,b}(R_{n,r,b}/σ_π²)ψ(s_{n,r,b}), keeping the proximal pull outside the sample sum."
+      },
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_{\\pi}\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M6 defines mπ=bπ+θπ·ψ/√M and R=a−mπ, so the target score derivative with respect to bπ is R/σπ², nonzero whenever R≠0. The displayed offset update contains only the proximal pull and omits the actor force FρΔR/σπ² required by Hθ=F_tρδg+λ(β−θ).",
+        "correction": "Add (η_π/(P B)) sum_{r,b} F_{n,r,b}ρ_{n,r,b}Δ_{n,r,b}R_{n,r,b}/σ_π² to the bπ update before the existing +η_πλ(bμ,n−bπ,n) term."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if t_max is not None and (not math.isfinite(t_max) or t_max < 0):",
+        "contradiction": "Step11 defines T_max=+∞ when h>0 and m2<1. Substituting +∞ makes not math.isfinite(+∞) true, so this guard rejects that valid complete-horizon branch instead of using it.",
+        "correction": "Reject only NaN and negative values, e.g. if t_max is not None and (math.isnan(t_max) or t_max < 0):."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "Take innate_gauss_pole=True, theoretical_T_max=∞, c2_satisfied_at_origin=True and both cross-time fields None. All disjuncts are false, so has_finite_window_or_pole returns False even though the row is classified INNATE_NARROW_MU_POLE and receives a zero-length window; it is therefore omitted from the supercritical-or-pole summary.",
+        "correction": "Include the innate-pole flag, e.g. add `or bool(row[\"innate_gauss_pole\"])` to the predicate."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "round(norm_order_ratio, 4) if curve_cap_t > 0 else None",
+        "contradiction": "When the window is nonempty but both norm arrays are missing or None at every eligible checkpoint, valid_pairs is empty and norm_order_ratio keeps its initial value 1.0. Since curve_cap_t>0, the row emits 1.0, reporting perfect order agreement with no pair, while the analogous L2 field is None.",
+        "correction": "Initialize norm_order_ratio to None, set it to 1.0 only when valid_pairs is nonempty, and emit None when it remains unset."
+      }
+    ]
+  }
+}

@@ -1,21 +1,25 @@
 % V0219 Certified Microscopic RL Equation System (7 Equations)
-% M1: Critic parameter vector batch update with unit critic multiplier and explicit 1/sqrt(N) phi scaling
-w_{n+1}=w_n+\frac{\eta_w}{B}\sum_{b=1}^B \rho_{n,b}\Delta_{n,b}\frac{\phi(s_{n,b})}{\sqrt{N}}
+% M1: Critic vector batch update with unit multiplier simplified to 1
+w_{n+1}=w_n+\frac{\eta_w}{B\sqrt{N}}\sum_{b=1}^{B}\rho_{n,b}\Delta_{n,b}\phi(s_{n,b})
 
-% M2: Target actor parameter vector batch update with learned multiplier, 1/sigma_pi^2 score scaling, 1/sqrt(M) psi scaling, and tracked target offset
-\theta_{n+1}^\pi=\theta_n^\pi+\frac{\eta_\pi}{B}\sum_{b=1}^B f_{\eta,n}(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\frac{\psi(s_{n,b})}{\sqrt{M}}+\eta_\pi\lambda(\theta_n^\mu-\theta_n^\pi),\quad b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\; b_{\pi,0}=0,\; \theta_0^\pi=0
+% M2: Target actor vector and offset update with 1/sigma_pi^2 score scaling and lambda=0.05
+\theta_{n+1}^\pi=\theta_n^\pi+\frac{\eta_\pi}{B\sqrt{M}}\sum_{b=1}^{B}f_{\eta,n}(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\psi(s_{n,b})+
+\eta_\pi\lambda(\theta_n^\mu-\theta_n^\pi),\quad b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\quad b_{\pi,0}=0
 
-% M3: Behavior policy parameter vector and tracked offset synchronous updates using pre-update target fields
-\theta_{n+1}^\mu=\theta_n^\mu+\eta_\mu(\theta_n^\pi-\theta_n^\mu),\quad b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n}),\; b_{\mu,0}=b_\mu=0.3,\; \theta_0^\mu=0
+% M3: Behavior actor vector and offset update with eta_mu=0.10 and zero initial theta vectors
+\theta_{n+1}^\mu=\theta_n^\mu+\eta_\mu(\theta_n^\pi-\theta_n^\mu),\quad b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n}),\quad b_{\mu,0}=b_\mu=\delta_m,\quad \theta_0^\pi=\theta_0^\mu=0,\quad \delta_m^{\mathrm{ref}}=0.3
 
-% M4: Learned actor state-multiplier update with explicit 1 plus baseline offset and state interest only in eta update
-f_{\eta,n}(s)=1+\frac{\eta_n^\top\psi(s)}{\sqrt{M}},\quad \eta_{n+1}=\eta_n+\frac{\eta_f}{B}\sum_{b=1}^B\left(i_n(s'_{n,b})+\gamma\rho_{n,b}f_{\eta,n}(s_{n,b})-f_{\eta,n}(s'_{n,b})\right)\frac{\psi(s'_{n,b})}{\sqrt{M}},\quad i_n(s)=\frac{1-\gamma}{S q_{\mu_n}(s)}
+% M4: Learned state-multiplier field and eta vector update with S=128 state interest
+\eta_{n+1}=\eta_n+\frac{\eta_f}{B\sqrt{M}}\sum_{b=1}^{B}(i_n(s'_{n,b})+\gamma\rho_{n,b}f_{\eta,n}(s_{n,b})
+-f_{\eta,n}(s'_{n,b}))\psi(s'_{n,b}),\quad f_{\eta,n}(s)=1+\frac{\eta_n^\top\psi(s)}{\sqrt{M}},\quad i_n(s)=\frac{1-\gamma}{S q_{\mu_n}(s)}
 
-% M5: One-step high-dimensional TD residual with explicit critic feature 1/sqrt(N) scaling and continuing Markov sampling law
-\Delta_{n,b}=r_{n,b}+\gamma\frac{w_n^\top\phi(s'_{n,b})}{\sqrt{N}}-\frac{w_n^\top\phi(s_{n,b})}{\sqrt{N}},\quad s'_{n,b}\sim P(\cdot\mid s_{n,b},a_{n,b}),\; s_{n,b+1}=s'_{n,b},\; s_{n+1,1}=s_{n,B+1},\quad P_{\mu_n}(s'\mid s)=\sum_a\mu_n(a\mid s)P(s'\mid s,a)
+% M5: One-step TD residual with 1/sqrt(N) projection and Markov sampling law; batch handoff carried
+\Delta_{n,b}=r_{n,b}+\gamma\frac{w_n^\top\phi(s'_{n,b})}{\sqrt{N}}
+-\frac{w_n^\top\phi(s_{n,b})}{\sqrt{N}},\quad a_{n,b}\sim\mu_n(\cdot\mid s_{n,b}),\quad s_{n,b+1}=s'_{n,b}\sim P(\cdot\mid s_{n,b},a_{n,b}),\quad s_{n+1,1}=s_{n,B+1}
 
-% M6: Policy mean fields, unique behavior-target gap, target action residual, and Gaussian behavior action law
-m_{\pi,n}(s)=b_{\pi,n}+\frac{(\theta_n^\pi)^\top\psi(s)}{\sqrt{M}},\quad m_{\mu,n}(s)=b_{\mu,n}+\frac{(\theta_n^\mu)^\top\psi(s)}{\sqrt{M}},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b}),\quad a_{n,b}=m_{\mu,n}(s_{n,b})+\sigma_\mu\xi_{n,b}
+% M6: Policy mean fields with 1/sqrt(M), unique gap tau=m_mu-m_pi, and residual R=a-m_pi
+m_{\pi,n}(s)=b_{\pi,n}+\frac{(\theta_n^\pi)^\top\psi(s)}{\sqrt{M}},\quad m_{\mu,n}(s)=b_{\mu,n}+\frac{(\theta_n^\mu)^\top\psi(s)}{\sqrt{M}},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})
+-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})
 
-% M7: Off-policy Gaussian action importance sampling ratio target-to-behavior
-\rho_{n,b}=\frac{\pi_n(a_{n,b}\mid s_{n,b})}{\mu_n(a_{n,b}\mid s_{n,b})}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right)
+% M7: Gaussian off-policy likelihood ratio rho
+\rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right)

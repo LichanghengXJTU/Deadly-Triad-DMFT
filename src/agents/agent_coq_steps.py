@@ -17,6 +17,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.config_catalog import RLConfigSpec
+from schemas.route_scope import scoped_prompt
 from core.stateless_agent import StatelessAgentEngine
 from schemas.step_contracts import StepContract
 from validators.coq_validator import (
@@ -159,8 +160,15 @@ def build_coq_master_chain_source(spec: RLConfigSpec, step_records: List[Dict[st
     step_mods = " ".join([r["step_code"] for r in ordered])
     checks = "\n".join([f"Check @{r['theorem_name']}." for r in ordered])
     step_props = [extract_coq_theorem_closed_prop(r["coq_code"], r["theorem_name"]) for r in ordered]
+    from agents.tracked_projection import projection
+    bridge = projection(spec, lean=False)
+    proof_names = [r["theorem_name"] for r in ordered]
+    if bridge:
+        for name in ("trackedBatch", "trackedCovariance"):
+            step_props.append(extract_coq_theorem_closed_prop(bridge, name))
+            proof_names.append(name)
     conj_goal = " /\\\n  ".join(step_props)
-    proof_term = _build_coq_conj_term([r["theorem_name"] for r in ordered])
+    proof_term = _build_coq_conj_term(proof_names)
     return (
         "From Coq Require Import Reals Lra Psatz Lia List FunctionalExtensionality.\n"
         "From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction "
@@ -169,6 +177,7 @@ def build_coq_master_chain_source(spec: RLConfigSpec, step_records: List[Dict[st
         f"From {ns} Require Import {step_mods}.\n"
         "Open Scope R_scope.\n\n"
         f"{checks}\n\n"
+        f"{bridge}"
         f"Theorem {cid.lower()}_complete_dmft_derivation_certified :\n"
         f"  {conj_goal}.\n"
         "Proof.\n"
@@ -277,7 +286,7 @@ def _run_single_coq_step_agent(
         agent_id=agent_id,
         stage="Stage3B_Coq820FormalVerification",
         role=f"Independent Coq 8.20 Formal Verification Agent for {contract.step_code}",
-        system_prompt=SYSTEM_PROMPT_COQ_STEP,
+        system_prompt=scoped_prompt(SYSTEM_PROMPT_COQ_STEP, spec),
         input_payload=input_payload,
         validator_fn=_validate,
         model=model,

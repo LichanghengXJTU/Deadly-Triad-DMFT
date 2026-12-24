@@ -1,0 +1,131 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "bd4609fad535ceacdf26aceaa5d308a5c8bfc96dc445d65396460c49cec21de7",
+  "review": {
+    "config_id": "V0235",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the critic update and force: f_eta(s) times rho times Delta times phi(s), with 1/(B sqrt N) scaling and pre-update f_eta, matching the active learned multiplier."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the target-actor score term rho Delta R psi(s)/sigma_pi^2, its 1/(B sqrt M) scaling, the lambda pull to behavior, the bias update, and pre-update policy values."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked that behavior has zero per-sample force, tracks the target at eta_mu=0.10 synchronously, and starts from bias offset 0.3 with zero parameter vectors."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the eta update uses interest at s' plus gamma rho f_eta(s) minus f_eta(s'), multiplies by psi(s'), uses frozen behavior q, and evaluates f_eta before updating eta."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked shared continuing-chain sampling, successor carry s_{n+1,1}=s_{n,B+1}, and the TD residual r plus gamma successor value minus current value with sqrt N scaling."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the two policy means, tau=m_mu-m_pi, R=a-m_pi=tau+sigma_mu xi, behavior action sampling, and the initial bias pair 0 and 0.3."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked rho equals sigma_mu/sigma_pi times exp(-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)), exactly the Gaussian target-to-behavior density ratio."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the four-sector pre-update map, stationary behavior law, positive-endpoint Markov bridge, N+3M Fourier measure, terminal source, and zero-source normalization."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked projected Delta, tau and f constraints, their signs, all four parameter deltas, terminal state and deterministic biases, and consistency with the microscopic equations."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked each 2pi Fourier factor once, the kinetic/current split, critic, actor, eta and f-field currents, successor-feature signs, and retained terminal sources."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the Gaussian feature MGF convention gives the symmetric all-visit-pair contraction, including successor and boundary visits, and retains i S_kin plus the real source as a moment closure."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked all role coefficient fields, overlap index orientation, symmetric Gram contractions, B-normalized group factors, scalar force moments, and zero behavior force."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the pair, AC and trajectory decomposition and the factors B; imposing h=H, u=U and BQ=sum C_beta_beta reduces it exactly to the Step05 Gaussian contraction."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked stationarity and strict causal support for m<=n versus m>n, both mixed-response sectors, the 4S charge coordinates, kernel nullspace equivalence, and exclusion of deterministic biases."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine pushforward of Delta and tau, the two-dimensional quadratic completion, conditional HST moments, retained tracking cross-covariance, and the expressly approximate Gaussian closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the rho squared moments, h>0 and variance cutoff h/2, tilted mean and covariance, A2 pushforward, bivariate Wick formula, and divergence cases under the stated hypotheses."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked charge updates, stationary q response and interest sign, zero behavior-force row, both covariance cross terms, phase mixture equations, and the Gram-weighted Frobenius identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the master assembly order over Steps 01 to 10, four-sector handling with zero behavior force, retention of both mixed covariance terms, and unequal-index Frobenius placement."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported active M/D/TD/J path: synchronous shared transitions, pre-update learned eta multiplier, rho and frozen-q interest, behavior tracking, sector order, and failure timing show no reproduced mismatch."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported tracked-Markov propagation, synchronous theta_pi/theta_mu pair, conditional centering, sector Grams and factor B; the low_only zero-atom guard discrepancy is recorded under findings."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked event and checkpoint units, cutoff windows, summary and regime predicates and consistency filters; the four concrete grid discrepancies below are reproduced from the reported definitions."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "For B>1 on E3+/E3- with low_only and a zero atom, a masked successor can have r=0 while Delta=gamma V(s')-V(s) is generally nonzero after the first batch, so the critic and actor force terms are generally nonzero. This guard drops those masked force contributions from the phase-0 endpoint mixed moments, whereas the B=1 zero_only path adds them before masking the endpoint.",
+        "correction": "Remove the low_only and has_zero_atom guard so the critic and actor accumulation also runs for those masked edges, retaining the zero-reward mask on all force terms and masking any source term if it is not premasked."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "_checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=20, the scaled comparison cutoff is 10, but shared checkpoint n=2 at t=20 is still passed to _checkpoint_metrics before the in-window test. If that post-cutoff checkpoint is nonfinite, the matrix norm raises FloatingPointError and aborts evaluation of the valid window.",
+        "correction": "Filter out checkpoints with n*batch_B greater than curve_cap_t before calling _checkpoint_metrics, so post-cutoff values cannot abort the valid window."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "When innate_gauss_pole is true, c2_satisfied_at_origin is true, theoretical_T_max is None or infinite, and there is no dynamic or macro crossing, has_finite_window_or_pole returns false even though classify_regime_category returns INNATE_NARROW_MU_POLE and the comparison window is forced to end at zero. The cell is omitted from super_or_pole selection and the corresponding count.",
+        "correction": "Add row[\"innate_gauss_pole\"] as an accepted branch of the has_finite_window_or_pole predicate."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if mac_res.get(\"macro_pole_cross_t\") is not None:",
+        "contradiction": "With batch_B=10, empirical_breakdown_t=20 and macro_pole_cross_t=30, the comparison window caps the valid range at 10 with reason micro_half_split, yet the classifier still returns DYNAMIC_GAUSS_POLE merely because a macro pole exists at 30, after the earlier empirical failure already selected by the window.",
+        "correction": "Classify DYNAMIC_GAUSS_POLE only when its crossing time is no later than the earliest empirical failure; otherwise classify HALF_SPLIT_INSTABILITY."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "For a finite return point lacking the return_evaluated key, the return-curve path uses a default of True while paired_returns uses False here. The same data can therefore yield a non-None return curve error while valid_return_count is zero and the final return summary is missing.",
+        "correction": "Use the same default, row.get('return_evaluated', True), in every return-selection path, or require the flag explicitly in all of them."
+      }
+    ]
+  }
+}

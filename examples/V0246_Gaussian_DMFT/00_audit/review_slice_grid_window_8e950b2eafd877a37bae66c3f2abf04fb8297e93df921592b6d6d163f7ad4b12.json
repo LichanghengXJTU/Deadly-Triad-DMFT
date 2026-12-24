@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "8e950b2eafd877a37bae66c3f2abf04fb8297e93df921592b6d6d163f7ad4b12",
+  "review": {
+    "config_id": "V0246",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the active three-sector Gram/Frobenius checkpoint metrics, transition-to-update window cutoffs including empty, sub-batch and exact-checkpoint cases, denominators, missing-data paths, plot/summary selections and regime gates; finite-charge scaling, innate-pole selection and nonfinite split aggregation are defective below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Take a valid Gram K=J+I (leading constant feature plus orthogonal residual) and c with one entry 1e200 and all other entries and the offset zero. Then c^T(K-J)c=1e400 and the specified norm sqrt(c^T(K-J)c+(sum c+a)^2)=sqrt(2)*1e200 is finite, but the unscaled float64 quadratic overflows to infinity; c.square().sum() also overflows, so _state_norm raises FloatingPointError on finite inputs.",
+        "correction": "For each block, set scale=max(abs(c)); evaluate q=(c/scale)^T(gram-1)(c/scale) and its negativity tolerance at scale 1, append scale*sqrt(max(0,q)) instead of sqrt of the unscaled quadratic, and retain c.sum()+a. Handle scale zero explicitly."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None and macro_pole_cross_t=None is cut at t=0 by _comparison_window with reason innate_pole, yet has_finite_window_or_pole never reads innate_gauss_pole and returns False. Consequently main's super_or_pole_sub omits this theoretical-pole cell from the pole/finite-window count and full-field summary.",
+        "correction": "Add `or row[\"innate_gauss_pole\"]` to the returned disjunction in has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "The guard excludes only None, so NaN can reach Python's order-dependent max: a curve with half-split values [NaN, 5.0] yields NaN, while [5.0, NaN] yields 5.0. Thus a nonfinite trajectory produces an order-dependent max_mc_half_split_cov_pct, unlike the finite filtering used by _maxv and _med.",
+        "correction": "Filter candidates with `isinstance(v, (int, float)) and math.isfinite(v)` before taking max (or explicitly reject nonfinite entries consistently), retaining default None when no finite value exists."
+      }
+    ]
+  }
+}

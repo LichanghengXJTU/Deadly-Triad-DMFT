@@ -1,0 +1,134 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "e7e351f5f0fc98121ea6c46ed7404ee759afee171f564806bdb106989982a870",
+  "review": {
+    "config_id": "V0252",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the critic batch update from m=(I-gamma P_pi^T)^-1(1-gamma)p0, f*=m/q_mu, and the source-state rho*Delta*phi force, with synchronous end-of-round averaging."
+      },
+      {
+        "unit": "M2",
+        "checked": "Reconstructed the vector actor force with R/sigma_pi^2 and the proximal pull, and found that the separately written b_pi update omits the same Gaussian score force on the policy offset."
+      },
+      {
+        "unit": "M3",
+        "checked": "Verified that D behavior tracks the old theta pair, starts with the prescribed offset, and receives no policy-gradient term."
+      },
+      {
+        "unit": "M4",
+        "checked": "Verified T sampling with fresh uniform S=128 starts per batch, ordered transitions, and a common reward and successor in Delta=r+gamma V(s')-V(s)."
+      },
+      {
+        "unit": "M5",
+        "checked": "Reconstructed m_pi=b_pi+theta_pi^T psi/sqrt(M), m_mu=b_mu+theta_mu^T psi/sqrt(M), tau=m_mu-m_pi, and R=a-m_pi=a-m_mu+tau."
+      },
+      {
+        "unit": "M6",
+        "checked": "Verified that the Gaussian behavior draw and Gaussian log-density difference give rho=sigma_mu/sigma_pi*exp(-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2)), including the cross terms."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Reconstructed the fresh-p0 T trajectory law, marginal evolution, Delta and rho identities, bias starts, terminal outer source, and Z[0]=1."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Verified c_w=eta_w/(B*sqrt(N)), c_pi=eta_pi/(B*sqrt(M)), zero behavior sample force, deterministic bias maps, and the local Delta and tau delta constraints."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Verified the Fourier current signs and splitting, one response and 2*pi factor per vector or scalar including 2B local constraints, and the vanishing WLS residual."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Verified the centered independent phi/psi Gaussian contraction, the ordered current with separate phi and phi-prime states, and the resulting negative quadratic Gram term."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Verified the alpha/beta regrouping, cancellation of the B-normalized Q factor, the Q^(1) blocks, and the zero behavior-sector force blocks."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Verified the role-and-time grouping, mixed-index transpose, H/U/Q constraint cancellation, and equality to minus one-half the Gaussian current contraction."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Verified derivative signs, the m<=n and m>n causal zero identities, the summed U term cancellation, and the charge representation modulo feature Gram kernels."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Verified the cofactor inversion and singular-PSD branch, double-sum conditional force covariance plus p0 mean-spread mixture, and the closure update with zero behavior noise but retained cross covariance."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Verified h=2*sigma_mu^2-sigma_pi^2 convergence thresholds, the tilted Gaussian covariance and mean, the fourth-moment formula, and the divergence cases."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Verified the charge-map sectors, stationary-q and f* quotient derivatives, increment Jacobian versus covariance elimination, and unequal-sector Gram projection."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Traced the shared bias tracking chain, zero behavior force, covariance decomposition, and Gram projections through the ten step identities."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked active T/D/TD sampling, shared exact multiplier, sector order, behavior tracking, and nonfinite reporting; applying the actor force to every actor coordinate confirms the micro.tex bias omission."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active Gaussian TD/T/D route with fresh p0 under T, K_phi critic and K_psi actor forces, shared multiplier, synchronous tracking, and full Delta/tau covariance terms."
+      },
+      {
+        "unit": "grid",
+        "checked": "Recomputed shared-checkpoint timing and windows and reproduced the innate-pole exclusion, post-cap checkpoint evaluation, empty-pair ratio default, out-of-range cutoff reason, and nonfinite split-maximum defects."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 defines m_pi=b_pi+theta_pi^T psi/sqrt(M), so the Gaussian policy score with respect to b_pi is (a-m_pi)/sigma_pi^2=R/sigma_pi^2. A batch update at lambda=0 must add (eta_pi/B) sum f* rho Delta R/sigma_pi^2. The displayed equation has no such term and leaves b_pi unchanged even for a reachable sample with f*, rho, Delta and R all nonzero; the active actor implementation also applies its force to the offset.",
+        "correction": "Replace it with b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}), retaining b_{\\pi,0}=0."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "With innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None, _comparison_window produces the innate-pole zero-length window and classify_regime_category returns INNATE_NARROW_MU_POLE, but this return predicate omits innate_gauss_pole and returns False. The row is then excluded from super_or_pole_sub and its counts and medians.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to the return predicate of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=10, _comparison_window sets curve_cap_t=0 while shared checkpoints still include n=1 at transition 10. Calling _checkpoint_metrics before the in-window test lets an inf/NaN checkpoint raise FloatingPointError in _matrix_norm or _state_norm, preventing the NUMERICAL_FAILURE case from completing.",
+        "correction": "For checkpoints with t>curve_cap_t, skip metric evaluation or record no derived metrics when a normalized checkpoint array is nonfinite, while retaining finite out-of-window checkpoints for full-horizon diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If curve_cap_t is positive but both curves have only None values for w_norm and theta_norm in the window, both pair loops leave valid_pairs empty and this initialization survives as norm_order_ratio=1.0. The row reports a perfect valid-window ratio, and the global maximum treats a missing observation as real ordering evidence.",
+        "correction": "Initialize the ratio to None, update it only when at least one finite pair exists, and emit None when no paired norm is available."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "end, _, reason = min(bounds, key=lambda pair: pair[:2])",
+        "contradiction": "With batch=10, last_common=100, and macro_pole_cross_t=101, the pole bound is (100,101,gaussian_pole) while the fallback ends at infinity. Keying on pair[:2] selects 101, so valid_window_reason says gaussian_pole even though the event is after the last common point and does not shorten the window.",
+        "correction": "Only append candidate numerical, split, pole, or horizon cutoff bounds whose actual index does not exceed last_common before selecting the minimum and reason."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "A first NaN among half_split_cov_discrepancy_pct values is retained by max, and an Inf makes the reported maximum nonfinite even when later finite discrepancies exist. The CSV row then carries a nonfinite maximum despite valid split diagnostics at other steps.",
+        "correction": "Filter to values satisfying `v is not None and math.isfinite(v)` and return None when no finite value exists."
+      }
+    ]
+  }
+}

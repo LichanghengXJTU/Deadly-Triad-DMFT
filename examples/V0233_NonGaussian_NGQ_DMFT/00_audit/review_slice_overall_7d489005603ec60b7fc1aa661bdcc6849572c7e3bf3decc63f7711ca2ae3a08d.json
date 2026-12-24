@@ -1,0 +1,111 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "7d489005603ec60b7fc1aa661bdcc6849572c7e3bf3decc63f7711ca2ae3a08d",
+  "review": {
+    "config_id": "V0233",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active J/TD/trace/trace M branch: the critic increment uses the pre-update trace times rho times the TD residual along phi(s) and synchronous old fields."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor score, trace multiplier and lambda pull; the coordinate-0 packed-offset conflict is recorded in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked beta tracking theta from the synchronous old pair, with b_mu starting at 0.3 while b_pi and the feature vectors start at zero."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked F_0=i(s0), F_next=i(s')+gamma*rho*F, and the carry of both F and the continuing state into the next batch."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked one shared successor and reward and the residual Delta=r+gamma*w dot phi(s')/sqrt(N)-w dot phi(s)/sqrt(N)."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the behavior and target Gaussian means, the behavior-minus-target gap, and the target residual R=a-m_pi."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked that D samples the single behavior Gaussian and that the prefactor and exponent give pi/mu."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked the current-policy stationary q, interest (1-gamma)p0/q, uniform p0 over S=128, and the continuing transition carry."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the pre-update policy fields, q and i recomputation, finite-state normalization, and the state and trace carries including F_0=i_0(s_0)."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the Delta, tau, F and parameter update constraints, the signs and counts, and the D-branch zero behavior force and once-per-step row map."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the kinetic and feature-current signs for phi(s), phi(s'), psi(s), reward, biases and trace, including the N and M dimensions."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the fixed-F Gaussian covariance integral, both critic positions, the six-channel Gram expansion, and repeated-state finite-Gram treatment."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the H, U, D and Q constructions, B-normalization, ordered off-diagonal force terms, and the zero behavior batch force."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the lambda constraints, the symmetric-kernel transpose identity, and the reduction S_tot=S_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the pure-response zeros, the complementary causal supports m<=n and m>n, and the Gram and kernel charge reduction."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked c_next=Lc+B^-1 sum g, the deterministic pull, observation timing, mass and moment conservation, and the inverse-quadratic formula."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the Gaussian ratio completions, canonical constants, h-thresholds, finite weighted bounds and divergence branches."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the fixed-weight mean evolution and covariance identity M_next=Sigma_zz+C+C^T+Sigma_dd."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked L0, n/n+1 observation indexing, quantile weights, Bessel covariance and the rectangular Gram identity; delta_m enters m2 and T_max only as the declared initial-gap reference."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked that the eleven-step chain preserves the synchronous w/pi/mu blocks, the D tracking split, causal ordering, quantile and Bessel treatment, and unequal-index covariance terms."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active micro TD/D/M/trace batch path, sector order, pre-update policy reads, and final state and trace carry; the coordinate-0 actor-offset defect is the recorded M2 finding."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked that NGQ particles transport state and F, D uses the tracked theta_mu policy, one action/successor/reward feeds residual, ratio and interest, and the delta_m thresholds are initial-gap references."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked suite expansion, seeds and overrides, contrast-line references, T divisibility by B, the declared J1000 horizon, checkpoints and separate numerical, theoretical-pole and empirical failure selections."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta=one.actor*psi[s*DIM+j];",
+        "contradiction": "With the deterministic offset packed as coordinate 0 (beta[0] and z.behavior[0] start at 0.3 and psi[s*DIM+0] is the constant offset entry), the kernel applies this actor increment at j=0 as well. Any nonzero trace-weighted actor score F*rho*Delta*R therefore adds a batch-force increment to the coordinate holding b_pi, whereas M2 requires b_pi_next=b_pi+eta_pi*lambda*(b_mu-b_pi) with no score term.",
+        "correction": "Exclude coordinate 0 from the actor batch-force update, for example by masking j==0 to zero, so that the offset receives only the synchronous lambda tracking contribution."
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "222540bed427de723f9ac4012cca2a62390b4f30288236333aef867e8f9b1ba3",
+  "review": {
+    "config_id": "V0262",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active w, theta_pi, theta_mu, eta ordering and phi/psi Gram roles, bias offsets, joint exact-ratio averaging, distinct mean-norm versus RMS averaging, and separation of nonfinite failures from finite half-split outliers."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked sector ordering and role Grams, tracked-beta bias propagation, physical Vc versus field Vu checkpoint contractions, nonlinear norm and return averaging, gap-versus-mixture selection, and separate overflow and split diagnostics; the E1 return index mismatch is reported below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "stationary * mass + (0.5 - stationary) * transient",
+        "contradiction": "The sparse and dense return branches evaluate sum_{t=1}^{H} gamma^{t-1} P^t r, so the first reward uses the state after one transition, whereas the E1 branch applies the recurrence starting from the initial f0=1/2. With f_{t+1}=a f_t+b and f*=b/(1-a), the first-state coefficient must be f1=f*+a(0.5-f*), but the code uses f*+(0.5-f*). For gate=0, a=0.75 and f*=0, so the first-transition coefficient is 0.375 while the code uses 0.5; the same missing factor a affects the entire transient sum over the 1000-step horizon.",
+        "correction": "Replace the coefficient with `stationary * mass + a * (0.5 - stationary) * transient` (equivalently initialize at f1 before summing), retaining the stationary mass term."
+      }
+    ]
+  }
+}

@@ -9,74 +9,64 @@
   "equation_count": 8,
   "new_subscripted_symbols": [
     {
-      "symbol": "w_{n+1}",
+      "symbol": "w_n",
       "base_root": "w",
-      "meaning": "critic parameter vector after outer step n"
-    },
-    {
-      "symbol": "f_n^*(s_{n,b})",
-      "base_root": "f",
-      "meaning": "exact current-policy analytical occupancy-ratio multiplier"
+      "meaning": "critic parameter vector in dimension N"
     },
     {
       "symbol": "\\theta_n^\\pi",
       "base_root": "theta",
-      "meaning": "target actor residual parameter vector"
+      "meaning": "target actor residual parameter vector in dimension M"
     },
     {
       "symbol": "\\theta_n^\\mu",
       "base_root": "theta",
-      "meaning": "behavior actor residual parameter vector"
+      "meaning": "behavior actor residual parameter vector in dimension M"
     },
     {
       "symbol": "b_{\\pi,n}",
       "base_root": "b",
-      "meaning": "target actor deterministic offset"
+      "meaning": "target actor scalar offset"
     },
     {
       "symbol": "b_{\\mu,n}",
       "base_root": "b",
-      "meaning": "behavior actor deterministic offset"
+      "meaning": "behavior actor scalar offset"
     },
     {
-      "symbol": "\\Delta_{n,b}",
-      "base_root": "Delta",
-      "meaning": "one-step TD residual projection"
+      "symbol": "m_{\\pi,n}(s)",
+      "base_root": "m",
+      "meaning": "target Gaussian policy mean field"
     },
     {
-      "symbol": "F_{n,b}",
-      "base_root": "F",
-      "meaning": "emphatic followon trace scalar"
-    },
-    {
-      "symbol": "\\rho_{n,b}",
-      "base_root": "rho",
-      "meaning": "Gaussian off-policy importance ratio"
-    },
-    {
-      "symbol": "R_{n,b}",
-      "base_root": "R",
-      "meaning": "target action residual a minus m_pi"
+      "symbol": "m_{\\mu,n}(s)",
+      "base_root": "m",
+      "meaning": "behavior Gaussian policy mean field"
     },
     {
       "symbol": "\\tau_{n,b}",
       "base_root": "tau",
-      "meaning": "policy mean gap m_mu minus m_pi"
+      "meaning": "mean gap m_mu minus m_pi"
     },
     {
-      "symbol": "m_{\\pi,n}",
-      "base_root": "m",
-      "meaning": "target policy mean field"
+      "symbol": "R_{n,b}",
+      "base_root": "R",
+      "meaning": "target action-mean residual a minus m_pi"
     },
     {
-      "symbol": "m_{\\mu,n}",
-      "base_root": "m",
-      "meaning": "behavior policy mean field"
+      "symbol": "\\rho_{n,b}",
+      "base_root": "rho",
+      "meaning": "target-to-behavior Gaussian likelihood ratio"
     },
     {
-      "symbol": "s'_{n,b}",
-      "base_root": "s",
-      "meaning": "next state sampled from the transition law"
+      "symbol": "\\Delta_{n,b}",
+      "base_root": "Delta",
+      "meaning": "one-step TD residual"
+    },
+    {
+      "symbol": "F_{n,b}",
+      "base_root": "F",
+      "meaning": "emphatic followon trace"
     },
     {
       "symbol": "i_n(s)",
@@ -86,64 +76,84 @@
     {
       "symbol": "q_{\\mu_n}(s)",
       "base_root": "q",
-      "meaning": "behavior state occupancy density"
+      "meaning": "stationary state law of the current behavior policy"
     },
     {
-      "symbol": "p_0(s)",
-      "base_root": "p",
-      "meaning": "uniform deployment start law"
+      "symbol": "f_n^*(s)",
+      "base_root": "f",
+      "meaning": "exact target-to-behavior normalized occupancy ratio"
     },
     {
-      "symbol": "\\sigma_\\pi",
-      "base_root": "sigma",
-      "meaning": "target policy standard deviation"
+      "symbol": "P_{\\mu_n}(s'|s)",
+      "base_root": "P",
+      "meaning": "behavior state transition after marginalizing actions"
     },
     {
-      "symbol": "\\sigma_\\mu",
-      "base_root": "sigma",
-      "meaning": "behavior policy standard deviation"
+      "symbol": "P_{\\pi_n}(s'|s)",
+      "base_root": "P",
+      "meaning": "target state transition after marginalizing actions"
+    },
+    {
+      "symbol": "s_{n,b}",
+      "base_root": "s",
+      "meaning": "state sample at outer step n and batch position b"
+    },
+    {
+      "symbol": "a_{n,b}",
+      "base_root": "a",
+      "meaning": "continuous action sample"
+    },
+    {
+      "symbol": "\\xi_{n,b}",
+      "base_root": "xi",
+      "meaning": "standard normal behavior noise"
+    },
+    {
+      "symbol": "r_{n,b}",
+      "base_root": "r",
+      "meaning": "sampled reward"
     }
   ],
   "equations": [
     {
       "eq_id": "M1",
-      "role": "critic_batch_update",
-      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B}\\sum_{b=1}^{B}f_n^*(s_{n,b})\\,\\rho_{n,b}\\,\\Delta_{n,b}\\,\\frac{\\phi(s_{n,b})}{\\sqrt{N}}"
+      "role": "Critic batch update with exact occupancy multiplier and normalized target occupancy definition",
+      "latex": "w_{n+1}=w_n+\\frac{\\eta_w}{B\\sqrt{N}}\\sum_{b=1}^{B}f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\phi(s_{n,b}), f_n^*(s)=\\frac{(1-\\gamma)[p_0^\\top(I-\\gamma P_{\\pi_n})^{-1}]_s}{q_{\\mu_n}(s)}"
     },
     {
       "eq_id": "M2",
-      "role": "target_actor_batch_update_and_offset",
-      "latex": "\\theta_{n+1}^{\\pi}=\\theta_n^{\\pi}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}F_{n,b}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}\\frac{\\psi(s_{n,b})}{\\sqrt{M}}+\\eta_\\pi\\lambda(\\theta_n^\\mu-\\theta_n^\\pi),\\quad b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}),\\quad b_{\\pi,0}=0"
+      "role": "Target actor batch update with Gaussian score scaling, target offset coupling, and initial values",
+      "latex": "\\theta_{n+1}^\\pi=\\theta_n^\\pi+\\frac{\\eta_\\pi}{B\\sqrt{M}}\\sum_{b=1}^{B}F_{n,b}\\rho_{n,b}\\Delta_{n,b}\\frac{1}{\\sigma_\\pi^2}R_{n,b}\\psi(s_{n,b})\n+\\eta_\\pi\\lambda(\\theta_n^\\mu-\\theta_n^\\pi), b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}), b_{\\pi,0}=0, \\theta_0^\\pi=0, \\theta_0^\\mu=0, \\lambda=0.05"
     },
     {
       "eq_id": "M3",
-      "role": "behavior_actor_update_and_offset",
-      "latex": "\\theta_{n+1}^{\\mu}=\\theta_n^{\\mu}+\\eta_\\mu(\\theta_n^{\\pi}-\\theta_n^{\\mu}),\\quad b_{\\mu,n+1}=b_{\\mu,n}+\\eta_\\mu(b_{\\pi,n}-b_{\\mu,n}),\\quad b_{\\mu,0}=b_\\mu"
+      "role": "Behavior actor residual and offset synchronous coupling update",
+      "latex": "\\theta_{n+1}^\\mu=\\theta_n^\\mu+\\eta_\\mu(\\theta_n^\\pi-\\theta_n^\\mu), b_{\\mu,n+1}=b_{\\mu,n}+\\eta_\\mu(b_{\\pi,n}-b_{\\mu,n}), b_{\\mu,0}=b_\\mu, b_\\mu=\\delta_m, \\eta_\\mu=0.10,\\quad \\delta_m^{\\mathrm{ref}}=0.3"
     },
     {
       "eq_id": "M4",
-      "role": "emphatic_followon_trace_recursion",
-      "latex": "F_{n,b+1}=i_n(s'_{n,b})+\\gamma\\rho_{n,b}F_{n,b}"
+      "role": "Emphatic followon trace reset on each fresh trajectory and recursion",
+      "latex": "F_{n,1}=i_n(s_{n,1}), F_{n,b+1}=i_n(s'_{n,b})+\\gamma\\rho_{n,b}F_{n,b}, b=1,\\ldots,B-1"
     },
     {
       "eq_id": "M5",
-      "role": "td_residual_projection_with_sampling_law",
-      "latex": "\\Delta_{n,b}=r_{n,b}+\\gamma\\frac{w_n^\\top\\phi(s'_{n,b})}{\\sqrt{N}}-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}},\\quad s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})"
+      "role": "One-step TD residual with explicit critic feature scaling, sampled reward, and conditional successor law",
+      "latex": "\\Delta_{n,b}=r_{n,b}+\\gamma\\frac{w_n^\\top\\phi(s'_{n,b})}{\\sqrt{N}}\n-\\frac{w_n^\\top\\phi(s_{n,b})}{\\sqrt{N}}, r_{n,b}=r(s_{n,b},a_{n,b},s'_{n,b}), s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b})"
     },
     {
       "eq_id": "M6",
-      "role": "policy_mean_fields_gap_and_action_residual",
-      "latex": "m_{\\pi,n}(s)=b_{\\pi,n}+(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M},\\quad m_{\\mu,n}(s)=b_{\\mu,n}+(\\theta_n^\\mu)^\\top\\psi(s)/\\sqrt{M},\\quad \\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}),\\quad R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b})"
+      "role": "Gaussian policy mean fields, unique mean gap and action residual, and behavior action sample",
+      "latex": "m_{\\pi,n}(s)=b_{\\pi,n}+\\frac{(\\theta_n^\\pi)^\\top\\psi(s)}{\\sqrt{M}}, m_{\\mu,n}(s)=b_{\\mu,n}+\\frac{(\\theta_n^\\mu)^\\top\\psi(s)}{\\sqrt{M}},\n\\tau_{n,b}=m_{\\mu,n}(s_{n,b})-m_{\\pi,n}(s_{n,b}), R_{n,b}=a_{n,b}-m_{\\pi,n}(s_{n,b}), a_{n,b}=m_{\\mu,n}(s_{n,b})+\\sigma_\\mu\\xi_{n,b}, \\xi_{n,b}\\sim\\mathcal{N}(0,1)"
     },
     {
       "eq_id": "M7",
-      "role": "off_policy_gaussian_importance_ratio",
-      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\!\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
+      "role": "Off-policy Gaussian action likelihood ratio",
+      "latex": "\\rho_{n,b}=\\frac{\\sigma_\\mu}{\\sigma_\\pi}\\exp\\left(-\\frac{R_{n,b}^2}{2\\sigma_\\pi^2}+\\frac{(R_{n,b}-\\tau_{n,b})^2}{2\\sigma_\\mu^2}\\right)"
     },
     {
       "eq_id": "M8",
-      "role": "objective_state_interest_and_episodic_transition_law",
-      "latex": "i_n(s)=\\frac{(1-\\gamma)p_0(s)}{q_{\\mu_n}(s)},\\quad p_0(s)=\\frac{1}{S},\\quad s_{n,1}\\sim p_0,\\quad s_{n,b+1}=s'_{n,b}\\sim P(\\cdot\\mid s_{n,b},a_{n,b}),\\; b=1,\\dots,B-1"
+      "role": "Objective interest, normalized behavior occupancy, marginal transition kernels, episodic reset, and rollout transition law",
+      "latex": "i_n(s)=(1-\\gamma)\\frac{p_0(s)}{q_{\\mu_n}(s)}, p_0(s)=1/S, S=128, q_{\\mu_n}^\\top P_{\\mu_n}=q_{\\mu_n}^\\top, \\sum_s q_{\\mu_n}(s)=1, P_{\\pi_n}(s'\\mid s)=\\int\\pi_n(a\\mid s)P(s'\\mid s,a)\\dd a,\\quad s_{n,1}\\sim p_0, (a_{n,b},s'_{n,b})\\sim\\mu_n(a\\mid s_{n,b})P(s'\\mid s_{n,b},a), P_{\\mu_n}(s'\\mid s)=\\int\\mu_n(a\\mid s)P(s'\\mid s,a)\\dd a, s_{n,b+1}=s'_{n,b}, b=1,\\ldots,B-1"
     }
   ]
 }

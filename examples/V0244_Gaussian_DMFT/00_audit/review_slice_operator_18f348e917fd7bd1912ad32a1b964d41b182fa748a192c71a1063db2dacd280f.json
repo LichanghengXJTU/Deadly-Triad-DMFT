@@ -1,0 +1,65 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "18f348e917fd7bd1912ad32a1b964d41b182fa748a192c71a1063db2dacd280f",
+  "review": {
+    "config_id": "V0244",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active TD critic force ρδ at source φ(s), zero successor term, full-batch averaging and synchronous w update against M1; consistent within the declared normalized-feature convention."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor source action score R/σπ², learned f(s) multiplier, shared Δ, old θ/β pair for the λ pull, and offset maps; the vector pull clock is consistent, but offset and multiplier issues are recorded in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D as pure tracking μ=μβ rather than the B 75/25 mixture, β←θ and bμ←bπ synchronously with initial 0.3; vector tracking is consistent subject to the M2 bπ finding."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked successor interest (1−γ)p₀(s′)/q(s′), old-η evaluations f(s) and f(s′), next-step multiplier application, and batch averaging; the fixed leading 1 conflicts and is recorded."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the TD residual r+γV(s′)−V(s), shared successor and reward, γ=.995, and fresh initial draw at each outer batch; the multiple-segment boundary is recorded."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked policy means with offsets, τ=mμ−mπ, R=τ+σμξ, and D action draw N(mμ,1); correct after the offset alignment recorded under M2."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the pure-D importance ratio π/μ, prefactor σμ/σπ, exponent signs with R and R−τ, and absence of mixture terms; consistent."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked v2 expansion, contrast cell IDs, horizon/batch divisibility, and overrides for N, seeds, eta_y, eta_f and kernel mode; no grid mismatch, and the .9345 reference matches γ²E[ρ²]=1 with the gap/action cross term retained."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "With the behavior offset represented by parameter lane 0 (required for β₀=0.3 to give mμ=0.3 for every state, hence ψ₀(s)=1), lane 0 is bπ. The CUDA T map computes dtheta₀ += stored_actor[s]·1 and theta₀ += .1(dtheta₀+pull₀), so the next theta₀ contains mean(ρΔR/σπ² f). The displayed bπ equation contains only ηπλ(bμ−bπ). Any batch with nonzero mean action score gives different next offsets; if ψ₀ is not identically 1, the kernel instead has no bπ contribution at all, contradicting M6.",
+        "correction": "Replace the M2 offset map by bπ⁺ = bπ + (ηπ/B)Σ_b ρ_nb Δ_nb (R_nb/σπ²) f_η,n(s_nb) + ηπλ(bμ−bπ)."
+      },
+      {
+        "unit": "M4",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s)=1+\\eta_n^\\top\\psi(s)/\\sqrt{M}",
+        "contradiction": "Substitution of this f into the M2/M4 multiplier changes the M4 bracket to i(s′)+γρ(1+η·ψ/√M)−(1+η·ψ′/√M), differing by γρ−1 from entry.py's H_eta and CUDA's interest+γρ z.f(s)−z.f(s′). The difference is not identically zero (for ρ=1 it equals γ−1). M2 also receives multiplier 1+... instead of ψ^Tη. CUDA adds no 1 and updates every eta lane, so a separately fixed leading 1 cannot be reproduced by merely initializing one coordinate to 1.",
+        "correction": "Remove the fixed leading 1 and use f_η,n(s)=η_n^Tψ(s)/√M throughout M2 and M4, letting any constant-feature coordinate be an ordinary learned coordinate as in CUDA."
+      },
+      {
+        "unit": "M5",
+        "file": "micro.tex",
+        "excerpt": "s_{n,b+1}=s'_{n,b}\\quad(b<B)",
+        "contradiction": "In the active CUDA T branch, int s=(int)(initial[n*paths+j]*NS) is drawn afresh for every path j, and successor chaining only occurs within that path's horizon loop. With more than one segment, the first transition of segment 2 starts from p₀(s), whereas the displayed single chain makes it the last successor of segment 1. The declared sampling T rule averages several ordered segments, so this boundary is reachable.",
+        "correction": "Introduce a segment index r, set s_{n,1,r}∼p₀ for every segment, enforce s_{n,b+1,r}=s′_{n,b,r} only within the same r, and average forces over all segment/step pairs without successor equality across segment boundaries."
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "7a8900acb954446ba444ecbfd769f003579f268e78123267f69c1b1ef2736eeb",
+  "review": {
+    "config_id": "V0240",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "On the active TD/unit/T branch, CUDA accumulates only the source-state force rho*Delta*phi(s), averages over paths*horizon, and applies eta_w=0.2 with the successor term zero, matching the M1 update with the supplied normalized feature scale."
+      },
+      {
+        "unit": "M2",
+        "checked": "The one-sample actor force is rho*Delta*R/(0.8)^2 projected on psi, and the old theta-beta pull is computed before the simultaneous update; however, the actor projection also updates the augmented bias coordinate while M2's b_pi equation omits that score term."
+      },
+      {
+        "unit": "M3",
+        "checked": "The initial augmented beta bias is 0.3 with theta zero, and beta moves by 0.1*(old theta-old beta), matching the M3 tracking map and reference offset 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Each batch draws its initial state afresh from the initial row, follows the successor returned by model_step through the segment, and feeds the same successor and reward into Delta, matching the M4 sampling and TD residual."
+      },
+      {
+        "unit": "M5",
+        "checked": "The psi projections give z.pi and z.behavior; distance_pi=(a-z.pi)/0.8 is R/sigma_pi and distance_mu=a-z.behavior equals R-tau, matching the M5 mean fields and residuals."
+      },
+      {
+        "unit": "M6",
+        "checked": "With behavior D the pure behavior branch is used, not the mixture branch, and rho equals (1/0.8)*exp(-R^2/(2*0.8^2)+(R-tau)^2/(2*1^2)), matching M6 at sigma_pi=0.8 and sigma_mu=1."
+      },
+      {
+        "unit": "grid",
+        "checked": "Expanding the declared suites yields 104 unique cells; S7 feature-dimension, macro-mode and seed overrides and S6 eta_y/eta_f overrides are retained via raw.get, all T_horizon/batch_B divisibility and contrast cell IDs pass, and the 1.38/1.45/1.60 sigma_pi cells correctly bracket the sqrt(2) Gaussian importance second-moment pole."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 defines m_pi=b_pi+theta^T psi/sqrt(M), so the derivative of log pi with respect to b_pi is R/sigma_pi^2. A one-sample draw at n=0 with rho*Delta*R nonzero makes the active CUDA T-branch actor projection add eta_pi*rho*Delta*R/sigma_pi^2 to the augmented bias coordinate, but this M2 expression adds only the proximal term eta_pi*lambda*(b_mu-b_pi).",
+        "correction": "Replace it by b_{pi,n+1}=b_{pi,n} + (eta_pi/B) sum_{b=1}^B rho_{n,b} Delta_{n,b} R_{n,b}/sigma_pi^2 + eta_pi lambda (b_{mu,n}-b_{pi,n}), thereby including the missing bias-component action score."
+      }
+    ]
+  }
+}

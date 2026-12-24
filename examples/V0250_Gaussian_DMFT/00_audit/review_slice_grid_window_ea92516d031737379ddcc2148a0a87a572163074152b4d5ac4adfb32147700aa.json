@@ -1,0 +1,44 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "ea92516d031737379ddcc2148a0a87a572163074152b4d5ac4adfb32147700aa",
+  "review": {
+    "config_id": "V0250",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the shared checkpoint contractions and relative denominators, the n*batch transition window and empty/cutoff selections, plot and summary grouping, and the separate theoretical-pole and empirical-failure classification branches."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "(hi_n + eps_scale) / (lo_n + eps_scale)",
+        "contradiction": "For one valid pair (vm_f, vd_f)=(1.75e308, 1.70e308), both values are finite, peak_ref=1.70e308, and eps_scale=8.5e306. The code evaluates hi_n + eps_scale as 1.835e308 = inf, so norm_order_ratio becomes inf, whereas the defined ratio is about 1.028. The same finite pair is therefore reported as nonfinite and later discarded by the finite-only summary aggregators.",
+        "correction": "Scale before adding: use ((hi_n / eps_scale) + 1.0) / ((lo_n / eps_scale) + 1.0), which is algebraically identical because eps_scale is positive."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, c2_satisfied_at_origin=True, theoretical_T_max=None, dynamic_c2_cross_t=None and macro_pole_cross_t=None makes has_finite_window_or_pole return False. Nevertheless _comparison_window sets that row's cap to 0 on the innate_gauss_pole branch, and classify_regime_category classifies it as INNATE_NARROW_MU_POLE. The summary selection therefore omits an innate theoretical pole.",
+        "correction": "Add or row['innate_gauss_pole'] to the return condition of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max((pt[\"half_split_cov_discrepancy_pct\"]",
+        "contradiction": "With curve entries [NaN, 5.0], Python max returns NaN because the first item is NaN; with the same multiset ordered [5.0, NaN], max returns 5.0 because NaN is never greater. The reported max_mc_half_split_cov_pct is thus order-dependent for a nonfinite split diagnostic, and an infinite entry is also retained and rounded as inf.",
+        "correction": "Filter to finite values before taking max, e.g. keep entries for which the discrepancy is not None and math.isfinite(discrepancy), or raise on nonfinite entries if they are invalid rather than allowing order-dependent max."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "Take batch_B=10, horizon 20, shared checkpoints {1,2}, and numerical_overflow_t=10, so _comparison_window correctly sets the valid-window cap to 0. If checkpoint 1 contains a nonfinite cbar component, this call still runs before in_window is evaluated; _state_norm raises FloatingPointError on that already-excluded checkpoint, aborting the whole grid instead of recording the numerical failure and an empty valid window.",
+        "correction": "Guard post-window checkpoint diagnostics: a nonfinite checkpoint with t = n*batch > curve_cap_t should be skipped or recorded as unavailable rather than passed to the finite-only _checkpoint_metrics routine."
+      }
+    ]
+  }
+}

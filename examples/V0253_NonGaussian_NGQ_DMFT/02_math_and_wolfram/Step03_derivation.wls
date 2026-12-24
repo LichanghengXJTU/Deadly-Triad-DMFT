@@ -1,7 +1,7 @@
-StotLHS = Fhat*(Fnext - inext - gam*rho*Ftr) + tauhat*(tau - (bmu + thetaMu*psi/sqM) + (bpi + thetaPi*psi/sqM)) + Dhat*(Delt - rew - gam*w*phip/sqN + w*phi/sqN) + what*(wnext - w - etaW/Bbatch*fstar*rho*Delt*phi/sqN) + hatThPi*(thPiNext - (1 - etaLam)*thetaPi - etaLam*thetaMu - etaPi/Bbatch*Ftr*rho*Delt*Ract*psi/(sqM*sigpi2)) + hatThMu*(thMuNext - etaMu*thetaPi - (1 - etaMu)*thetaMu) + hatBpi*(bpiNext - (1 - etaLam)*bpi - etaLam*bmu) + hatBmu*(bmuNext - etaMu*bpi - (1 - etaMu)*bmu);
-SkinNGQ = Fhat*(Fnext - inext - gam*rho*Ftr) + tauhat*(tau - bmu + bpi) + Dhat*(Delt - rew) + what*(wnext - w) + hatThPi*(thPiNext - (1 - etaLam)*thetaPi - etaLam*thetaMu) + hatThMu*(thMuNext - etaMu*thetaPi - (1 - etaMu)*thetaMu) + hatBpi*(bpiNext - (1 - etaLam)*bpi - etaLam*bmu) + hatBmu*(bmuNext - etaMu*bpi - (1 - etaMu)*bmu);
-Jphi = Dhat*w*phi/sqN - etaW/Bbatch*fstar*rho*Delt*what*phi/sqN;
-Jphip = -gam*Dhat*w*phip/sqN;
-Jpsi = -tauhat*(thetaMu - thetaPi)*psi/sqM - etaPi/Bbatch*Ftr*rho*Delt*Ract*hatThPi*psi/(sqM*sigpi2);
-SfeatNGQ = Jphi + Jphip + Jpsi;
-AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];
+StotLHS = DltHat*(Dlt - rt - gamma*w*phip/Sqrt[Ndim] + w*phi/Sqrt[Ndim]) + tauHat*(tau - bmu + bpi - (thetamu - thetapi)*psi/Sqrt[Mdim]) + Fhat*(Fnext - inext - gamma*rho*Ftr) + Fhat0*(Ftr - iinit) + wHat*(wnext - w - etaw*Fw*phi/(Bbatch*Sqrt[Ndim])) + piHat*(thetapiNext - (1 - etapi*lambda)*thetapi - etapi*lambda*thetamu - etapi*Fpi*psi/(Bbatch*Sqrt[Mdim])) + muHat*(thetamuNext - etamu*thetapi - (1 - etamu)*thetamu);
+SkinNGQ = DltHat*(Dlt - rt) + tauHat*(tau - bmu + bpi) + Fhat*(Fnext - inext - gamma*rho*Ftr) + Fhat0*(Ftr - iinit) + wHat*(wnext - w) + piHat*(thetapiNext - (1 - etapi*lambda)*thetapi - etapi*lambda*thetamu) + muHat*(thetamuNext - etamu*thetapi - (1 - etamu)*thetamu);
+JphiNGQ = DltHat*w/Sqrt[Ndim] - etaw*Fw*wHat/(Bbatch*Sqrt[Ndim]);
+JphipNGQ = -gamma*DltHat*w/Sqrt[Ndim];
+JpsiNGQ = tauHat*(thetapi - thetamu)/Sqrt[Mdim] - etapi*Fpi*piHat/(Bbatch*Sqrt[Mdim]);
+SfeatNGQ = phi*JphiNGQ + phip*JphipNGQ + psi*JpsiNGQ;
+AssertZero["ngq_step03_fourier_trace_split", Expand[StotLHS - (SkinNGQ + SfeatNGQ)]];

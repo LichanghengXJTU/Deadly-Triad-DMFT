@@ -1,0 +1,27 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "8a57b9778146a0b8bc2b7b048eb5b75ca275ae4e4ada97ea56114229530b26de",
+  "review": {
+    "config_id": "V0222",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the live V0222 path: active charges are ordered w, theta_pi, theta_mu with phi, psi, psi Grams; D updates theta_pi from old theta_mu while theta_mu tracks old theta_pi and receives no mu gradient; M returns the carried state, norms average sqrt before averaging, and finite half-split outliers remain distinct from nonfinite failures."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked sector order and phi/psi role Grams, alpha_pi_e0 and alpha_mu*delta_m biases, weighted quadrature of nonlinear norms and returns, Vc contraction versus Vu field covariance in checkpoint comparison, and D tracking versus B mixture; gap checks use the covariance of theta_pi minus theta_mu including both cross terms."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "self.max_cond_vs = max(self.max_cond_vs, component_peak(self.p0_vec, self.W0_ten))",
+        "contradiction": "When the stated merge condition 0 < sum_s p0 < 1e-4 and sum_s p1 > 1e-4 holds, the merged covariance is computed, but max_cond_vs still includes the raw p0 (and separately raw p1) peaks. For any positive v_crit, take one projected state with p0=5e-5, p1=0.99995, equal phase means, W0 gap variance 2*v_crit, and W1 gap variance 0. The raw p0 peak is 2*v_crit and sets macro_pole_cross_t via max_cond_vs >= v_crit, while the merged variance is only 5e-5*2*v_crit = 1e-4*v_crit and is below v_crit. Thus the run terminates at a spurious Gaussian gap pole despite satisfying the numerical merge rule.",
+        "correction": "Apply the raw component peaks only when the merge condition is false. When 0 < sum_s p0 < 1e-4 and sum_s p1 > 1e-4, set max_cond_vs solely from component_peak(p, a*W0+b*W1+a*b*delta*delta^T), with p=p0+p1, a=p0/p and b=p1/p, rather than taking its maximum with component_peak(p0,W0) or component_peak(p1,W1)."
+      }
+    ]
+  }
+}

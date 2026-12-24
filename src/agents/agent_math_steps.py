@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.config_catalog import RLConfigSpec
+from schemas.route_scope import scoped_prompt
+from validators.operator_alignment import audit_text
 from core.stateless_agent import StatelessAgentEngine
 from schemas.step_contracts import StepContract
 from validators.dmft_structural_validator import DMFTStructuralValidator
@@ -42,6 +44,10 @@ You must genuinely derive the assigned DMFT step from `initial_microscopic_equat
   "wls_script": "<executable Wolfram Language .wls symbolic verification script>"
 }
 
+Use earlier_verified_formulas to track the original definitions, source convention, time indices,
+and active terms. Preserve a real source outside the imaginary Fourier phase; retain terminal sources.
+For quenched features, contractions sum over all pairs of visits including successor states.
+Propagate the same parameter update once per batch. Insert one constraint per independent variable.
 HARD GATEKEEPER CONSTRAINTS (ANY VIOLATION TRIGGERS IMMEDIATE REJECTION):
 1. STRICT LATEX SYMBOL REGISTRY & SINGLE-LINE-FIRST LAYOUT (`conclusion_latex`):
    - `conclusion_latex` is injected directly inside `\\[ \\begin{aligned} ... \\end{aligned} \\]`, so use `&=` alignment and `\\\\` line breaks, with ZERO outer `\\[`, `\\]`, `$`, `\\begin{aligned}`, or narrative prose sentences outside `\mathrm{...}` / `\text{...}` / `\textbf{...}`.
@@ -53,14 +59,14 @@ HARD GATEKEEPER CONSTRAINTS (ANY VIOLATION TRIGGERS IMMEDIATE REJECTION):
    - FORBIDDEN UNREGISTERED MACROS: NEVER write `\\C`, `\\R`, `\\N`, `\\Z`, `\\Q`, `\\abs`, `\\norm`, `\\def`, `\\diag`, or `\\DeclareMathOperator` (use `\\mathbb{R}`, `\\mathbb{C}`, `\\Longrightarrow`, `\\rightarrow`, `\\to`, `\\| ... \\|_2`, `\\lVert ... \\rVert_2`, `\\operatorname{diag}`).
    - MULTI-LETTER IDENTIFIERS & SUBSCRIPT SPACING: Wrap every multi-letter descriptive word/label in `\\mathrm{...}` or `\\text{...}` (e.g., `\\mathcal{S}_{\\mathrm{macro}}`, `v_{\\mathrm{crit}}`, `D_n^{\\mathrm{HST}}`). ALWAYS put braces or a space after subscripts before the next symbol (`P_n A_n^\\top`, NEVER `P_nA_n^\\top`).
 
-2. STRICT DMFT STRUCTURAL, BEHAVIOR-B & DUAL-CORE FINAL EQUATION INVARIANTS (`DMFTStructuralValidator`):
+2. STRICT DMFT STRUCTURAL & DUAL-CORE FINAL EQUATION INVARIANTS (`DMFTStructuralValidator`):
    - Satisfy EVERY item in `structural_obligations`!
    - UNIQUE SIGN & MULTI-SECTOR FIDELITY: Keep `\\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b})` unique across all steps; carry ALL active sectors (`\\eta_n` with `f_{\\eta,n}(s) = 1 + \\eta_n^\\top\\psi(s)/\\sqrt{M}` when `has_learned_eta=true`; `y_n` when `has_aux_y=true`); separate ambient parameter dimensions from S coordinates per moving sector. Use P(s'|s,a) before integrating over actions. Sampling M carries the last state into the next batch, while T resets to p_0 each batch. For B/T/D update P_mu and its stationary q with the policy. Distinguish q from the path marginal.
    - For exact weights in the final step differentiate f_n^*=d/q componentwise, including -d \\partial q/q^2 for dynamic q. With row laws and fixed p_0, \\partial d = \\gamma d (\\partial P_{\\pi_n}) (I - \\gamma P_{\\pi_n})^{-1}. Transpose the entire identity for column laws.
    - BEHAVIOR `B` STRICT BAN: When `behavior == "B"`, NEVER write Behavior-A `\\exp(\\tau^2/h)`, NEVER write `v_s < h/2 = 0.68` or `h - 2C_{\\tau\\tau}`, and NEVER write `1/\\varepsilon` or `4`! Always enforce `0 < \\rho_{n,b} \\le \\frac{1}{1-\\varepsilon} = \\frac{4}{3}`.
    - EXPLICIT DUAL CORE FINAL LANDING: On the final step (`Step10` for `GAUSSIAN_10_STEP`, `Step11` for `NGQ_11_STEP`), `conclusion_latex` MUST explicitly conclude with two self-contained, clearly labeled core equations:
      1) `&\\textbf{(I) Closed Macroscopic Dynamical Evolution Equation:}` explicitly writing BOTH `\\bar{X}_{n+1}^{\\mathrm{macro}} = ...` AND `\\bar{m}_{n+1}^{\\mathrm{macro}}(s) = ...` (or `\\bar{c}_{n+1}^{\\mathrm{macro}} = ...` / `\\bar{z}_{n+1}^{(R)} = ...`) in terms of step-`n` state;
-     2) `&\\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}` explicitly writing `P_{n+1}^{\\mathrm{macro}} = (I + A_n) P_n^{\\mathrm{macro}} (I + A_n)^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` for `P_n = \\Cov(\\sqrt{N}(X_n - \\bar{X}_n))`, listing explicit sector blocks of `A_n` and `\\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` and the Gram-Frobenius trace isometry. Gaussian uses total covariance with the applicable batch law. Only NGQ uses quantile damping. At fixed particle q advance trace in b and parameters in n, averaging the weighted transition forces over all B steps in state coordinates before lifting to parameter space.
+     2) `&\\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}` give P at n+1 with the Gram trace isometry. Gaussian routes give the full joint update and the specified response decomposition. NGQ uses the propagated weighted measure with its own Bessel correction. For M and T retain within-path cross terms.
 
 3. STRICT ANTI-TAUTOLOGY WOLFRAM `.wls` SYMBOLIC KERNEL DSL (`wls_script`):
    - Write ONLY flat sequential statements `varName = <expr>;` and `AssertZero["<exact_tag>", Simplify[<lhs> - <rhs>]];` (or `Expand[<lhs> - <rhs>]`).
@@ -84,6 +90,7 @@ def _run_single_math_step_agent(
     structural_validator: DMFTStructuralValidator,
     wolfram_validator: WolframSymbolicValidator,
     step_out_dir: Path,
+    prior_formulas: Optional[dict] = None,
     model: Optional[str] = None,
     min_source_mtime: Optional[float] = None,
 ) -> Dict[str, Any]:
@@ -114,6 +121,7 @@ def _run_single_math_step_agent(
         "allowed_latex_commands": symbol_validator.allowed_cmds_list,
         "authorized_multi_char_tags": symbol_validator.authorized_tags_list,
         "initial_microscopic_equations": micro_eqs,
+        "earlier_verified_formulas": prior_formulas or {},
         "previous_step_certified_conclusion": prev_step_conclusion,
         "previous_step_derivation_chain": prev_step_derivation_notes,
         "previous_step_certified_wls": prev_step_wls,
@@ -123,9 +131,12 @@ def _run_single_math_step_agent(
         if parsed.get("step_code") != contract.step_code:
             return False, f"step_code mismatch: got {parsed.get('step_code')}, expected {contract.step_code}", None
         deriv_notes = str(parsed.get("derivation_chain_summary", "")).strip()
-        ltx = str(parsed.get("conclusion_latex", "")).strip()
+        ltx = str(parsed.get("conclusion_latex", "")).strip(" \n")
         wls = str(parsed.get("wls_script", "")).strip()
 
+        issues = audit_text(spec, contract.step_code, wls, "wls")
+        if issues:
+            return False, " | ".join(issues), None
         ok_sym, msg_sym = symbol_validator.validate_latex_formula(ltx, f"{spec.config_id}_{contract.step_code}")
         if not ok_sym:
             return False, msg_sym, None
@@ -149,6 +160,8 @@ def _run_single_math_step_agent(
         if not ok_wls:
             return False, msg_wls, None
 
+        if not set(contract.required_wls_assertions).issubset(checks):
+            return False, "Missing executed Wolfram assertion", None
         ok_wsem, msg_wsem = wolfram_validator.verify_step_semantics(
             spec=spec,
             step_index=contract.step_index,
@@ -204,7 +217,7 @@ def _run_single_math_step_agent(
         agent_id=agent_id,
         stage="Stage2_MathAndWolframDerivation",
         role=f"Sequentially Chained Math & Wolfram Symbolic Agent for {contract.step_code}",
-        system_prompt=SYSTEM_PROMPT_MATH_STEP,
+        system_prompt=scoped_prompt(SYSTEM_PROMPT_MATH_STEP, spec),
         input_payload=input_payload,
         validator_fn=_validate,
         model=model,
@@ -249,6 +262,8 @@ def run_all_math_step_agents(
     chain_mtime = min_source_mtime
 
     for contract in contracts:
+        if (output_dir.parent / "00_audit" / "hold").is_file():
+            raise RuntimeError("Review pending. Resume from stage 2 after the correction.")
         cached_jf = output_dir / f"{contract.step_code}_verified.json"
         use_mtime = chain_mtime if (allow_step_cache and cached_jf.exists()) else None
         step_res = _run_single_math_step_agent(
@@ -263,6 +278,7 @@ def run_all_math_step_agents(
             structural_validator=struct_val,
             wolfram_validator=wolfram_validator,
             step_out_dir=output_dir,
+            prior_formulas={r["step_code"]: r["conclusion_latex"] for r in results[:-1]},
             model=model,
             min_source_mtime=use_mtime,
         )

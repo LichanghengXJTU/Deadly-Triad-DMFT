@@ -1,54 +1,60 @@
 import DMFTFoundations
 
 noncomputable section
-
 namespace V0199Cert
-
 open DMFTFoundations
 
+-- Condition on the sampled batch. Critic unit, actor unit, sampling i.
 theorem v0199_step02_dirac_embedding_and_td_decomp
-    (N M B : ℕ)
-    (gamma sig_pi : ℝ)
-    (h_sigpi : sig_pi ≠ 0)
-    (P : Param3)
-    (w_R : Vec) (phi : ℕ → Vec) (s s_next : ℕ)
-    (u1 : ℕ) (t2 : ℕ → ℕ) (t3 : ℕ → ℕ → ℕ)
-    (H : ℕ → ℕ → ℕ → ℝ)
-    (eta_mu rho Delta R_act psiVal C_pi theta_pi theta_mu : ℝ)
-    (rho_b Delta_b R_b psi_b : ℕ → ℝ) :
-    (dirac_eval u1
-      (fun y1 => dirac_eval (t2 y1)
-        (fun y2 => dirac_eval (t3 y1 y2) (fun y3 => H y1 y2 y3)))
-      = H u1 (t2 u1) (t3 u1 (t2 u1)))
-    ∧ (proj_V N phi w_R s + gamma * proj_V N phi P.p_w s_next - proj_V N phi P.p_w s =
-        (Real.sqrt (N : ℝ))⁻¹ *
-          (dot N (fun j => w_R j - P.p_w j) (phi s) + gamma * dot N P.p_w (phi s_next)))
-    ∧ (force_pi sig_pi rho Delta R_act =
-        (rho * Delta * R_act / sig_pi) / sig_pi)
-    ∧ (C_pi * force_pi sig_pi rho Delta R_act * psiVal =
-        (C_pi * rho * Delta * R_act * psiVal) / (sig_pi ^ 2))
-    ∧ (dot M (fun j => P.p_pi j + P.p_mu j) P.p_w =
-        dot M P.p_pi P.p_w + dot M P.p_mu P.p_w)
-    ∧ (sumN B (fun b => C_pi * (force_pi sig_pi (rho_b b) (Delta_b b) (R_b b) * psi_b b)) =
-        C_pi * sumN B (fun b => force_pi sig_pi (rho_b b) (Delta_b b) (R_b b) * psi_b b))
-    ∧ (eta_mu * (theta_pi - theta_mu) = eta_mu * theta_pi - eta_mu * theta_mu) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · have h1 := eq06_dirac_embedding_elimination u1 t2
-        (fun y1 y2 => dirac_eval (t3 y1 y2) (fun y3 => H y1 y2 y3))
-    calc
-      dirac_eval u1
-          (fun y1 => dirac_eval (t2 y1)
-            (fun y2 => dirac_eval (t3 y1 y2) (fun y3 => H y1 y2 y3)))
-          = dirac_eval (t3 u1 (t2 u1)) (fun y3 => H u1 (t2 u1) y3) := h1
-      _ = H u1 (t2 u1) (t3 u1 (t2 u1)) := by
-          rfl
-  · exact eq03_v0001_td_residual_decomp N gamma phi P.p_w w_R s s_next
-  · unfold force_pi
-    ring_nf
-  · unfold force_pi
-    ring_nf
-  · exact dot_add_l M P.p_pi P.p_mu P.p_w
-  · exact sumN_scale_l B C_pi (fun b => force_pi sig_pi (rho_b b) (Delta_b b) (R_b b) * psi_b b)
+    (Fields : Type) (target : Fields) (update : Fields → Param3)
+    (test : Fields → Param3 → ℝ)
+    (N M B j a : ℕ) (s s_next : ℕ → ℕ) (phi psi : ℕ → Vec)
+    (w theta_pi theta_mu : Vec) (sampleReward rho R_act : Vec)
+    (gamma sig_pi eta_w eta_pi eta_mu lam b_mu b_pi : ℝ) :
+    (dirac_eval target (fun y => dirac_eval (update y) (fun z => test y z)) =
+      test target (update target)) ∧
+    ((sampleReward a + gamma * proj_V N phi w (s_next a) - proj_V N phi w (s a)) =
+      sampleReward a + (gamma * dot N w (phi (s_next a)) - dot N w (phi (s a))) / Real.sqrt (N : ℝ)) ∧
+    ((b_mu + dot M theta_mu (psi (s a)) / Real.sqrt (M : ℝ)) -
+      (b_pi + dot M theta_pi (psi (s a)) / Real.sqrt (M : ℝ)) =
+      b_mu - b_pi + (dot M theta_mu (psi (s a)) - dot M theta_pi (psi (s a))) / Real.sqrt (M : ℝ)) ∧
+    (theta_mu j + eta_mu * (theta_pi j - theta_mu j) =
+      eta_mu * theta_pi j + (1 - eta_mu) * theta_mu j) ∧
+    (theta_pi j - eta_pi * lam * (theta_pi j - theta_mu j) =
+      (1 - eta_pi * lam) * theta_pi j + eta_pi * lam * theta_mu j) ∧
+    ((eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * sumN B (fun b =>
+      1 * force_w (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j) =
+      sumN B (fun b => (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * 1 * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j)) ∧
+    ((eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * sumN B (fun b =>
+      1 * force_pi sig_pi (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) (R_act b) * psi (s b) j) =
+      sumN B (fun b => (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * 1 * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) *
+        R_act b / sig_pi ^ 2 * psi (s b) j)) := by
+  constructor
+  · exact eq06_dirac_embedding_elimination target update test
+  constructor
+  · unfold proj_V
+    ring
+  constructor
   · ring
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_w
+    ring
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_pi
+    ring
 
 end V0199Cert
+end

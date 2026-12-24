@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "ce77f27d4cf952fd5aacd405cbd640ee01610201de4e7ad2c019e92c67c3b8be",
+  "review": {
+    "config_id": "V0215",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active D/M/TD path against M1-M6 and Steps 8/10: synchronous old theta_pi/theta_mu tracking, eta_w/B and eta_pi/B scales, within-batch path powers, terminal-state carry, actor-critic cross blocks, and the two-cross-term gap covariance. The source-axis contraction in the tracked response contradicts endpoint and update-coordinate indexing."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "return torch.bmm(u.permute(2, 1, 0), a.permute(1, 0, 2))",
+        "contradiction": "In the active nondegenerate tracked D/M/TD branch, source(u, a) receives u with shape (K,D,S) and a with axes (source i, successor j). Its result has axes (source i, D, successor j). The callers add this to carry_force[:, :, start:start+S], whose first axis is the successor/terminal Markov state after transport and whose third axis is the parameter-update coordinate. For one edge i->j with g_w proportional to e_i, the required entry is (terminal j, D, component i), but source() yields (state i, D, component j). Thus on the final edge of a B>1 batch the covariance contribution is assigned to endpoint i and update coordinate j instead of endpoint j and coordinate i, violating g_{w,b} proportional to e_{s_{n,b}} and the endpoint-conditioned moment update. The same swap affects source(u_prefix,g), source(up,...), and source(uw,vmark).",
+        "correction": "Permute the contracted result: return torch.bmm(u.permute(2, 1, 0), a.permute(1, 0, 2)).permute(2, 1, 0)."
+      }
+    ]
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "c39c38b82d2c6345f3ef3a2af024a3ba71ef39a22c4ae73e6c144528a1485d50",
+  "review": {
+    "config_id": "V0240",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the old-state critic update: the TD residual uses round-start w, the force is rho*Delta*phi(s)/sqrt(N), and averaging, eta_w scaling, and unit critic multiplier match M1."
+      },
+      {
+        "unit": "M2",
+        "checked": "Verified the theta_pi coefficient force rho*Delta*R*psi/(sigma_pi^2 sqrt(M)), the simultaneous old-state lambda pull, and the tracking-only b_pi recurrence; no extra active score is assigned to b_pi by the supplied sector split."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked the initial theta zeroes and b_{mu,0}=b_mu=0.3 and confirmed that both theta_mu and b_mu use the old theta_pi and b_pi under eta_mu tracking."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked Delta=r+gamma*w^T phi(s')/sqrt(N)-w^T phi(s)/sqrt(N), the behavior transition law, chaining s_{b+1}=s'_b, and fresh p0 start at each batch."
+      },
+      {
+        "unit": "M5",
+        "checked": "Verified the two mean fields with bias plus normalized feature projection, tau=m_mu-m_pi, and R=a-m_pi=tau+sigma_mu*xi."
+      },
+      {
+        "unit": "M6",
+        "checked": "Verified the pure-behavior importance ratio rho=(sigma_mu/sigma_pi)exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)], including the Gaussian behavior branch only."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked Z[0]=1, the conditional bridge formula, p0-to-P trajectory marginals distinct from stationary q, synchronous policy fields, and the statement that only theta_pi receives the per-sample batch score while b moves by tracking."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked c_w and c_pi, the force definitions and scaled sums, all update and local-field delta constraints, and the joint B-step T-sampling law."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the N+2M+2B Fourier measure, Delta and tau constraint signs, and the phi, phi-prime, and psi current signs including the force-coupling terms."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked that multiplying the currents by d_phi=d_psi=-i and contracting with normalized role Gram kernels gives S_GA=-1/2 sum K_z A_z A_z^T at both current and successor state supports."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the alpha/beta current decomposition, symmetric-Gram H, U, and D contractions, the B weighting of Q^traj, and the distinctness of Q^traj, Q^(1), and Q^(B)."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the factor-two mixed contraction, the saddle/AC/trajectory cancellation back to Step05 S_GA, the BQ identity, and the zero WLS residuals."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the causal vanishings for m<=n and m>n, all saddle-variation B factors, the zero-source reductions, and the block-Gram kernel quotient."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine local Gaussian covariance with both cross terms, the det(C)>0 Fourier completion, conditional centered-noise covariance, and the old-state X_{n+1}=LX_n+G_n timing."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked conditional importance moments, h=2 sigma_mu^2-sigma_pi^2 domains, gap variance with both cross-covariance terms, tilted Gaussian mean and covariance, and the Wick moment for Delta^2 tau^2."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked charge-coordinate dynamics, behavior stationary-response differentiation, Jacobian and force cross-covariance terms, the D-term cancellation in covariance propagation, and the final Frobenius-Gram identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The reported Coq and Lean master chains preserve the simultaneous old pi/mu update, zero stochastic behavior force, tracked biases, both covariance cross blocks, fresh T resets, and indexed Gram identities."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The supplied implementation report is consistent with the six micro equations, unit multipliers, D/T/TD timing, K-scaled checkpoints, and direct policy-gap variance; no implementation contradiction was reproducible from the supplied material."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The supplied macro implementation reports agree on the ordered active sectors, role Grams, fresh-start tracked rollout, same-edge and across-edge force covariance, and retention of both policy cross blocks."
+      },
+      {
+        "unit": "grid",
+        "checked": "Traced checkpoint windows, aggregate selections, missing norm pairs, and nonfinite half-split handling; the three reproducible grid reporting defects are recorded in findings."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))\n            or not row[\"c2_satisfied_at_origin\"]\n            or row[\"dynamic_c2_cross_t\"] is not None\n            or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For a row with innate_gauss_pole=true, horizon=None, c2_satisfied_at_origin=true, and both crossing times None, this predicate evaluates false even though _comparison_window inserts the (0, 0.0, 'innate_pole') bound, so the innate-pole row is omitted from super_or_pole_sub and full-field selection.",
+        "correction": "Append `or row[\"innate_gauss_pole\"]` to the return expression of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "When curve_cap_t>0 but every included point has no finite w_norm/theta_norm pair, valid_pairs stays empty and norm_order_ratio remains its initialization value 1.0, so the row reports perfect norm-order agreement instead of missing data.",
+        "correction": "Initialize valid_window_norm_order_ratio to None unless at least one valid pair is accumulated, and only set or update 1.0 after a finite pair exists."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Nonfinite half-split values enter max directly: max([nan, finite]) is nan while max([finite, nan]) is finite, and an infinity erases all finite diagnostics, so a nonfinite point even after the comparison cutoff can change max_mc_half_split_cov_pct.",
+        "correction": "Filter the generator to finite numeric values using the same isinstance-and-math.isfinite criterion as _maxv/_pctl, returning None if no finite value remains, or explicitly raise on a nonfinite diagnostic."
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "f533632de74d1d488ff057a4d25804eab78e883a1ebce3e7c37ebcf20f9365b3",
+  "review": {
+    "config_id": "V0264",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the S=128 projected checkpoint metrics, batch-versus-transition window cutoffs, regime and summary selections, and plot filters; tested zero-length and checkpoint cutoffs, large finite data, missing data, nonfinite trajectories, and separate pole, numerical, and split-sample fields without imposing an error target."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For a finite charge vector c with one entry 10^160 and a valid Gram K=I+11^T, K-11^T=I, so this contraction is 10^320 and overflows to inf even though the feature norm sqrt(c^T K c) is about 1.41e160 and representable. The nonfinite guard therefore raises FloatingPointError for a finite-large isolated value, although _matrix_norm already scales before squaring for this case.",
+        "correction": "In _state_norm, scale c by its maximum absolute entry before forming the Gram-minus-11^T quadratic, perform the negativity and finiteness checks on the scaled values, and multiply the resulting square-root term back by that scale before math.hypot."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "If numerical_overflow_t cuts the window at or before a shared checkpoint and that checkpoint contains inf or NaN from the failed trajectory, _comparison_window sets curve_cap_t before the checkpoint and marks it out of window, but this loop still evaluates _checkpoint_metrics on every shared checkpoint. _matrix_norm, _state_norm, or _relative_pct then raises, so no row is produced and the trajectory cannot be classified as NUMERICAL_FAILURE.",
+        "correction": "Do not let nonfinite post-cutoff checkpoint entries abort evaluation: retain strict checks for checkpoints in the valid window, but represent unavailable post-cutoff metrics as None and only evaluate full-horizon field diagnostics when their inputs are finite."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "Take a row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None. _comparison_window still inserts an innate_pole bound with window end 0, but has_finite_window_or_pole returns False because it never tests innate_gauss_pole; this theoretical-pole cell is therefore omitted from super_or_pole_sub and the supercritical-or-pole summary metrics.",
+        "correction": "Add `or row[\"innate_gauss_pole\"]` to has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "With curve_cap_t greater than zero but both arms missing w_norm and theta_norm at every eligible n>0, valid_pairs is empty while norm_order_ratio keeps its initial value 1.0. The row consequently reports a perfect 1.0 ratio despite having no paired data, whereas a zero cap reports None.",
+        "correction": "Track whether valid_pairs is nonempty and report valid_window_norm_order_ratio as None when it is empty; do not initialize a missing-data result to 1.0."
+      }
+    ]
+  }
+}

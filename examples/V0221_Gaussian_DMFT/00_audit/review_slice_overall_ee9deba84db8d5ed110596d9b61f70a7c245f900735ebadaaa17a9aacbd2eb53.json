@@ -1,0 +1,120 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "ee9deba84db8d5ed110596d9b61f70a7c245f900735ebadaaa17a9aacbd2eb53",
+  "review": {
+    "config_id": "V0221",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the TD critic batch map with shared frozen k0(s), forward-successor TD residual, pre-update fields, and carried Markov state; signs and √N scaling agree."
+      },
+      {
+        "unit": "M2",
+        "checked": "Rebuilt the target-weight Gaussian score R/σπ², pull λ=0.05, and displayed bπ/bμ offset coupling; in the stated θ-vector active scope, bπ has only its displayed tracking update."
+      },
+      {
+        "unit": "M3",
+        "checked": "Verified the behavior weight and offset updates use ημ=0.10 toward pre-update target values, with bμ0=0.3, bπ0=0, and zero initial weights."
+      },
+      {
+        "unit": "M4",
+        "checked": "Verified the shared first draw and successor, TD-residual sign and pre-update values, s_{n,b+1}=s'_{n,b}, and batch-boundary carry s_{n+1,1}=s_{n,B+1}."
+      },
+      {
+        "unit": "M5",
+        "checked": "Verified mπ and mμ, τ=mμ−mπ, and R=a−mπ=τ+σμξ for the stated behavior Gaussian."
+      },
+      {
+        "unit": "M6",
+        "checked": "Verified the target-to-behavior Gaussian density ratio prefactor σμ/σπ and the two exponent signs in ρ."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked zero-source normalization, the bridge density over intermediate states and actions, carried-state path law, Θ coupling, and the τ,R,ρ identities."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the batch coefficients, G^w/G^π/G^μ/G^Δ/G^τ residuals, delta-Fourier convention, Θ updates, and positive endpoint-mass bridge factorization."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Verified the kinetic split and both pre- and post-transition feature currents Jφ,Jφ',Jψ, including TD and target-policy force signs and the τ current."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Verified normalized feature Grams, centered auxiliary Gaussian integration giving −½K:A A, both visits of Jφ, and current-state-only Jψ support."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Verified all α and β coefficients, H/U/D contractions, Q scaling, zero cross-blocks, and S_GA=−Σ(½H:Cαα+U:Cβα)−(B/2)Q:D."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Verified the pair, AC, and trajectory split cancels to S_GA under H=h, U=u, and BQ=Σ Cββ, with the stated Q:D scaling."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked zero-source conditional identities, causal support for m≤n and m>n, Lagrange recovery of H,U,Q and multiplier blocks, and parameter-charge projection modulo ker K."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Verified conditional centering, covariance blocks including both π/μ cross terms, ordered-pair D, L versus d split, future covariance, and the 2x2 Gaussian completion."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Reconstructed Eρ² below h/2, h=2σμ²−σπ² finiteness boundaries, both Gaussian completions, and the Δ², Δ²τ, Δ²τ² moment formulas."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Verified the charge map, stationary-density derivative, J and A maps, P recursion with both cross terms, phase-mixture covariance, and Gram projection norm identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the master conjunction against the ten Step maps and tracked visit/projection/linear/batch/covariance lemmas, including synchronous state carry and terminal-state conditioning."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked sector order w,θπ,θμ, policy offsets in means, eta/B averaging, synchronous D tracking from pre-update values, carried state, and nonfinite versus half-split diagnostics."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked projected Grams, tracked state carry, TD first and mixed force moments, and policy-gap covariance; reproduced loss of zero-reward endpoint force cross-moments for B>1."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked config expansion and reader/window logic; reproduced post-cap checkpoint abort risk, innate-pole selector omission, and incompatible return_evaluated defaults."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "For the E3+ or E3− zero-reward endpoint branch, r=0 still leaves Δ=γV(s′)−V(s) and R=a−mπ generally nonzero once the value or policy has moved. Thus F_w=k0 ρ Δ φ(s) and F_π=k0 ρ Δ R ψ(s)/σπ² contribute nonzero first and mixed second force moments. The guard skips adding them to carry_force, whereas the B=1 path computes those moments and only filters the endpoint; for B>1 the zero-reward phase therefore loses the force cross-moments.",
+        "correction": "Run the force-mark block for zero-reward endpoints too, retaining only the low-endpoint restriction. When low_only is true, apply the mask to the successor axis of g in source(u_prefix,g) as well as to the already masked endpoint terms."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=5, _comparison_window returns curve_cap_t=0, but checkpoint n=1 at t=10 is evaluated before the in_window test. If that post-failure checkpoint has an infinite or NaN mean or covariance, _matrix_norm or _state_norm raises FloatingPointError and aborts the cell instead of producing the declared empty-window numerical-failure summary.",
+        "correction": "Guard evaluation of checkpoints beyond curve_cap_t so nonfinite entries become unavailable (None), while retaining finite full-horizon diagnostics when available."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "When innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and both dynamic crossing times are None, _comparison_window classifies the row as INNATE_NARROW_MU_POLE, but has_finite_window_or_pole returns False because only macro_pole_cross_t and dynamic conditions are tested. The innate pole row is consequently omitted from super_or_pole_sub and its pole count and full-horizon aggregates.",
+        "correction": "Add row[\"innate_gauss_pole\"] as an additional disjunct in the return condition of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "An absent return_evaluated flag is treated as True by curve_l2_rel_err_pct and the contrast selector, but as False by paired_returns. For a point with finite return_pi and return_mu and no flag, curve_l2_rel_err_pct includes its return error while valid_return_count and final_return_* ignore the same point.",
+        "correction": "Use the shared default True in paired_returns: row.get(\"return_evaluated\", True), matching the other readers."
+      }
+    ]
+  }
+}

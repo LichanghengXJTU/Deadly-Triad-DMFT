@@ -160,7 +160,9 @@ def _split_wolfram_statements(code: str) -> List[str]:
                     stmts.append(s)
                 cur = []
                 continue
-        cur.append(ch)
+        # The algebra backend treats an embedded LF as a new expression.
+        # Inside balanced brackets it is ordinary whitespace in Wolfram.
+        cur.append(" " if ch == "\n" and not in_str else ch)
     tail = "".join(cur).strip()
     if tail:
         stmts.append(tail)
@@ -484,7 +486,10 @@ class WolframSymbolicKernel:
             val = self._eval_expr(rep_parts[0])
             for r_src in rep_parts[1:]:
                 r_map = self._eval_rules(r_src)
-                val = _apply_scalar_fn(val, lambda e: e.subs(r_map) if isinstance(e, sp.Basic) else e)
+                # ReplaceAll matches literal subexpressions in one pass. Algebraic
+                # substitution also changes x^(-2) for a rule on x^2, falsely
+                # certifying a script that leaves the reciprocal unchanged.
+                val = _apply_scalar_fn(val, lambda e: e.xreplace(r_map) if isinstance(e, sp.Basic) else e)
             return val
 
         m_part = re.fullmatch(r"(.+)\[\[([^\[\]]+)\]\]", s, flags=re.S)
@@ -655,7 +660,11 @@ class WolframSymbolicKernel:
             subs_map: Dict[sp.Basic, Any] = {}
             for sym in list(parsed.free_symbols):
                 orig_nm = _SYMPY_UNESCAPE_MAP.get(sym.name, sym.name)
-                if orig_nm in self.env and isinstance(self.env[orig_nm], sp.Basic):
+                if orig_nm in ("I", "E", "Pi"):
+                    # Keep compound expressions consistent with standalone
+                    # Wolfram constants, especially Fourier phases I*J*g.
+                    subs_map[sym] = {"I": sp.I, "E": sp.E, "Pi": sp.pi}[orig_nm]
+                elif orig_nm in self.env and isinstance(self.env[orig_nm], sp.Basic):
                     subs_map[sym] = self.env[orig_nm]
                 else:
                     subs_map[sym] = self._get_symbol(orig_nm)
@@ -877,6 +886,9 @@ class WolframSymbolicKernel:
     def execute_script(self, wls_code: str) -> Tuple[bool, str, List[str]]:
         stmts = _split_wolfram_statements(wls_code)
         for stmt in stmts:
+            if stmt.startswith(("+", "-", "*", "/")):
+                raise ValueError("Detached top-level term. Enclose a multiline sum in parentheses "
+                                 "so that every sector participates in the assertion.")
             if stmt.startswith("$Assumptions") or (
                 "AssertZero" not in stmt
                 and "->" not in stmt
@@ -899,6 +911,135 @@ class WolframSymbolicKernel:
         if not self.assertions_passed:
             return False, "No AssertZero[...] symbolic verification assertions were executed in the .wls script!", []
         return True, "\n".join(self.logs), list(self.assertions_passed)
+
+
+class _CausalPairKernel(WolframSymbolicKernel):
+    """Replay the Step07 pairing without the causal zeros to detect self-cancellation."""
+
+    label = "step07_causal_response_support"
+
+    def _audit_non_tautological_assertion(self, label: str, raw_expr_src: str) -> None:
+        super()._audit_non_tautological_assertion(label, raw_expr_src)
+        if label != self.label:
+            return
+        if label in self.assertions_passed:
+            raise AssertionError(f"Duplicate assertion {label}")
+        u, lu = (self.env.get(name) for name in ("Umat", "LUmat"))
+        if not all(isinstance(v, sp.MatrixBase) and v.shape == (2, 2) for v in (u, lu)):
+            raise AssertionError("Define the two-time response matrices Umat and LUmat.")
+        free = (u[0, 1], lu[0, 0], lu[1, 0], lu[1, 1])
+        if (any(v != 0 for v in (u[0, 0], u[1, 0], u[1, 1], lu[0, 1]))
+                or not all(isinstance(v, sp.Symbol) for v in free) or len(set(free)) != 4):
+            raise AssertionError("Use Umat={{0,u12},{0,0}}, LUmat={{v11,0},{v21,v22}} "
+                                 "with independent entries. Rows are updates.")
+
+        # Both a zero matrix and Tr[U^T LU] minus its explicit expansion pass
+        # the masked zero check. Recover the polynomial before masking, including
+        # intermediate variables such as PairTrace built from Umat or LUmat.
+        probe = WolframSymbolicKernel()
+        probe.env.update(self.env)
+        matrices = {name: sp.Matrix(2, 2, lambda i, j: sp.Dummy())
+                    for name in ("Umat", "LUmat")}
+        probe.env.update(matrices)
+        changed = set(matrices)
+        for name, rhs in self.raw_defs.items():
+            if name not in matrices and changed.intersection(re.findall(r"\b[A-Za-z][A-Za-z0-9]*\b", rhs)):
+                probe.env[name] = probe._eval_expr(rhs)
+                changed.add(name)
+        actual = probe._eval_expr(raw_expr_src)
+        expected = (matrices["Umat"].T * matrices["LUmat"]).trace()
+        if not isinstance(actual, sp.Expr) or sp.expand(actual - expected) != 0:
+            raise AssertionError("Assert the Frobenius pairing itself is zero. Use "
+                                 "Tr[Dot[Transpose[LUmat],Umat]] without subtracting another expansion.")
+
+
+class _BatchTrackingKernel(WolframSymbolicKernel):
+    """Check both sides against the two old policy coordinates and their offsets."""
+
+    label = "step02_force_and_coupling_scaling"
+
+    def _audit_non_tautological_assertion(self, label: str, raw_expr_src: str) -> None:
+        super()._audit_non_tautological_assertion(label, raw_expr_src)
+        if label != self.label:
+            return
+        pair = _split_binary_top_minus(_unwrap_simplify_calls(raw_expr_src))
+        if not pair or label in self.assertions_passed:
+            raise AssertionError("Use one explicit difference of the two tracking matrices")
+        names = ("Bbatch", "Mdim", "etapi", "etamu", "lambdaD", "oldPi", "oldMu",
+                 "oldBiasPi", "oldBiasMu", "sumFpi")
+        inputs = [self.env.get(name) for name in names]
+        if not all(isinstance(x, sp.Symbol) for x in inputs) or len(set(inputs)) != len(inputs):
+            raise AssertionError(f"Use independent symbols {', '.join(names)}")
+        B, M, eta, rate, pull, pi, mu, bp, bm, total = inputs
+        L = sp.Matrix([[1 - eta * pull, eta * pull], [rate, 1 - rate]])
+        expected = L * sp.Matrix([[pi, bp], [mu, bm]])
+        expected[0, 0] += eta * total / (B * sp.sqrt(M))
+        for side in pair:
+            actual = self._eval_expr(side)
+            if (not isinstance(actual, sp.MatrixBase) or actual.shape != (2, 2)
+                    or any(sp.cancel(x) != 0 for x in actual - expected)):
+                raise AssertionError("Each side must propagate both old policies and offsets. "
+                                     "Only the actor parameter receives the averaged force.")
+
+
+class _TrackingCovarianceKernel(WolframSymbolicKernel):
+    """Check the actual matrices on both sides of each tracked Step 10 assertion."""
+
+    checks = {"step10_batch_B_noise_equivalence", "step10_noise_matrix_symmetry",
+              "step10_online_B1_reduction"}
+
+    def __init__(self, behavior: str) -> None:
+        super().__init__()
+        self.behavior = behavior
+
+    def _audit_non_tautological_assertion(self, label: str, raw_expr_src: str) -> None:
+        super()._audit_non_tautological_assertion(label, raw_expr_src)
+        if label not in self.checks:
+            return
+        if label in self.assertions_passed:
+            raise AssertionError(f"Duplicate assertion {label}")
+        pair = _split_binary_top_minus(_unwrap_simplify_calls(raw_expr_src))
+        if pair is None:
+            raise AssertionError(f"{label} needs an explicit LHS - RHS matrix comparison")
+
+        def matrix(name: str, shape=(2, 2)) -> sp.MatrixBase:
+            value = self.env.get(name)
+            if not isinstance(value, sp.MatrixBase) or value.shape != shape:
+                raise AssertionError(f"Define {name} as a symbolic {shape[0]}x{shape[1]} matrix")
+            return value
+
+        def same(actual: Any, expected: sp.MatrixBase, what: str) -> None:
+            if (not isinstance(actual, sp.MatrixBase) or actual.shape != expected.shape
+                    or any(sp.cancel(x) != 0 for x in actual - expected)):
+                raise AssertionError(f"{what} does not implement the full tracked covariance of L X + G")
+
+        L, V, C, diag, off = (matrix(k) for k in ("Lmat", "Vmat", "Cxg", "Ddiag", "Doff"))
+        B = self.env.get("Bbatch")
+        if not isinstance(B, sp.Symbol):
+            raise AssertionError("Keep Bbatch symbolic until the online reduction")
+        if any(M != M.T for M in (V, diag, off)):
+            raise AssertionError("Vmat, Ddiag and Doff must be symmetric")
+        entries = list(C) + [M[i, j] for M in (V, diag, off) for i, j in ((0, 0), (0, 1), (1, 1))]
+        if (len(set(entries)) != 13 or not all(isinstance(x, sp.Symbol) for x in entries)
+                or set(entries) & (L.free_symbols | {B})):
+            raise AssertionError("Use 13 independent covariance symbols including unrestricted Cxg")
+        r, p = L[1, 0], L[0, 1]
+        if (not r.free_symbols or B in L.free_symbols or r.free_symbols & p.free_symbols
+                or (self.behavior == "D" and not p.free_symbols) or (self.behavior == "T" and p != 0)):
+            raise AssertionError("Lmat needs symbolic old-state tracking and a separate pull only for D")
+        same(L, sp.Matrix([[1 - p, p], [r, 1 - r]]), "Lmat")
+        G = (diag + (B - 1)*off) / B
+        if label == "step10_batch_B_noise_equivalence":
+            same(matrix("Umat", (2, 4)), L.row_join(sp.eye(2)), "Umat")
+            same(matrix("joint", (4, 4)), V.row_join(C).col_join(C.T.row_join(G)), "joint")
+            lineage = [self._expand_raw_lineage(side) for side in pair]
+            if not any(all(re.search(rf"\b{k}\b", side) for k in ("Umat", "joint")) for side in lineage):
+                raise AssertionError("Compare a projection of joint by Umat with the expanded covariance")
+        expected = L*V*L.T + L*C + C.T*L.T + G
+        if label == "step10_online_B1_reduction":
+            expected = expected.subs(B, 1)
+        for side in pair:
+            same(self._eval_expr(side), expected, label)
 
 
 class WolframStepValidator:
@@ -960,6 +1101,35 @@ class WolframStepValidator:
 
         is_gaussian = getattr(spec, "dmft_route", "GAUSSIAN_10_STEP") == "GAUSSIAN_10_STEP"
         sec_steps = (1, 2, 3, 5, 6, 8) if is_gaussian else (1, 2, 3, 5, 6)
+
+        if (is_gaussian and step_index == 2 and getattr(spec, "behavior", "") == "D"
+                and getattr(spec, "solver", "") == "TD" and getattr(spec, "objective", "") == "J"):
+            probe = _BatchTrackingKernel()
+            try:
+                _, _, checked = probe.execute_script(clean)
+            except Exception as exc:
+                return False, f"[{step_code}] Batch tracking verification failed: {exc}"
+            if not {probe.label, "step02_stochastic_force_scaling"}.issubset(checked):
+                return False, f"[{step_code}] Check both the stochastic forces and the tracking map"
+
+        if step_index == 7 and getattr(spec, "behavior", "") == "D":
+            causal = _CausalPairKernel()
+            try:
+                _, _, checked = causal.execute_script(clean)
+            except Exception as exc:
+                return False, f"[{step_code}] Causal pairing verification failed: {exc}"
+            if causal.label not in checked:
+                return False, f"[{step_code}] No executed check for {causal.label}"
+
+        if is_gaussian and step_index == 10 and getattr(spec, "behavior", "") in ("D", "T"):
+            probe = _TrackingCovarianceKernel(spec.behavior)
+            try:
+                _, _, checked = probe.execute_script(clean)
+            except Exception as exc:
+                return False, f"[{step_code}] Tracked covariance verification failed: {exc}"
+            missing = probe.checks.difference(checked)
+            if missing:
+                return False, f"[{step_code}] No executed tracked covariance check for {sorted(missing)}"
 
         # 1. Active 4th/5th sector variable binding
         if getattr(spec, "has_learned_eta", False) and step_index in sec_steps:

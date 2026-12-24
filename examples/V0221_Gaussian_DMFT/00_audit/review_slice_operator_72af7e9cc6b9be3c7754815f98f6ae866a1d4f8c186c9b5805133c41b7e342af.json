@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "72af7e9cc6b9be3c7754815f98f6ae866a1d4f8c186c9b5805133c41b7e342af",
+  "review": {
+    "config_id": "V0221",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "With J/TD/D/M and frozen multipliers, one sample gives k0(s)=1+0.5x_s, TD delta, forward-state residual, and φ(s) semi-gradient; state 0 carries to the next update."
+      },
+      {
+        "unit": "M2",
+        "checked": "The target-policy score R/σπ², pull λ=0.05, and offset pull were compared with the CUDA actor updates; the bias score term is identified as missing in M2."
+      },
+      {
+        "unit": "M3",
+        "checked": "The D branch uses μ_β, updates β by 0.10(θ−β), carries the old policy pair synchronously, and initializes b_mu=0.3 with b_pi=0."
+      },
+      {
+        "unit": "M4",
+        "checked": "The first draw uses the initial state and tape index 0, one reward and successor are shared by critic and actor, delta uses pre-update values, and the successor is carried to the next update."
+      },
+      {
+        "unit": "M5",
+        "checked": "Mean fields satisfy τ=m_mu−m_pi, action R=a−m_pi=τ+ξ under σ_mu=1, and this matches the CUDA behavior-3 action and target-mean definitions."
+      },
+      {
+        "unit": "M6",
+        "checked": "For non-mixture D, rho is the Gaussian target-to-behavior density ratio, with exponent −R²/(2σπ²)+(R−τ)²/(2σμ²) and prefactor σμ/σπ."
+      },
+      {
+        "unit": "grid",
+        "checked": "Expansion produces 104 unique valid cells; E3+/E3− slugs, all contrast references, S6 eta overrides, S7 N/mode/seed overrides, and 1000-step divisibility by every batch_B are preserved; the σπ pole at √2 σμ is consistent."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 defines m_pi=b_pi+theta^T psi/sqrt(M), so for a Gaussian target the score with respect to the additive offset b_pi is R/sigma_pi^2. Take a sample with beta=theta and b_mu=b_pi to make the pull zero, together with rho*delta*R nonzero: the M2 theta map changes theta and CUDA applies one.actor to the constant policy coefficient, but the displayed b_pi map leaves b_pi unchanged. Thus M2 omits a nonzero policy-gradient component of the stated mean field.",
+        "correction": "Add the bias score contribution to the b_pi update: b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})."
+      }
+    ]
+  }
+}

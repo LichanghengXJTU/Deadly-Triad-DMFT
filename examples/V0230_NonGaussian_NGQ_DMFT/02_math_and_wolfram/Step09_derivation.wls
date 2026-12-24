@@ -1,7 +1,11 @@
-DeclarePositive["sigpi", "sigmu"];
-lhsGeneral = -((tau + sigmu*xi)^2)/(2*sigpi^2) + xi^2/2;
-rhsGeneral = -((sigmu^2 - sigpi^2)/(2*sigpi^2))*(xi + (sigmu/(sigmu^2 - sigpi^2))*tau)^2 + tau^2/(2*(sigmu^2 - sigpi^2));
-AssertZero["ngq_step09_general_log_rho_square", Simplify[lhsGeneral - rhsGeneral]];
-lhsCanonical = xi^2/2 - (25/32)*(xi + tau)^2;
-rhsCanonical = -(9/32)*(xi + (25/9)*tau)^2 + (25/18)*tau^2;
-AssertZero["ngq_step09_canonical_9_32_identity", Expand[lhsCanonical - rhsCanonical]];
+lhs1 = -((tau + sigmu*xi)^2)/(2*sigpi^2) + xi^2/2;
+rhs1 = -((sigmu^2 - sigpi^2)/(2*sigpi^2))*(xi + (sigmu/(sigmu^2 - sigpi^2))*tau)^2 + tau^2/(2*(sigmu^2 - sigpi^2));
+AssertZero["ngq_step09_general_log_rho_square", Simplify[Expand[lhs1 - rhs1]]];
+lhs2 = (1/2)*xi^2 - (25/32)*(xi + tau)^2;
+rhs2 = -(9/32)*(xi + (25/9)*tau)^2 + (25/18)*tau^2;
+AssertZero["ngq_step09_canonical_9_32_identity", Simplify[Expand[lhs2 - rhs2]]];
+hAct=2*muWidth^2-piWidth^2;
+AssertZero["step09_tilt_action_mean",Simplify[tGap+muWidth*(-2*muWidth*tGap/hAct)+piWidth^2*tGap/hAct]];
+AssertZero["step09_tilt_action_phase",Simplify[-resAct^2/piWidth^2+(resAct-tGap)^2/(2*muWidth^2)+hAct*(resAct+piWidth^2*tGap/hAct)^2/(2*piWidth^2*muWidth^2)-tGap^2/hAct]];
+AssertZero["step09_action_density_mass",Simplify[(muWidth/piWidth)^2-muWidth^2/(piWidth*rootAction)*(rootAction/piWidth)]];
+AssertZero["step09_action_tail_coefficient",Simplify[xiAct^2/2-(tGap+muWidth*xiAct)^2/piWidth^2-(-hAct*xiAct^2/(2*piWidth^2)-2*muWidth*tGap*xiAct/piWidth^2-tGap^2/piWidth^2)]];

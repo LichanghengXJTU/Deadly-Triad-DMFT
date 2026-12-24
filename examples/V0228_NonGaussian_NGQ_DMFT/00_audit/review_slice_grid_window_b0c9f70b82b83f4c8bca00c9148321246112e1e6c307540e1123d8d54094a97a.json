@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "b0c9f70b82b83f4c8bca00c9148321246112e1e6c307540e1123d8d54094a97a",
+  "review": {
+    "config_id": "V0228",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the shared checkpoint metrics, cutoff windows, transition-index scaling, denominators, plot and summary selection; tested empty and pre-batch windows, exact-checkpoint cutoffs, large finite values, nonfinite trajectories, split diagnostics, and separation of theoretical-pole from empirical-failure categories."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if t_max is not None and (not math.isfinite(t_max) or t_max < 0):",
+        "contradiction": "Step11_conclusion.tex defines T_max as plus infinity when h>0 and m_2<1. Substituting mac_res[\"theoretical_T_max\"]=math.inf here raises ValueError(\"Invalid theoretical horizon\") before a window is returned, instead of applying the complete/last_common bound. This also conflicts with has_finite_window_or_pole, which treats a nonfinite horizon as having no finite theoretical cutoff.",
+        "correction": "Reject only NaN or negative horizons (for example, math.isnan(t_max) or t_max < 0), allow positive infinity, and continue to add a theoretical-horizon bound only when t_max < horizon."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "Although curve_cap_t is already known, every shared checkpoint is passed to _checkpoint_metrics before in_window filtering. Take a numerical or empirical cutoff at the first checkpoint so curve_cap_t=0, with shared_cks containing n=1 and a nonfinite charge or covariance at that failing or post-failure checkpoint. _matrix_norm or _state_norm raises FloatingPointError there, so the empty valid window and NUMERICAL_FAILURE/HALF_SPLIT diagnosis can never be returned.",
+        "correction": "Compute in-window checkpoint diagnostics only for t<=curve_cap_t; evaluate out-of-window points needed by full-horizon summaries in a guarded branch that records None or skips the entry when the checkpoint is nonfinite or invalid, rather than aborting before filtering."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "raise FloatingPointError(\"Invalid Mellin second moment\")",
+        "contradiction": "A macro trajectory can record mac_res[\"numerical_overflow_t\"]=10 and have a curve point at t=10 with tracked_log_m2=nan. _compute_dynamic_m2_crossing scans the entire curve before _comparison_window and classify_regime_category and therefore raises instead of allowing the recorded numerical failure to be classified as NUMERICAL_FAILURE; the cutoff that excludes the failing batch is never reached.",
+        "correction": "Stop the Mellin scan at the recorded macro numerical-overflow cutoff, or skip NaN values at or beyond that cutoff, while retaining an invalid-value error for a NaN strictly before any recorded failure."
+      }
+    ]
+  }
+}

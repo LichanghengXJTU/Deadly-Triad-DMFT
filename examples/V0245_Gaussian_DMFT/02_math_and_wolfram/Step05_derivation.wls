@@ -1,13 +1,5 @@
-Avec = {{ad}, {at}};
-Cvec = {{cw}, {cp}};
-Hmat = {{HDD, HDt}, {HDt, Htt}};
-Umat = {{UwD, Uwt}, {UpD, Upt}};
-Qmat = {{Qww, Qwp}, {Qwp, Qpp}};
-Scompact = -(1/2)*(Dot[Transpose[Avec], Hmat, Avec] + 2*Dot[Transpose[Cvec], Umat, Avec] + Dot[Transpose[Cvec], Qmat, Cvec]);
-Sgrouped = -(1/2)*(ad^2*HDD + 2*ad*at*HDt + at^2*Htt + 2*cw*(ad*UwD + at*Uwt) + 2*cp*(ad*UpD + at*Upt) + cw^2*Qww + 2*cw*cp*Qwp + cp^2*Qpp);
-AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]];
-Fvec = {{kc*Gw}, {ka*Gpi}};
-Qkernel = {{1, 1}, {1, 1}};
-QmatrixForm = Dot[Transpose[Fvec], Qkernel, Fvec][[1, 1]];
-QblocksForm = kc^2*Gw^2 + 2*kc*ka*Gw*Gpi + ka^2*Gpi^2;
-AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[QmatrixForm - QblocksForm]];
+DeclarePositive["kc", "ka"]; Kst = {{k11, k12}, {k12, k22}}; Xmat = {{x11, x12}, {x21, x22}}; Xhmat = {{h11, h12}, {h21, h22}}; al1 = {{a11, a12}, {a21, a22}}; al2 = {{a31, a32}, {a41, a42}}; be1 = {{b11, b12}, {b21, b22}}; be2 = {{b31, b32}, {b41, b42}}; alT = al1 + al2; beT = be1 + be2; Hmat = Dot[Transpose[Xmat], Xmat]; Umat = Dot[Transpose[Xhmat], Xmat]; Dmat = Dot[Transpose[Xhmat], Xhmat]; Afield = Dot[Xmat, alT] + Dot[Xhmat, beT]; Scompact = -(1/2)*Tr[Dot[Transpose[Afield], Afield, Kst]]; Caa1 = Dot[al1, Kst, Transpose[alT]]; Caa2 = Dot[al2, Kst, Transpose[alT]]; Cba1 = Dot[be1, Kst, Transpose[alT]]; Cba2 = Dot[be2, Kst, Transpose[alT]]; Cbb1 = Dot[be1, Kst, Transpose[beT]]; Cbb2 = Dot[be2, Kst, Transpose[beT]]; Qpath = (Cbb1 + Cbb2)/Bbatch; Sgrouped = -(1/2)*Tr[Dot[Transpose[Hmat], Caa1 + Caa2]] - Tr[Dot[Transpose[Umat], Cba1 + Cba2]] - (Bbatch/2)*Tr[Dot[Transpose[Dmat], Qpath]]; AssertZero["step05_op_grouping_identity", Simplify[Scompact - Sgrouped]]; Fscaled = Dot[{{kc, 0}, {0, ka}}, {{Gw}, {Gpi}}]; QuadLHS = -(1/2)*Dot[Transpose[Fscaled], Dmat, Fscaled][[1, 1]]; QuadRHS = -(1/2)*(kc^2*Gw^2*Dmat[[1, 1]] + kc*ka*Gw*Gpi*Dmat[[1, 2]] + ka*kc*Gpi*Gw*Dmat[[2, 1]] + ka^2*Gpi^2*Dmat[[2, 2]]); AssertZero["step05_quadratic_multiplier_Q_blocks", Simplify[QuadLHS - QuadRHS]];
+fA05={{wc05},{ac05},{0}}; fB05={{wd05},{ad05},{0}}; fav05=(fA05+fB05)/2;
+sng05=(Dot[fA05,Transpose[fA05]]+Dot[fB05,Transpose[fB05]])/2;
+cen05=(Dot[fA05-fav05,Transpose[fA05-fav05]]+Dot[fB05-fav05,Transpose[fB05-fav05]])/2;
+AssertZero["step05_centered_batch_two", Simplify[sng05-Dot[fav05,Transpose[fav05]]-cen05]];

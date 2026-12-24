@@ -6,4 +6,4 @@ dynamical mean-field theory, Lean and Coq proofs, and GPU validation.
 """
 
 __project__ = "Deadly Triad - DMFT"
-__version__ = "3.3.0"
+__version__ = "3.4.0"

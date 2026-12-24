@@ -1,25 +1,9 @@
 #!/usr/bin/env python3
-"""
-GPU Matrix-Grid & Contrast-Line Runner (`remote_grid_runner.py`, v3.2).
+"""Run the reviewed micro and macro implementations on the same benchmark grid.
 
-Supports three execution modes for pipelined multi-agent derivation + multi-config GPU sharing:
-  1. `--mode full` (default): Runs both `micro_mc_impl` (10,000 trajectories, N=10,000) and
-     `macro_dmft_impl` across all 104 conditions, aggregates `CL01..CL16`, and renders plots.
-  2. `--mode micro-only`: Launched asynchronously right after Stage-1 microscopic equations
-     are certified (before `macro_dmft_impl.py` even exists!). Runs ONLY `micro_mc_impl`
-     across all 104 conditions and atomically caches the CPU moment/curve dictionary to
-     `--micro-cache` with cryptographic SHA-256 verification of `micro_mc_impl.py` and
-     `deadly_triad_grid.json`.
-  3. `--mode macro-and-merge`: Launched in Stage 4 after `macro_dmft_impl.py` passes local
-     5-layer & Pre-SSH consistency gatekeepers. Verifies and loads `--micro-cache`, runs ONLY
-     `macro_dmft_impl` on the GPU, merges with the cached 10k-MC results, evaluates all L2 /
-     Frobenius errors and `CL01..CL16` contrast lines, and renders both PNG figures.
-
-Also supports `--cell-workers K` using a zero-`SemLock`, zero-`/dev/shm` round-robin
-`subprocess.Popen` shard pool on GPU (with bounded OpenMP/BLAS threads) so multiple cells
-and multiple configurations (`V0001..V0005+`) saturate GPU SMs concurrently without thread
-thrashing, POSIX semaphore permission errors, `/dev/shm` exhaustion, data races, or seed
-non-determinism.
+The default full run computes both arms and their common checkpoints. The optional
+cache modes support a separately approved refresh. Defer rendering to the
+collecting host with --defer-plots when the GPU node lacks Matplotlib.
 """
 from __future__ import annotations
 
@@ -65,6 +49,26 @@ _MICRO_MOD: Any = None
 _MACRO_MOD: Any = None
 
 
+def _configure_cuda_allocator(fraction: float, workers: int) -> Optional[float]:
+    """Share one device budget among the active workers. Never retry at lower precision."""
+    if not 0 < fraction <= 1 or workers < 1:
+        raise ValueError("CUDA memory fraction must be in (0, 1] and worker count positive")
+    if not torch.cuda.is_available():
+        return None
+    limit = fraction / workers
+    try:
+        torch.cuda.set_per_process_memory_fraction(limit, device=0)
+    except (AttributeError, NotImplementedError, RuntimeError) as exc:
+        if not isinstance(exc, (AttributeError, NotImplementedError)) and not any(
+            msg in str(exc).lower() for msg in ("not supported", "not implemented", "unsupported")
+        ):
+            raise
+        print(f"[WARN] CUDA allocator cannot enforce a per-process memory fraction ({exc})",
+              file=sys.stderr, flush=True)
+        return None
+    return limit
+
+
 def _get_micro_mod() -> Any:
     global _MICRO_MOD
     if _MICRO_MOD is None:
@@ -107,6 +111,7 @@ def _exec_micro_cell(c_idx: int, cell: Dict[str, Any], master_seed: int, device_
         table_seed=cell["micro_table_seed"],
         device_str=device_str,
         verify_explicit_10k_projection=(c_idx == 0),
+        verify_sampled_return=True,
     )
 
 
@@ -332,123 +337,203 @@ def expand_grid_cells(grid_cfg: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], L
             cells.extend(s_cells)
             suite_manifests.append({"suite_id": "DeadlyTriad_Sweep", "title": "Deadly-Triad Intensity Sweep", "cell_count": len(s_cells)})
 
+    if len({c["cell_id"] for c in cells}) != len(cells):
+        raise ValueError("Duplicate grid cell ID")
+    if any(c["batch_B"] <= 0 or c["T_horizon"] <= 0 or c["T_horizon"] % c["batch_B"] for c in cells):
+        raise ValueError("The transition horizon must contain a whole number of positive batches")
+    if int(defaults.get("return_eval_horizon", 1000)) != 1000:
+        raise ValueError("Only the declared J1000 protocol is supported")
     return cells, suite_manifests, contrast_lines
 
 
-def _resolve_sector_grams(
-    n_sec: int,
-    K_phi: torch.Tensor,
-    K_psi: torch.Tensor,
-    sector_gram_roles: Optional[Sequence[str]] = None,
-) -> List[torch.Tensor]:
-    if sector_gram_roles is not None and len(sector_gram_roles) == n_sec:
-        return [K_phi if str(r) == "phi" else K_psi for r in sector_gram_roles]
-    roles = ["phi"] + ["psi"] * max(0, n_sec - 1)
-    return [K_phi if r == "phi" else K_psi for r in roles]
+def _fmt_pct(value: Optional[float]) -> str:
+    return "n/a" if value is None else f"{value}%"
 
 
-def gram_param_dyn_l2_err_pct(
-    cbar_mac: torch.Tensor,
-    cbar_mic: torch.Tensor,
-    K_phi: torch.Tensor,
-    K_psi: torch.Tensor,
-    sector_gram_roles: Optional[Sequence[str]] = None,
-) -> float:
-    n_sec = min(cbar_mac.shape[0], cbar_mic.shape[0]) // S
-    grams = _resolve_sector_grams(n_sec, K_phi, K_psi, sector_gram_roles)
-    dc = cbar_mac[: n_sec * S] - cbar_mic[: n_sec * S]
-    num2 = sum(float((dc[i * S : (i + 1) * S] @ grams[i] @ dc[i * S : (i + 1) * S]).item()) for i in range(n_sec))
-    den2 = sum(
-        float((cbar_mic[i * S : (i + 1) * S] @ grams[i] @ cbar_mic[i * S : (i + 1) * S]).item()) for i in range(n_sec)
-    )
-    if not math.isfinite(num2) or not math.isfinite(den2) or den2 <= 1e-30:
+def _relative_pct(numerator: float, denominator: float) -> Optional[float]:
+    if not (math.isfinite(numerator) and math.isfinite(denominator)):
+        raise FloatingPointError("Nonfinite measurement")
+    if denominator == 0.0:
+        return None
+    pct = (numerator / denominator) * 100.0
+    if not math.isfinite(pct):
+        raise FloatingPointError("Relative error exceeds FP64 range")
+    return pct
+
+
+def _matrix_norm(a: torch.Tensor, left: Optional[torch.Tensor] = None,
+                 right: Optional[torch.Tensor] = None) -> float:
+    # Scale before squaring. A finite covariance can exceed sqrt(DBL_MAX).
+    scale = float(a.abs().max().item())
+    if not math.isfinite(scale):
+        raise FloatingPointError("Invalid covariance")
+    if scale == 0.0:
         return 0.0
-    return 100.0 * math.sqrt(max(0.0, num2)) / math.sqrt(den2)
+    x = a / scale
+    if left is None:
+        return scale * float(torch.linalg.norm(x).item())
+    squared = float(((left @ x) * (x @ right)).sum().item())
+    if not math.isfinite(squared) or squared < -1e-9:
+        raise FloatingPointError("Invalid Gram-Frobenius contraction")
+    return scale * math.sqrt(max(0.0, squared))
 
 
-def gram_param_noise_frob_err_pct(
-    Vc_mac: torch.Tensor,
-    Vc_mic: torch.Tensor,
-    K_phi: torch.Tensor,
-    K_psi: torch.Tensor,
-    sector_gram_roles: Optional[Sequence[str]] = None,
-) -> float:
-    n_sec = min(Vc_mac.shape[0], Vc_mic.shape[0]) // S
-    grams = _resolve_sector_grams(n_sec, K_phi, K_psi, sector_gram_roles)
-
-    def frob2(A: torch.Tensor) -> float:
-        tot = 0.0
-        for i in range(n_sec):
-            Ki = grams[i]
-            r0, r1 = i * S, (i + 1) * S
-            for j in range(n_sec):
-                Kj = grams[j]
-                blk = A[r0:r1, j * S : (j + 1) * S]
-                tot += float(torch.sum((Ki @ blk) * (blk @ Kj)).item())
-        return max(0.0, tot)
-
-    D_eff = n_sec * S
-    den2 = frob2(Vc_mic[:D_eff, :D_eff])
-    num2 = frob2(Vc_mac[:D_eff, :D_eff] - Vc_mic[:D_eff, :D_eff])
-    if not math.isfinite(den2) or not math.isfinite(num2) or den2 <= 1e-30:
-        return 0.0
-    return 100.0 * math.sqrt(num2) / math.sqrt(den2)
+def _offsets(ck: Dict[str, Any], delta_m: float) -> List[float]:
+    offsets = {"eta": 1.0}
+    if "theta_mu" in ck["sector_names"]:
+        offsets.update(theta_pi=float(ck["alpha_pi_e0"]), theta_mu=delta_m * float(ck["alpha_mu"]))
+    return [offsets.get(k, 0.0) for k in ck["sector_names"]]
 
 
-def field_space_dyn_l2_err_pct(
-    ck_mac: Dict[str, Any],
-    ck_mic: Dict[str, Any],
-    K_phi_mac: torch.Tensor,
-    K_psi_mac: torch.Tensor,
-    K_phi_mic: torch.Tensor,
-    K_psi_mic: torch.Tensor,
-) -> float:
-    if "ubar" in ck_mac:
-        u_mac = ck_mac["ubar"]
+def _state_norm(charges: torch.Tensor, offsets: Sequence[float],
+                grams: Sequence[torch.Tensor]) -> float:
+    # The first feature is identically one. For x = Phi^T c + a e_0,
+    # ||x||^2 = c^T(K - 11^T)c + (sum(c) + a)^2.
+    if charges.shape != (S * len(grams),) or len(grams) != len(offsets):
+        raise ValueError("Mean and active-sector shapes disagree")
+    terms = []
+    for c, a, gram in zip(charges.split(S), offsets, grams):
+        bulk = float((c @ (gram - 1.0) @ c).item())
+        if math.isfinite(bulk):
+            if bulk < -1e-10 * max(1.0, float(c.square().sum().item())):
+                raise FloatingPointError("Invalid Gram mean norm")
+            terms.extend((math.sqrt(max(0.0, bulk)), float(c.sum().item()) + a))
+            continue
+        # A finite difference of means can have a square outside FP64.
+        # Retry only a failed quadratic. Scale by a power of two before squaring.
+        peak = float(c.abs().max().item())
+        if not math.isfinite(peak) or peak < 2.0:
+            raise FloatingPointError("Invalid Gram mean norm")
+        scale = math.ldexp(1.0, math.frexp(peak)[1] - 1)
+        x = c / scale
+        bulk = float((x @ (gram - 1.0) @ x).item())
+        # ||x||² >= 1, so the relative tolerance dominates the absolute floor.
+        if not math.isfinite(bulk) or bulk < -1e-10 * float(x.square().sum().item()):
+            raise FloatingPointError("Invalid Gram mean norm")
+        terms.extend((scale * math.sqrt(max(0.0, bulk)), scale * (float(x.sum().item()) + a / scale)))
+    norm = math.hypot(*terms)
+    if not math.isfinite(norm):
+        raise FloatingPointError("Non-finite physical mean norm")
+    return norm
+
+
+def _checkpoint_metrics(
+    mic: Dict[str, Any], mac: Dict[str, Any], delta_m: float, matched: bool,
+    k_phi: torch.Tensor, k_psi: torch.Tensor,
+) -> Dict[str, Any]:
+    names, roles = tuple(mic["sector_names"]), tuple(mic["sector_gram_roles"])
+    if (names != tuple(mac["sector_names"]) or roles != tuple(mac["sector_gram_roles"])
+            or len(names) != len(roles) or set(roles) - {"phi", "psi"}):
+        raise ValueError("Active sectors do not match")
+    d = S * len(names)
+    for ck in (mic, mac):
+        if any(ck[key].shape != shape for key, shape in
+               (("cbar", (d,)), ("ubar", (d,)), ("Vc", (d, d)), ("Vu", (d, d)))):
+            raise ValueError("Checkpoint shape does not cover all active sectors")
+    grams = [k_phi if role == "phi" else k_psi for role in roles]
+    oi, om = _offsets(mic, delta_m), _offsets(mac, delta_m)
+    di = [a - b for a, b in zip(om, oi)]
+    zeros = [0.0] * len(names)
+
+    def field_mean(ck: Dict[str, Any], offsets: Sequence[float]) -> torch.Tensor:
+        return ck["ubar"] + ck["ubar"].new_tensor(offsets).repeat_interleave(S)
+
+    ui, um = field_mean(mic, oi), field_mean(mac, om)
+    field_num = _matrix_norm(um - ui)
+    field_den = _matrix_norm(ui)
+    field_noise_num = _matrix_norm(mac["Vu"] - mic["Vu"])
+    field_noise_den = _matrix_norm(mic["Vu"])
+    physical_mean = _state_norm(mic["cbar"], oi, grams)
+    # The intrinsic RMS spread of individual trajectories is a separate physical observable.
+    radii = []
+    for i, gram in enumerate(grams):
+        sl = slice(i*S, (i+1)*S)
+        cov = mic["Vc"][sl, sl]
+        scale = float(cov.abs().max().item())
+        if scale:
+            tr = float(((cov / scale) * gram).sum().item())
+            if not math.isfinite(tr) or tr < -1e-9:
+                raise FloatingPointError("Invalid physical covariance trace")
+            radii.append(math.sqrt(scale) * math.sqrt(max(0, tr)))
+    spread = math.hypot(*radii)
+    if matched:
+        dc = mac["cbar"] - mic["cbar"]
+        dyn_num = _state_norm(dc, di, grams)
+        dyn_den = physical_mean
+        charge_num = _state_norm(dc, zeros, grams)
+        charge_den = _state_norm(mic["cbar"], zeros, grams)
     else:
-        n_s = ck_mac["cbar"].shape[0] // S
-        gs_mac = _resolve_sector_grams(n_s, K_phi_mac, K_psi_mac, ck_mac.get("sector_gram_roles"))
-        u_mac = torch.cat([gs_mac[i] @ ck_mac["cbar"][i * S : (i + 1) * S] for i in range(n_s)], dim=0)
-    if "ubar" in ck_mic:
-        u_mic = ck_mic["ubar"]
-    else:
-        n_s = ck_mic["cbar"].shape[0] // S
-        gs_mic = _resolve_sector_grams(n_s, K_phi_mic, K_psi_mic, ck_mic.get("sector_gram_roles"))
-        u_mic = torch.cat([gs_mic[i] @ ck_mic["cbar"][i * S : (i + 1) * S] for i in range(n_s)], dim=0)
-    d_min = min(u_mac.shape[0], u_mic.shape[0])
-    den = float(torch.linalg.norm(u_mic[:d_min]).item())
-    num = float(torch.linalg.norm(u_mac[:d_min] - u_mic[:d_min]).item())
-    if not math.isfinite(den) or not math.isfinite(num) or den <= 1e-30:
-        return 0.0
-    return 100.0 * num / den
+        dyn_num, dyn_den = field_num, field_den
+        charge_num = _matrix_norm(mac["ubar"] - mic["ubar"])
+        charge_den = _matrix_norm(mic["ubar"])
+
+    blocks = {}
+    key = "Vc" if matched else "Vu"
+    for i, name in enumerate(names):
+        for j, other in enumerate(names):
+            idx = (slice(i*S, (i+1)*S), slice(j*S, (j+1)*S))
+            weights = (grams[i], grams[j]) if matched else ()
+            a, b = mic[key][idx], mac[key][idx]
+            blocks[f"{name}/{other}"] = {
+                "micro": _matrix_norm(a, *weights),
+                "macro": _matrix_norm(b, *weights),
+                "difference": _matrix_norm(b - a, *weights),
+            }
+    noise_num = math.hypot(*(b["difference"] for b in blocks.values()))
+    noise_den = math.hypot(*(b["micro"] for b in blocks.values()))
+    return {
+        "micro_spread_rms": spread,
+        "micro_mean_norm": physical_mean,
+        "micro_spread_pct": _relative_pct(spread, physical_mean),
+        "dyn_l2_err_pct": _relative_pct(dyn_num, dyn_den),
+        "dyn_difference": dyn_num, "dyn_reference": dyn_den,
+        "charge_dyn_l2_err_pct": _relative_pct(charge_num, charge_den),
+        "charge_difference": charge_num, "charge_reference": charge_den,
+        "noise_frob_err_pct": _relative_pct(noise_num, noise_den),
+        "noise_difference": noise_num, "noise_reference": noise_den,
+        "covariance_block_frobenius": blocks,
+        "field_dyn_l2_err_pct": _relative_pct(field_num, field_den),
+        "field_dyn_difference": field_num, "field_dyn_reference": field_den,
+        "field_noise_frob_err_pct": _relative_pct(field_noise_num, field_noise_den),
+        "field_noise_difference": field_noise_num, "field_noise_reference": field_noise_den,
+    }
 
 
-def field_space_noise_frob_err_pct(
-    ck_mac: Dict[str, Any],
-    ck_mic: Dict[str, Any],
-    K_phi_mac: torch.Tensor,
-    K_psi_mac: torch.Tensor,
-    K_phi_mic: torch.Tensor,
-    K_psi_mic: torch.Tensor,
-) -> float:
-    if "Vu" in ck_mac:
-        Vu_mac = ck_mac["Vu"]
-    else:
-        n_s = ck_mac["Vc"].shape[0] // S
-        Kb_mac = torch.block_diag(*_resolve_sector_grams(n_s, K_phi_mac, K_psi_mac, ck_mac.get("sector_gram_roles")))
-        Vu_mac = Kb_mac @ ck_mac["Vc"][: n_s * S, : n_s * S] @ Kb_mac
-    if "Vu" in ck_mic:
-        Vu_mic = ck_mic["Vu"]
-    else:
-        n_s = ck_mic["Vc"].shape[0] // S
-        Kb_mic = torch.block_diag(*_resolve_sector_grams(n_s, K_phi_mic, K_psi_mic, ck_mic.get("sector_gram_roles")))
-        Vu_mic = Kb_mic @ ck_mic["Vc"][: n_s * S, : n_s * S] @ Kb_mic
-    d_min = min(Vu_mac.shape[0], Vu_mic.shape[0])
-    den = float(torch.linalg.norm(Vu_mic[:d_min, :d_min]).item())
-    num = float(torch.linalg.norm(Vu_mac[:d_min, :d_min] - Vu_mic[:d_min, :d_min]).item())
-    if not math.isfinite(den) or not math.isfinite(num) or den <= 1e-30:
-        return 0.0
-    return 100.0 * num / den
+def _comparison_window(
+    cell: Dict[str, Any], mic: Dict[str, Any], mac: Dict[str, Any],
+) -> Tuple[int, int, str]:
+    """Latest common and eligible transition indices. Crossings exclude the failing batch."""
+    batch = int(cell["batch_B"])
+    horizon = int(cell["T_horizon"])
+    for arm in (mic, mac):
+        curve = arm["curve"]
+        if not curve or any((pt["n"], pt["t"]) != (n, n * batch) for n, pt in enumerate(curve)):
+            raise ValueError("Nonconsecutive or mismatched (n,t) in curve")
+        if curve[-1]["t"] > horizon or set(arm["checkpoints"]) - set(range(len(curve))):
+            raise ValueError("Checkpoint outside observed curve")
+    last_common = min(mic["curve"][-1]["t"], mac["curve"][-1]["t"])
+    bounds = []
+    if mac["theory_c2"].get("innate_gauss_pole"):
+        bounds.append((0, 0.0, "innate_pole"))
+    for value, label in (
+        (mac.get("macro_pole_cross_t"), "gaussian_pole"),
+        (mic.get("numerical_overflow_t"), "micro_numerical_failure"),
+        (mac.get("numerical_overflow_t"), "macro_numerical_failure"),
+        (mic.get("empirical_breakdown_t"), "micro_half_split"),
+        (mac.get("split_unstable_t"), "macro_half_split"),
+    ):
+        if value is not None:
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"Invalid cutoff {label}")
+            bounds.append((max(0, math.ceil(value / batch) - 1) * batch, value, label))
+    t_max = mac["theoretical_T_max"]
+    if t_max is not None and (not math.isfinite(t_max) or t_max < 0):
+        raise ValueError("Invalid theoretical horizon")
+    if t_max is not None and t_max < horizon:
+        bounds.append((math.floor(t_max / batch) * batch, t_max, "theoretical_horizon"))
+    bounds.append((last_common, math.inf, "complete" if last_common == horizon else "truncated"))
+    end, _, reason = min(bounds, key=lambda pair: pair[:2])
+    return last_common, end, reason
 
 
 def curve_l2_rel_err_pct(
@@ -462,78 +547,62 @@ def curve_l2_rel_err_pct(
             continue
         if max_t is not None and mpt["t"] > max_t:
             continue
-        a = mpt.get(key)
-        b = mac_by_n[n].get(key)
-        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and math.isfinite(a) and math.isfinite(b):
-            pairs.append((float(a), float(b)))
+        other = mac_by_n[n]
+        if other["t"] != mpt["t"]:
+            raise ValueError("Mismatched transition times")
+        if key.startswith("return_") and not all(pt.get("return_evaluated", True) for pt in (mpt, other)):
+            continue
+        a, b = mpt.get(key), other.get(key)
+        if a is None and b is None:
+            continue
+        if not all(isinstance(v, (float, int)) and math.isfinite(v) for v in (a, b)):
+            raise ValueError(f"Missing or nonfinite paired observable {key} at n={n}")
+        pairs.append((float(a), float(b)))
     if not pairs:
         return None
-    den = math.sqrt(sum(a * a for a, _ in pairs))
-    if den <= 1e-30:
-        return 0.0
-    num = math.sqrt(sum((b - a) ** 2 for a, b in pairs))
-    return 100.0 * num / den
+    return _relative_pct(math.hypot(*(b - a for a, b in pairs)), math.hypot(*(a for a, _ in pairs)))
 
 
 def _compute_dynamic_m2_crossing(
-    cell: Dict[str, Any],
     theory_c2: Dict[str, Any],
     mac_res: Dict[str, Any],
 ) -> Tuple[Optional[float], Optional[int]]:
     """
-    Evaluates real-time dynamic Mellin second moment `M_n(2)` along the macroscopic trajectory
-    for emphatic-trace configurations (`has_trace` and non-mixture behavior) to accurately
-    detect cells that satisfy `M_0(2) < 1` at the origin yet dynamically cross the `C^2`
-    boundary `M_n(2) >= 1` as `(m_{pi,n} - m_{mu,n})^2` and `v_{s,n}` grow during training.
+    At checkpoint n, evaluate E[(gamma rho)^2] for the first action of the next
+    batch. M uses each particle's carried state. T averages over a fresh initial
+    state. Crossing one is a single-action diagnostic. The moment of a product
+    of dependent multipliers requires a separate calculation.
     """
     mac_mod = _get_macro_mod()
     has_trace = "trace" in (getattr(mac_mod, "KC_MODE", ""), getattr(mac_mod, "KA_MODE", ""))
     beh = getattr(mac_mod, "BEHAVIOR_MODE", "A")
     if (not has_trace) or beh == "B":
-        return theory_c2.get("M2_mellin"), None
+        return None, None
 
     d2 = float(theory_c2.get("D_2", 0.0))
     if d2 <= 1e-12:
         return float("inf"), 0
 
-    gamma = max(float(cell["gamma"]), 1e-12)
-    sig_pi = float(cell["sigma_pi"])
-    sig_mu = float(cell["sigma_mu"])
-    dm0 = abs(float(cell["delta_m"]))
-
     max_m2 = float(theory_c2.get("M2_mellin") or 0.0)
     cross_t: Optional[int] = 0 if max_m2 >= 1.0 else None
-
-    for pt in mac_res.get("curve", []):
-        if beh in ("T", "D"):
-            log_m2 = float(pt["tracked_log_m2"])
-            max_m2 = max(max_m2, math.exp(min(log_m2, 80.0)))
-            if cross_t is None and log_m2 >= 0.0:
-                cross_t = int(pt["t"])
-            continue
-        v_s = max(0.0, float(pt.get("max_vs", 0.0) or 0.0))
-        cutoff = d2 - 2.0 * v_s
-        if cutoff <= 1e-9:
-            max_m2 = float("inf")
-            if cross_t is None:
-                cross_t = int(pt["t"])
-            break
-        # Estimate typical policy-behavior mean gap from field RMS + baseline offset
-        th_rms = float(pt.get("theta_rms", 0.0) or 0.0)
-        gap_est = dm0 + 0.35 * th_rms
-        log_m2 = (
-            2.0 * math.log(gamma)
-            + 2.0 * math.log(sig_mu)
-            - math.log(sig_pi)
-            - 0.5 * math.log(cutoff)
-            + (gap_est * gap_est) / cutoff
-        )
-        m2_dyn = math.exp(min(log_m2, 80.0))
-        if m2_dyn > max_m2:
-            max_m2 = m2_dyn
-        if cross_t is None and m2_dyn >= 1.0:
+    for pt in mac_res["curve"]:
+        log_m2 = float(pt["tracked_log_m2"])
+        if math.isnan(log_m2):
+            raise FloatingPointError("Invalid Mellin second moment")
+        m2 = math.exp(log_m2) if log_m2 <= math.log(sys.float_info.max) else float("inf")
+        max_m2 = max(max_m2, m2)
+        if cross_t is None and log_m2 >= 0.0:
             cross_t = int(pt["t"])
     return max_m2, cross_t
+
+
+def has_finite_window_or_pole(row: Dict[str, Any]) -> bool:
+    """Window membership is independent of low-width and stress plot categories."""
+    horizon = row["theoretical_T_max"]
+    return ((horizon is not None and math.isfinite(horizon))
+            or not row["c2_satisfied_at_origin"]
+            or row["dynamic_c2_cross_t"] is not None
+            or row["macro_pole_cross_t"] is not None)
 
 
 def classify_regime_category(
@@ -553,12 +622,16 @@ def classify_regime_category(
         int(cell.get("batch_B", 10)) == 1
         and (float(cell.get("eta_w", 0.0)) / max(1.0 - float(cell.get("gamma", 0.9)), 1e-9)) >= 20.0
     )
-    if cell.get("timescale_stress", False) or online_kesten_stress or mic_res.get("numerical_overflow_t") is not None:
+    if any(arm.get("numerical_overflow_t") is not None for arm in (mac_res, mic_res)):
+        return "NUMERICAL_FAILURE"
+    if cell.get("timescale_stress", False) or online_kesten_stress:
         return "STEPSIZE_TIMESCALE_STRESS"
     if dyn_c2_cross_t is not None and dyn_c2_cross_t > 0:
         return "DYNAMIC_C2_CROSSING_SUPERCRIT"
-    if mac_res.get("macro_pole_cross_t") is not None or mic_res.get("empirical_breakdown_t") is not None:
+    if mac_res.get("macro_pole_cross_t") is not None:
         return "DYNAMIC_GAUSS_POLE"
+    if mic_res.get("empirical_breakdown_t") is not None or mac_res.get("split_unstable_t") is not None:
+        return "HALF_SPLIT_INSTABILITY"
     return "HIGH_N_GLOBAL_C2"
 
 
@@ -598,12 +671,12 @@ def _try_render_plots(
         if env_rows:
             labels = [f"{r['env']}/{r['feature']}" for r in env_rows]
             xs = list(range(len(labels)))
-            axes[0, 0].bar([x - 0.18 for x in xs], [r["pre_Tmax_dyn_l2_err_pct"] or 0.0 for r in env_rows], width=0.35, label="Dynamics L2 Err (%)", color="#1f77b4")
-            axes[0, 0].bar([x + 0.18 for x in xs], [r["pre_Tmax_noise_frob_err_pct"] or 0.0 for r in env_rows], width=0.35, label="Full Multi-Sector Noise Frob (%)", color="#d62728")
+            axes[0, 0].bar([x - 0.18 for x in xs], [r["pre_Tmax_dyn_l2_err_pct"] if r["pre_Tmax_dyn_l2_err_pct"] is not None else math.nan for r in env_rows], width=0.35, label="Dynamics L2 Err (%)", color="#1f77b4")
+            axes[0, 0].bar([x + 0.18 for x in xs], [r["pre_Tmax_noise_frob_err_pct"] if r["pre_Tmax_noise_frob_err_pct"] is not None else math.nan for r in env_rows], width=0.35, label="Full Multi-Sector Noise Frob (%)", color="#d62728")
             axes[0, 0].set_xticks(xs)
             axes[0, 0].set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
             axes[0, 0].set_ylabel("Relative Error (%)")
-            axes[0, 0].set_title(f"{config_id}: S1 4 Envs x 4 Features Global-C2 Accuracy")
+            axes[0, 0].set_title(f"{config_id}: S1 4 Envs x 4 Features Valid-Window Accuracy")
             axes[0, 0].legend()
 
         rep_candidates = [
@@ -631,6 +704,8 @@ def _try_render_plots(
             "DYNAMIC_C2_CROSSING_SUPERCRIT",
             "DYNAMIC_GAUSS_POLE",
             "INNATE_NARROW_MU_POLE",
+            "HALF_SPLIT_INSTABILITY",
+            "NUMERICAL_FAILURE",
             "STEPSIZE_TIMESCALE_STRESS",
             "LOW_DIM_FINITE_N",
         ]
@@ -639,19 +714,14 @@ def _try_render_plots(
             sub = [r for r in summary_rows if r["regime_category"] == rg]
             if not sub:
                 continue
-            d_vals = [
-                r["pre_Tmax_dyn_l2_err_pct"] if r["pre_Tmax_dyn_l2_err_pct"] is not None else r["full_T1000_field_dyn_l2_err_pct"]
-                for r in sub
-            ]
-            n_vals = [
-                r["pre_Tmax_noise_frob_err_pct"] if r["pre_Tmax_noise_frob_err_pct"] is not None else r["full_T1000_field_noise_frob_err_pct"]
-                for r in sub
-            ]
+            d_vals = [r["pre_Tmax_dyn_l2_err_pct"] for r in sub]
+            n_vals = [r["pre_Tmax_noise_frob_err_pct"] for r in sub]
             d_clean = [v for v in d_vals if isinstance(v, (int, float)) and math.isfinite(v)]
             n_clean = [v for v in n_vals if isinstance(v, (int, float)) and math.isfinite(v)]
-            reg_labels.append(f"{rg.replace('_FINITE_TMAX', '').replace('HIGH_N_', '')}\n(n={len(sub)})")
-            reg_dyn.append(float(statistics.median(d_clean)) if d_clean else 0.0)
-            reg_noi.append(float(statistics.median(n_clean)) if n_clean else 0.0)
+            reg_labels.append(f"{rg.replace('_FINITE_TMAX', '').replace('HIGH_N_', '')}\n"
+                              f"dyn {len(d_clean)}/{len(sub)}, noise {len(n_clean)}/{len(sub)}")
+            reg_dyn.append(float(statistics.median(d_clean)) if d_clean else math.nan)
+            reg_noi.append(float(statistics.median(n_clean)) if n_clean else math.nan)
         xr = list(range(len(reg_labels)))
         axes[1, 0].bar([x - 0.18 for x in xr], reg_dyn, width=0.35, label="Median Valid-Window Dyn Err (%)", color="#2ca02c")
         axes[1, 0].bar([x + 0.18 for x in xr], reg_noi, width=0.35, label="Median Valid-Window Noise Err (%)", color="#ff7f0e")
@@ -667,15 +737,28 @@ def _try_render_plots(
         )
         if inf_rows:
             ns = [r["N_dim"] for r in inf_rows]
-            f_dyn = [max(r["full_T1000_field_dyn_l2_err_pct"] or 1e-3, 1e-3) for r in inf_rows]
-            f_noi = [max(r["full_T1000_field_noise_frob_err_pct"] or 1e-3, 1e-3) for r in inf_rows]
-            axes[1, 1].loglog(ns, f_dyn, "o-", lw=2.0, color="#1f77b4", label="Field Mean L2 vs N->inf DMFT")
-            axes[1, 1].loglog(ns, f_noi, "s--", lw=1.8, color="#d62728", label="Field Noise Frob vs N->inf DMFT")
-            ref_scale = f_dyn[0] * math.sqrt(float(ns[0]))
-            axes[1, 1].loglog(ns, [ref_scale / math.sqrt(float(n_v)) for n_v in ns], ":", lw=1.5, color="#555555", label="Theoretical O(1/sqrt(N)) Slope")
+            def errors(key):
+                return [r[key] if r[key] is not None else math.nan for r in inf_rows]
+
+            f_dyn = errors("full_T1000_field_dyn_l2_err_pct")
+            f_noi = errors("full_T1000_field_noise_frob_err_pct")
+            observed = [v for v in f_dyn + f_noi if math.isfinite(v)]
+            ax = axes[1, 1]
+            ax.set_xscale("log")
+            if observed and min(observed) > 0.0:
+                ax.set_yscale("log")
+            if not observed:
+                ax.text(0.5, 0.5, "No paired full-horizon field errors", transform=ax.transAxes, ha="center")
+                ax.set_xlim(min(ns) / 1.1, max(ns) * 1.1)
+            ax.plot(ns, f_dyn, "o-", lw=2.0, color="#1f77b4", label="Field mean L2")
+            ax.plot(ns, f_noi, "s--", lw=1.8, color="#d62728", label="Field covariance Frobenius")
+            if math.isfinite(f_dyn[0]) and f_dyn[0] > 0.0:
+                ref_scale = f_dyn[0] * math.sqrt(float(ns[0]))
+                ax.plot(ns, [ref_scale / math.sqrt(float(n_v)) for n_v in ns], ":", lw=1.5,
+                        color="#555555", label="1/sqrt(N) reference")
             axes[1, 1].set_xlabel("Feature Dimension N (Log Scale)")
             axes[1, 1].set_ylabel("Error vs Infinite-Width Limit (%)")
-            axes[1, 1].set_title(f"{config_id}: S7a Thermodynamic 1/sqrt(N) Scaling Law")
+            axes[1, 1].set_title(f"{config_id}: S7a Field Errors by Feature Dimension")
             axes[1, 1].legend()
         else:
             axes[1, 1].plot([0, 1], [0, 1], alpha=0.0)
@@ -696,6 +779,7 @@ def _try_render_plots(
             for idx_cl, cl_item in enumerate(contrast_lines_report):
                 ax = flat_axes[idx_cl]
                 obs_key = cl_item.get("primary_observable", "w_norm")
+                point_by_id = {p["cell_id"]: p for p in cl_item.get("points", [])}
                 for c_i, cid in enumerate(cl_item.get("matched_cell_ids", [])):
                     if cid not in curves_payload:
                         continue
@@ -704,21 +788,41 @@ def _try_render_plots(
                     mac_c = cd["macro_dmft_curve"]
                     col = palette[c_i % len(palette)]
                     short_tag = cid.split("_", 2)[-1]
-                    ys_mic = [p.get(obs_key, 0.0) for p in mic_c]
-                    ys_mac = [p.get(obs_key, 0.0) for p in mac_c]
-                    ax.plot([p["t"] for p in mic_c], ys_mic, color=col, lw=1.6, label=short_tag)
-                    ax.plot([p["t"] for p in mac_c], ys_mac, color=col, lw=1.4, ls="--", alpha=0.88)
+                    point = point_by_id.get(cid, {})
+                    axis = cl_item["varying_axis"]
+                    field = {"feature_dim_N": "N_dim", "eta_pi_over_eta_w": "eta_ratio_pi_over_w"}.get(axis, axis)
+                    if field in point:
+                        short_tag = str(point[field])
+                    sparse = obs_key.startswith("return_")
+                    pairs = [(m, a) for m, a in zip(mic_c, mac_c) if m["t"] == a["t"]
+                             and all(p.get(obs_key) is not None and (not sparse or p.get("return_evaluated", True))
+                                     for p in (m, a))]
+                    ts = [m["t"] for m, _ in pairs]
+                    mark = sparse or len(ts) < 2
+                    ax.plot(ts, [m[obs_key] for m, _ in pairs], color=col, lw=1.6, label=short_tag,
+                            marker="." if mark else None, ms=3)
+                    ax.plot(ts, [a[obs_key] for _, a in pairs], color=col, lw=1.4, ls="--", alpha=0.88,
+                            marker="x" if mark else None, ms=3)
                 lid_short = cl_item["line_id"].split("_")[0]
-                ax.set_title(f"{lid_short} ({cl_item['varying_axis']}) -> {obs_key}", fontsize=9.5)
-                ax.set_xlabel("Step t", fontsize=8)
-                ax.set_ylabel(obs_key, fontsize=8)
+                observable = {
+                    "max_vs": r"Actor only: $\max_s\,\mathrm{Var}(m_\pi)$",
+                    "max_gap_var": r"$\max_s\,\mathrm{Var}(m_\pi-m_\mu)$",
+                    "w_norm": r"$\mathrm{E}\Vert w\Vert_2$",
+                    "return_pi": r"$\mathrm{E}\,J_{1000}(\pi)$",
+                }.get(obs_key, obs_key)
+                title = f"{lid_short} ({cl_item['varying_axis']})"
+                if lid_short in ("CL06", "CL15"):
+                    title += r" · trace reference $\gamma\approx0.9345$"
+                ax.set_title(title, fontsize=9.5)
+                ax.set_xlabel("Transitions t", fontsize=8)
+                ax.set_ylabel(observable, fontsize=8)
                 ax.legend(fontsize=6.2, ncol=2)
 
             for extra_ax in flat_axes[len(contrast_lines_report):]:
                 extra_ax.axis("off")
 
             fig2.suptitle(
-                f"{config_id}: {n_cl} Orthogonal Contrast Lines (Solid = 10k-Trajectory Micro MC, Dashed = Macro DMFT)",
+                f"{config_id} | {n_cl} contrasts over all common times (solid = 10k-trajectory micro, dashed = macro)",
                 fontsize=12.5,
                 y=1.01,
             )
@@ -726,7 +830,7 @@ def _try_render_plots(
             fig2.savefig(out_dir / f"{config_id}_contrast_lines_panels.png", dpi=190, bbox_inches="tight")
             plt.close(fig2)
     except Exception as exc:
-        print(f"[Plot Warning] {exc}", flush=True)
+        raise RuntimeError(f"Cannot render figures for {config_id}") from exc
 
 
 def _evaluate_cell_pair(
@@ -744,81 +848,47 @@ def _evaluate_cell_pair(
     K_phi_mac = mac_res["K_phi"]
     K_psi_mac = mac_res["K_psi"]
     matched_basis = (k_mode == "matched_gram") and (cell["micro_table_seed"] == cell["macro_table_seed"])
-    sec_roles = mic_res.get("sector_gram_roles")
+    if matched_basis:
+        torch.testing.assert_close(K_phi_mic, K_phi_mac, rtol=1e-11, atol=1e-12)
+        torch.testing.assert_close(K_psi_mic, K_psi_mac, rtol=1e-11, atol=1e-12)
+    for arm in (mic_res, mac_res):
+        if arm.get("return_protocol") != "J1000_uniform_gamma_0.995":
+            raise ValueError("Incompatible frozen-policy return protocol")
+        for key in ("T_horizon", "N_dim", "R_traj", "batch_B", "env", "feature"):
+            if arm[key] != cell[key]:
+                raise ValueError(f"Cell/arm disagreement: {key}")
+    if mic_res["config_id"] != mac_res["config_id"]:
+        raise ValueError("Different configurations in comparison")
 
     theory_c2 = mac_res["theory_c2"]
     innate_pole = bool(theory_c2.get("innate_gauss_pole", False))
     t_max_theory = mac_res["theoretical_T_max"]
-    emp_brk_t = mic_res.get("empirical_breakdown_t")
-    max_dyn_m2, dyn_c2_cross_t = _compute_dynamic_m2_crossing(cell, theory_c2, mac_res)
-    if t_max_theory is None and dyn_c2_cross_t is not None and dyn_c2_cross_t > 0:
-        t_max_theory = float(dyn_c2_cross_t)
+    max_dyn_m2, dyn_c2_cross_t = _compute_dynamic_m2_crossing(theory_c2, mac_res)
     regime_cat = classify_regime_category(cell, theory_c2, mac_res, mic_res, dyn_c2_cross_t=dyn_c2_cross_t)
+    last_common_t, curve_cap_t, cap_reason = _comparison_window(cell, mic_res, mac_res)
+    shared_cks = sorted((set(mic_res["checkpoints"]) & set(mac_res["checkpoints"])) - {0})
+    for arm in (mic_res, mac_res):
+        if any(n not in shared_cks and 0 < n * cell["batch_B"] <= last_common_t for n in arm["checkpoints"]):
+            raise ValueError("One-sided checkpoint in the comparison interval")
+    diagnostic = []
+    for n in shared_cks:
+        t = n * cell["batch_B"]
+        info = _checkpoint_metrics(mic_res["checkpoints"][n], mac_res["checkpoints"][n],
+                                   cell["delta_m"], matched_basis, K_phi_mic, K_psi_mic)
+        diagnostic.append({"n": n, "t": t, "in_window": t <= curve_cap_t, **info})
 
-    shared_cks = sorted([n for n in mic_res["checkpoints"].keys() if n > 0 and n in mac_res["checkpoints"]])
+    valid = [ck for ck in diagnostic if ck["in_window"]]
+    full = diagnostic if shared_cks and shared_cks[-1] * cell["batch_B"] == T_cell else []
 
-    if innate_pole or (t_max_theory is not None and t_max_theory <= 0.0):
-        pre_cks: List[int] = []
-        curve_cap_t: Optional[float] = None
-    else:
-        cap_candidates: List[float] = [float(T_cell)]
-        if t_max_theory is not None and math.isfinite(float(t_max_theory)):
-            if mac_res["macro_pole_cross_t"] is not None:
-                cap_candidates.append(max(float(cell["batch_B"]), float(t_max_theory) - float(cell["batch_B"])))
-            else:
-                cap_candidates.append(float(t_max_theory))
-        if emp_brk_t is not None and math.isfinite(float(emp_brk_t)):
-            cap_candidates.append(max(float(cell["batch_B"]), float(emp_brk_t) - float(cell["batch_B"])))
-        curve_cap_t = min(cap_candidates)
-        pre_cks = [n for n in shared_cks if n * cell["batch_B"] <= max(curve_cap_t, float(cell["batch_B"]))]
-        if not pre_cks and shared_cks:
-            pre_cks = [shared_cks[0]]
+    def average(records: List[Dict[str, Any]], key: str) -> Optional[float]:
+        vals = [ck[key] for ck in records if ck[key] is not None]
+        return round(statistics.mean(vals), 4) if vals else None
 
-    def _eval_dyn_err(n_idx: int) -> float:
-        ck_m = mac_res["checkpoints"][n_idx]
-        ck_i = mic_res["checkpoints"][n_idx]
-        roles_n = ck_i.get("sector_gram_roles") or sec_roles
-        if matched_basis:
-            return gram_param_dyn_l2_err_pct(ck_m["cbar"], ck_i["cbar"], K_phi_mic, K_psi_mic, roles_n)
-        return field_space_dyn_l2_err_pct(ck_m, ck_i, K_phi_mac, K_psi_mac, K_phi_mic, K_psi_mic)
-
-    def _eval_noi_err(n_idx: int) -> float:
-        ck_m = mac_res["checkpoints"][n_idx]
-        ck_i = mic_res["checkpoints"][n_idx]
-        roles_n = ck_i.get("sector_gram_roles") or sec_roles
-        if matched_basis:
-            return gram_param_noise_frob_err_pct(ck_m["Vc"], ck_i["Vc"], K_phi_mic, K_psi_mic, roles_n)
-        return field_space_noise_frob_err_pct(ck_m, ck_i, K_phi_mac, K_psi_mac, K_phi_mic, K_psi_mic)
-
-    dyn_errs_pre = [_eval_dyn_err(n) for n in pre_cks]
-    noi_errs_pre = [_eval_noi_err(n) for n in pre_cks]
-    dyn_errs_full = [_eval_dyn_err(n) for n in shared_cks]
-    noi_errs_full = [_eval_noi_err(n) for n in shared_cks]
-
-    field_dyn_full = [
-        field_space_dyn_l2_err_pct(
-            mac_res["checkpoints"][n], mic_res["checkpoints"][n], K_phi_mac, K_psi_mac, K_phi_mic, K_psi_mic
-        )
-        for n in shared_cks
-    ]
-    field_noi_full = [
-        field_space_noise_frob_err_pct(
-            mac_res["checkpoints"][n], mic_res["checkpoints"][n], K_phi_mac, K_psi_mac, K_phi_mic, K_psi_mic
-        )
-        for n in shared_cks
-    ]
-
-    eff_curve_cap = curve_cap_t if curve_cap_t is not None else float(T_cell)
-    w_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "w_norm", max_t=eff_curve_cap)
-    w_rms_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "w_rms", max_t=eff_curve_cap)
-    th_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "theta_norm", max_t=eff_curve_cap)
-    th_rms_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "theta_rms", max_t=eff_curve_cap)
-    ret_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "return_pi", max_t=eff_curve_cap)
-    mu_ret_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "return_mu", max_t=eff_curve_cap)
-    y_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "y_norm", max_t=eff_curve_cap)
-    eta_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "eta_norm", max_t=eff_curve_cap)
-    ex_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "exact_norm", max_t=eff_curve_cap)
-    tr_l2 = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], "trace_norm", max_t=eff_curve_cap)
+    curve_metrics = {}
+    for key in ("w_norm", "w_rms", "theta_norm", "theta_rms", "mu_norm", "return_pi",
+                "return_mu", "y_norm", "eta_norm", "exact_norm", "trace_norm"):
+        value = curve_l2_rel_err_pct(mic_res["curve"], mac_res["curve"], key, max_t=curve_cap_t)
+        curve_metrics[f"{key}_curve_l2_err_pct"] = round(value, 4) if value is not None else None
 
     mac_by_n = {pt["n"]: pt for pt in mac_res["curve"]}
     norm_order_ratio = 1.0
@@ -828,13 +898,13 @@ def _evaluate_cell_pair(
             n_step = mpt["n"]
             if n_step == 0 or n_step not in mac_by_n:
                 continue
-            if curve_cap_t is not None and mpt["t"] > curve_cap_t:
+            if mpt["t"] > curve_cap_t:
                 continue
             vm = mpt.get(nkey)
             vd = mac_by_n[n_step].get(nkey)
             if isinstance(vm, (int, float)) and isinstance(vd, (int, float)):
                 if not math.isfinite(vd) or not math.isfinite(vm):
-                    norm_order_ratio = max(norm_order_ratio, 1.0e6)
+                    raise FloatingPointError(f"Nonfinite {nkey} at n={n_step}")
                 else:
                     valid_pairs.append((float(vm), float(vd)))
         if valid_pairs:
@@ -845,29 +915,18 @@ def _evaluate_cell_pair(
                 hi_n = max(max(vm_f, vd_f), 0.0)
                 norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))
 
-    max_split_pct = max(
-        (
-            float(pt.get("half_split_cov_discrepancy_pct", 0.0))
-            for pt in mic_res["curve"]
-            if math.isfinite(float(pt.get("half_split_cov_discrepancy_pct", 0.0)))
-        ),
-        default=0.0,
-    )
-
-    def _avg(lst: List[float]) -> Optional[float]:
-        clean = [v for v in lst if math.isfinite(v)]
-        return round(sum(clean) / float(len(clean)), 4) if clean else None
-
-    # The last valid checkpoint can differ between arms after early termination.
-    # Only compare returns evaluated at the same outer step.
+    max_split_pct = max((pt["half_split_cov_discrepancy_pct"] for pt in mic_res["curve"]
+                         if pt.get("half_split_cov_discrepancy_pct") is not None), default=None)
     returns = ("return_pi", "return_mu")
-    common = next((
-        (m, mac_by_n[m["n"]]) for m in reversed(mic_res["curve"])
-        if m["n"] in mac_by_n and m["t"] <= eff_curve_cap
-        and all(row.get("return_evaluated", True)
+    paired_returns = [
+        (m, mac_by_n[m["n"]]) for m in mic_res["curve"]
+        if m["n"] > 0 and m["t"] <= curve_cap_t and m["n"] in mac_by_n
+        and all(row.get("return_evaluated", False)
                 and all(isinstance(row.get(k), (float, int)) and math.isfinite(row[k])
                         for k in returns) for row in (m, mac_by_n[m["n"]]))
-    ), None)
+    ]
+    common = paired_returns[-1] if paired_returns else None
+    failure = mic_res.get("failure") or {}
     final_returns = {
         f"final_{key}_{arm}": round(common[idx][key], 5) if common else None
         for idx, arm in enumerate(("micro", "macro")) for key in returns
@@ -886,6 +945,15 @@ def _evaluate_cell_pair(
         "env": cell["env"],
         "feature": cell["feature"],
         "N_dim": N_cell,
+        "R_traj": mic_res["R_traj"],
+        "Q_particles": mac_res.get("Q_particles"),
+        "Q_particles_requested": mac_res.get("Q_particles_requested"),
+        "gaussian_state_nodes": mac_res.get("gaussian_state_nodes"),
+        "gaussian_return_nodes": mac_res.get("gaussian_return_nodes"),
+        "gaussian_norm_nodes": mac_res.get("gaussian_norm_nodes"),
+        "metric_space": "parameter" if matched_basis else "field",
+        "return_protocol": mic_res["return_protocol"],
+        "comparison_protocol": "full_state_same_outer_step_v2",
         "effective_gram_rank": mic_res.get("effective_gram_rank_phi", min(S, N_cell)),
         "gamma": cell["gamma"],
         "delta_m": cell["delta_m"],
@@ -894,6 +962,11 @@ def _evaluate_cell_pair(
         "batch_B": cell["batch_B"],
         "eta_w": cell["eta_w"],
         "eta_pi": cell["eta_pi"],
+        "eta_y": cell["eta_y"],
+        "eta_f": cell["eta_f"],
+        "eta_mu_track": cell["eta_mu_track"],
+        "micro_table_seed": cell["micro_table_seed"],
+        "macro_table_seed": cell["macro_table_seed"],
         "eta_ratio_pi_over_w": cell["eta_ratio_pi_over_w"],
         "T_horizon": T_cell,
         "D_2": round(theory_c2["D_2"], 6),
@@ -903,43 +976,59 @@ def _evaluate_cell_pair(
         "M2_mellin": round(theory_c2["M2_mellin"], 6) if math.isfinite(theory_c2["M2_mellin"]) else None,
         "max_dynamic_M2": round(max_dyn_m2, 6) if (max_dyn_m2 is not None and math.isfinite(max_dyn_m2)) else None,
         "dynamic_c2_cross_t": dyn_c2_cross_t,
+        "dynamic_m2_protocol": (
+            {"M": "next_action_carried_state", "T": "next_action_uniform_reset"}.get(
+                _get_macro_mod().SAMPLING_MODE) if max_dyn_m2 is not None else None
+        ),
         "kesten_kappa": round(theory_c2["kesten_kappa"], 5) if theory_c2.get("kesten_kappa") is not None else None,
         "c2_satisfied_at_origin": bool(theory_c2["c2_satisfied_at_origin"]),
-        "theoretical_T_max": round(t_max_theory, 2) if (t_max_theory is not None and math.isfinite(t_max_theory)) else None,
+        "theoretical_T_max": t_max_theory,
         "macro_pole_cross_t": mac_res["macro_pole_cross_t"],
+        "gaussian_reference_pole_t": mac_res.get("gaussian_reference_pole_t"),
         "empirical_mc_breakdown_t": mic_res["empirical_breakdown_t"],
-        "max_mc_half_split_cov_pct": round(max_split_pct, 3),
-        "valid_window_norm_order_ratio": round(norm_order_ratio, 4),
-        "pre_Tmax_dyn_l2_err_pct": _avg(dyn_errs_pre),
-        "pre_Tmax_noise_frob_err_pct": _avg(noi_errs_pre),
-        "full_T1000_dyn_l2_err_pct": _avg(dyn_errs_full),
-        "full_T1000_noise_frob_err_pct": _avg(noi_errs_full),
-        "full_T1000_noise_excess_over_mc_pct": (
-            round(max(0.0, float(_avg(noi_errs_full)) - 0.75 * max(0.0, float(max_split_pct))), 4)
-            if _avg(noi_errs_full) is not None
-            else None
-        ),
-        "full_T1000_field_dyn_l2_err_pct": _avg(field_dyn_full),
-        "full_T1000_field_noise_frob_err_pct": _avg(field_noi_full),
-        "w_norm_curve_l2_err_pct": round(w_l2, 4) if w_l2 is not None else None,
-        "w_rms_curve_l2_err_pct": round(w_rms_l2, 4) if w_rms_l2 is not None else None,
-        "theta_norm_curve_l2_err_pct": round(th_l2, 4) if th_l2 is not None else None,
-        "theta_rms_curve_l2_err_pct": round(th_rms_l2, 4) if th_rms_l2 is not None else None,
-        "return_pi_curve_l2_err_pct": round(ret_l2, 4) if ret_l2 is not None else None,
-        "return_mu_curve_l2_err_pct": round(mu_ret_l2, 4) if mu_ret_l2 is not None else None,
-        "y_norm_curve_l2_err_pct": round(y_l2, 4) if y_l2 is not None else None,
-        "eta_norm_curve_l2_err_pct": round(eta_l2, 4) if eta_l2 is not None else None,
-        "exact_norm_curve_l2_err_pct": round(ex_l2, 4) if ex_l2 is not None else None,
-        "trace_norm_curve_l2_err_pct": round(tr_l2, 4) if tr_l2 is not None else None,
+        "macro_split_unstable_t": mac_res.get("split_unstable_t"),
+        "numerical_overflow_t": mic_res.get("numerical_overflow_t"),
+        "macro_numerical_overflow_t": mac_res.get("numerical_overflow_t"),
+        "micro_failure_block": failure.get("block"),
+        "micro_failure_reason": failure.get("reason"),
+        "micro_failure_count": failure.get("count"),
+        "micro_failure_first_trajectory": failure.get("first_trajectory"),
+        "explicit_10k_span_residual": mic_res.get("explicit_10k_span_residual"),
+        "sampled_target_return_n": (mic_res.get("sampled_target_return") or {}).get("n"),
+        "sampled_target_return_residual": (mic_res.get("sampled_target_return") or {}).get("mean_residual"),
+        "sampled_target_return_se": (mic_res.get("sampled_target_return") or {}).get("residual_standard_error"),
+        "last_common_t": last_common_t,
+        "valid_window_end_t": curve_cap_t,
+        "valid_window_reason": cap_reason,
+        "valid_checkpoint_count": len(valid),
+        "valid_return_count": len(paired_returns),
+        "max_mc_half_split_cov_pct": round(max_split_pct, 3) if max_split_pct is not None else None,
+        "valid_window_norm_order_ratio": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,
+        "max_valid_micro_spread_pct": max((pt["micro_spread_pct"] for pt in valid
+                                           if pt["micro_spread_pct"] is not None), default=None),
+        "pre_Tmax_dyn_l2_err_pct": average(valid, "dyn_l2_err_pct"),
+        "pre_Tmax_charge_dyn_l2_err_pct": average(valid, "charge_dyn_l2_err_pct"),
+        "pre_Tmax_noise_frob_err_pct": average(valid, "noise_frob_err_pct"),
+        "full_T1000_dyn_l2_err_pct": average(full, "dyn_l2_err_pct"),
+        "full_T1000_noise_frob_err_pct": average(full, "noise_frob_err_pct"),
+        "full_T1000_noise_excess_over_mc_pct": None,  # deprecated empirical subtraction
+        "full_T1000_field_dyn_l2_err_pct": average(full, "field_dyn_l2_err_pct"),
+        "full_T1000_field_noise_frob_err_pct": average(full, "field_noise_frob_err_pct"),
+        **curve_metrics,
         "final_return_n": common[0]["n"] if common else None,
         **final_returns,
         "cell_wall_sec": round(wall_sec, 3),
     }
     curve_entry = {
         "meta": row,
+        "checkpoint_diagnostics": diagnostic,
+        "sampled_target_return": mic_res.get("sampled_target_return"),
+        "first_split_dominance": mic_res.get("first_split_dominance"),
         "micro_averaged_curve": mic_res["curve"],
         "macro_dmft_curve": mac_res["curve"],
     }
+    if mac_res.get("markov_psd_audit") is not None:
+        curve_entry["markov_psd_audit"] = mac_res["markov_psd_audit"]
     return row, curve_entry
 
 
@@ -1047,6 +1136,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--grid-json", type=Path, required=True)
     ap.add_argument("--out-dir", type=Path, default=None)
+    ap.add_argument("--defer-plots", action="store_true", help="Render validated results on the collecting host")
     ap.add_argument("--config-id", type=str, required=True)
     ap.add_argument(
         "--mode",
@@ -1060,6 +1150,8 @@ def main() -> None:
     ap.add_argument("--micro-code-sha256", type=str, default=None)
     ap.add_argument("--macro-cache-dir", type=Path, default=None)
     ap.add_argument("--cell-workers", type=int, default=1)
+    ap.add_argument("--cuda-memory-fraction", type=float, default=os.getenv("DMFT_CUDA_MEMORY_FRACTION", "0.82"),
+                    help="Total fraction of CUDA memory shared by the cell workers")
     ap.add_argument("--_shard-task", dest="shard_task", type=str, default=None, choices=["micro", "macro", "full"])
     ap.add_argument("--_shard-idx", dest="shard_idx", type=int, default=0)
     ap.add_argument("--_shard-count", dest="shard_count", type=int, default=1)
@@ -1078,6 +1170,10 @@ def main() -> None:
 
     cells, suite_manifests, contrast_lines = expand_grid_cells(grid_cfg)
     device_str = "cuda" if torch.cuda.is_available() else "cpu"
+    workers = args.shard_count if args.shard_task else max(1, min(int(args.cell_workers), len(cells), 8))
+    memory_limit = _configure_cuda_allocator(args.cuda_memory_fraction, workers)
+    if args.shard_task is None and workers > 1:
+        os.environ["DMFT_CUDA_MEMORY_FRACTION"] = str(args.cuda_memory_fraction)
 
     macro_py_path = script_dir / "macro_dmft_impl.py"
     disk_macro_sha = _sha256_file(macro_py_path) if macro_py_path.exists() else ""
@@ -1119,12 +1215,14 @@ def main() -> None:
             os.replace(tmp_f, fin_f)
         return
 
-    eff_workers = max(1, min(int(args.cell_workers), len(cells), 8))
+    eff_workers = workers
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
 
     micro_py_path = script_dir / "micro_mc_impl.py"
     disk_micro_sha = _sha256_file(micro_py_path) if micro_py_path.exists() else ""
     expected_micro_sha = args.micro_code_sha256 or disk_micro_sha
+    if args.micro_code_sha256 and disk_micro_sha and args.micro_code_sha256 != disk_micro_sha:
+        raise ValueError("Stored microscopic code does not match the reviewed version")
 
     active_procs: List[subprocess.Popen[str]] = []
 
@@ -1136,7 +1234,7 @@ def main() -> None:
     signal.signal(signal.SIGHUP, _sig_handler)
 
     # =========================================================================
-    # MODE 1: `--mode micro-only` (Post-Stage-1 Asynchronous Background Precompute)
+    # Optional micro cache for an approved run
     # =========================================================================
     if args.mode == "micro-only":
         if args.micro_cache is None:
@@ -1232,6 +1330,8 @@ def main() -> None:
             "total_cells": len(cells),
             "micro_wall_seconds": mc_wall,
             "gpu_device": gpu_name,
+            "cuda_memory_fraction_per_worker": memory_limit,
+            "cuda_peak_allocated_bytes": int(torch.cuda.max_memory_allocated(0)) if device_str == "cuda" and eff_workers == 1 else None,
             "cells": cached_cells,
         }
         tmp_cache = cache_path.parent / f".{cache_path.name}.tmp.{os.getpid()}"
@@ -1328,12 +1428,12 @@ def main() -> None:
                 row, curve_entry = _evaluate_cell_pair(cell, mic_res, mac_res, c_wall)
                 summary_rows.append(row)
                 curves_payload[cell["cell_id"]] = curve_entry
-                disp_dyn = row["pre_Tmax_dyn_l2_err_pct"] if row["pre_Tmax_dyn_l2_err_pct"] is not None else row["full_T1000_field_dyn_l2_err_pct"]
-                disp_noi = row["pre_Tmax_noise_frob_err_pct"] if row["pre_Tmax_noise_frob_err_pct"] is not None else row["full_T1000_field_noise_frob_err_pct"]
+                disp_dyn = row["pre_Tmax_dyn_l2_err_pct"]
+                disp_noi = row["pre_Tmax_noise_frob_err_pct"]
                 print(
                     f"[{c_idx+1:03d}/{len(cells):03d}] {cell['cell_id']:<28} | REGIME={row['regime_category']:<27} | "
                     f"N={int(cell['N_dim']):<5d} | T_max={str(row['theoretical_T_max']):<6} | "
-                    f"DynErr={disp_dyn}% | NoiseErr={disp_noi}% | RetErr={row['return_pi_curve_l2_err_pct']}% "
+                    f"DynErr={_fmt_pct(disp_dyn)} | NoiseErr={_fmt_pct(disp_noi)} | RetErr={_fmt_pct(row['return_pi_curve_l2_err_pct'])} "
                     f"(macro={row['cell_wall_sec']:.2f}s+cache)",
                     flush=True,
                 )
@@ -1356,12 +1456,12 @@ def main() -> None:
                 row, curve_entry = _evaluate_cell_pair(cell, mic_res, mac_res, c_wall)
                 summary_rows.append(row)
                 curves_payload[cell["cell_id"]] = curve_entry
-                disp_dyn = row["pre_Tmax_dyn_l2_err_pct"] if row["pre_Tmax_dyn_l2_err_pct"] is not None else row["full_T1000_field_dyn_l2_err_pct"]
-                disp_noi = row["pre_Tmax_noise_frob_err_pct"] if row["pre_Tmax_noise_frob_err_pct"] is not None else row["full_T1000_field_noise_frob_err_pct"]
+                disp_dyn = row["pre_Tmax_dyn_l2_err_pct"]
+                disp_noi = row["pre_Tmax_noise_frob_err_pct"]
                 print(
                     f"[{c_idx+1:03d}/{len(cells):03d}] {cell['cell_id']:<28} | REGIME={row['regime_category']:<27} | "
                     f"N={int(cell['N_dim']):<5d} | T_max={str(row['theoretical_T_max']):<6} | "
-                    f"DynErr={disp_dyn}% | NoiseErr={disp_noi}% | RetErr={row['return_pi_curve_l2_err_pct']}% "
+                    f"DynErr={_fmt_pct(disp_dyn)} | NoiseErr={_fmt_pct(disp_noi)} | RetErr={_fmt_pct(row['return_pi_curve_l2_err_pct'])} "
                     f"({row['cell_wall_sec']:.2f}s)",
                     flush=True,
                 )
@@ -1392,8 +1492,8 @@ def main() -> None:
             summary_rows.append(row)
             curves_payload[cell["cell_id"]] = curve_entry
 
-            disp_dyn = row["pre_Tmax_dyn_l2_err_pct"] if row["pre_Tmax_dyn_l2_err_pct"] is not None else row["full_T1000_field_dyn_l2_err_pct"]
-            disp_noi = row["pre_Tmax_noise_frob_err_pct"] if row["pre_Tmax_noise_frob_err_pct"] is not None else row["full_T1000_field_noise_frob_err_pct"]
+            disp_dyn = row["pre_Tmax_dyn_l2_err_pct"]
+            disp_noi = row["pre_Tmax_noise_frob_err_pct"]
             if mac_ckpt_hit and cached_hit:
                 tag_s = f"(macro=ckpt+cache)"
             elif cached_hit:
@@ -1403,7 +1503,7 @@ def main() -> None:
             print(
                 f"[{c_idx+1:03d}/{len(cells):03d}] {cell['cell_id']:<28} | REGIME={row['regime_category']:<27} | "
                 f"N={int(cell['N_dim']):<5d} | T_max={str(row['theoretical_T_max']):<6} | "
-                f"DynErr={disp_dyn}% | NoiseErr={disp_noi}% | RetErr={row['return_pi_curve_l2_err_pct']}% "
+                f"DynErr={_fmt_pct(disp_dyn)} | NoiseErr={_fmt_pct(disp_noi)} | RetErr={_fmt_pct(row['return_pi_curve_l2_err_pct'])} "
                 f"{tag_s}",
                 flush=True,
             )
@@ -1415,10 +1515,7 @@ def main() -> None:
         lid = str(cl["line_id"])
         matched = [cid for cid in cl.get("cell_ids", []) if cid in row_by_id]
         cl_rows = [row_by_id[cid] for cid in matched]
-        dyn_vals = [
-            (r["pre_Tmax_dyn_l2_err_pct"] if r["pre_Tmax_dyn_l2_err_pct"] is not None else r["full_T1000_field_dyn_l2_err_pct"])
-            for r in cl_rows
-        ]
+        dyn_vals = [r["pre_Tmax_dyn_l2_err_pct"] for r in cl_rows]
         dyn_clean = [v for v in dyn_vals if isinstance(v, (int, float)) and math.isfinite(v)]
         med_dyn = round(float(statistics.median(dyn_clean)), 4) if dyn_clean else None
         cl_entry = {
@@ -1439,19 +1536,18 @@ def main() -> None:
                     "gamma": r["gamma"],
                     "delta_m": r["delta_m"],
                     "sigma_pi": r["sigma_pi"],
+                    "sigma_mu": r["sigma_mu"],
                     "batch_B": r["batch_B"],
+                    "eta_w": r["eta_w"],
+                    "eta_pi": r["eta_pi"],
+                    "macro_kernel_mode": r["macro_kernel_mode"],
                     "eta_ratio_pi_over_w": r["eta_ratio_pi_over_w"],
                     "theoretical_T_max": r["theoretical_T_max"],
-                    "valid_dyn_err_pct": (
-                        r["pre_Tmax_dyn_l2_err_pct"]
-                        if r["pre_Tmax_dyn_l2_err_pct"] is not None
-                        else r["full_T1000_field_dyn_l2_err_pct"]
-                    ),
-                    "valid_noise_err_pct": (
-                        r["pre_Tmax_noise_frob_err_pct"]
-                        if r["pre_Tmax_noise_frob_err_pct"] is not None
-                        else r["full_T1000_field_noise_frob_err_pct"]
-                    ),
+                    "valid_dyn_err_pct": r["pre_Tmax_dyn_l2_err_pct"],
+                    "valid_noise_err_pct": r["pre_Tmax_noise_frob_err_pct"],
+                    "valid_window_end_t": r["valid_window_end_t"],
+                    "valid_window_reason": r["valid_window_reason"],
+                    "valid_checkpoint_count": r["valid_checkpoint_count"],
                     "final_return_pi_micro": r["final_return_pi_micro"],
                     "final_return_pi_macro": r["final_return_pi_macro"],
                     "final_return_mu_micro": r["final_return_mu_micro"],
@@ -1463,10 +1559,12 @@ def main() -> None:
         }
         contrast_lines_report.append(cl_entry)
         print(
-            f"[{lid}] {len(matched)} curves | axis={cl_entry['varying_axis']} | median_dyn_err={med_dyn}%",
+            f"[{lid}] {len(matched)} curves | axis={cl_entry['varying_axis']} | median_dyn_err={_fmt_pct(med_dyn)}",
             flush=True,
         )
 
+    if [r["cell_id"] for r in summary_rows] != [c["cell_id"] for c in cells] or len(curves_payload) != len(cells):
+        raise ValueError("Missing, duplicated, or out-of-order grid cells")
     csv_all_path = out_dir / f"{args.config_id}_grid_all_conditions_metrics.csv"
     with csv_all_path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(summary_rows[0].keys()))
@@ -1501,15 +1599,7 @@ def main() -> None:
     ef_sub = [r for r in summary_rows if r["suite_id"] == "S1_EnvFeature_4x4"]
     ef_c2_sub = [r for r in ef_sub if r["regime_category"] == "HIGH_N_GLOBAL_C2"]
     high_n_c2_sub = [r for r in summary_rows if r["regime_category"] == "HIGH_N_GLOBAL_C2"]
-    super_or_pole_sub = [
-        r for r in summary_rows
-        if r["regime_category"] in (
-            "TRACE_SUPERCRIT_FINITE_TMAX",
-            "DYNAMIC_C2_CROSSING_SUPERCRIT",
-            "DYNAMIC_GAUSS_POLE",
-            "INNATE_NARROW_MU_POLE",
-        )
-    ]
+    super_or_pole_sub = [r for r in summary_rows if has_finite_window_or_pole(r)]
     low_dim_sub = [r for r in summary_rows if r["regime_category"] == "LOW_DIM_FINITE_N"]
     low_dim_matched = [r for r in low_dim_sub if r["macro_kernel_mode"] == "matched_gram"]
     timescale_sub = [r for r in summary_rows if r["regime_category"] == "STEPSIZE_TIMESCALE_STRESS"]
@@ -1530,17 +1620,20 @@ def main() -> None:
     master_report = _clean_for_json({
         "config_id": args.config_id,
         "grid_version": grid_cfg.get("grid_version", "2.0.0"),
+        "plots_deferred": args.defer_plots,
+        "grid_sha256": grid_sha256,
+        "macro_code_sha256": disk_macro_sha,
+        "micro_code_sha256": disk_micro_sha,
+        "runner_sha256": _sha256_file(Path(__file__)),
         "execution_mode": "macro-and-merge" if use_full_cache else "full",
         "cell_workers": eff_workers,
         "gpu_device": gpu_name,
+        "cuda_memory_fraction_per_worker": memory_limit,
+        "cuda_peak_allocated_bytes": int(torch.cuda.max_memory_allocated(0)) if device_str == "cuda" and eff_workers == 1 else None,
         "pytorch_version": torch.__version__,
         "cuda_runtime": torch.version.cuda,
-        "return_protocol": (
-            "Normalized infinite-horizon return, cell discount, frozen policy"
-            if all("return_evaluated" in curve[0] for entry in curves_payload.values()
-                   for curve in (entry["micro_averaged_curve"], entry["macro_dmft_curve"]) if curve)
-            else "Legacy return evaluation"
-        ),
+        "return_protocol": "J1000_uniform_gamma_0.995",
+        "comparison_protocol": "full_state_same_outer_step_v2",
         "total_grid_conditions": len(summary_rows),
         "total_suites": len(suite_manifests),
         "total_contrast_lines": len(contrast_lines_report),
@@ -1552,15 +1645,18 @@ def main() -> None:
             else stage4_gpu_wall
         ),
         "aggregate_metrics": {
+            "no_checkpoint_in_window": sum(r["valid_checkpoint_count"] == 0 for r in summary_rows),
+            "no_return_in_window": sum(r["valid_return_count"] == 0 for r in summary_rows),
+            "micro_numerical_failures": sum(r["numerical_overflow_t"] is not None for r in summary_rows),
+            "macro_numerical_failures": sum(r["macro_numerical_overflow_t"] is not None for r in summary_rows),
             "env_feature_4x4_median_dyn_l2_err_pct": _med(ef_sub, "pre_Tmax_dyn_l2_err_pct"),
             "env_feature_4x4_p95_dyn_l2_err_pct": _pctl(ef_sub, "pre_Tmax_dyn_l2_err_pct", 0.95),
             "env_feature_4x4_max_dyn_l2_err_pct": _maxv(ef_sub, "pre_Tmax_dyn_l2_err_pct"),
-            "env_feature_4x4_c2_max_dyn_l2_err_pct": _maxv(ef_c2_sub, "full_T1000_dyn_l2_err_pct"),
-            "env_feature_4x4_median_noise_30kx30k_err_pct": _med(ef_sub, "pre_Tmax_noise_frob_err_pct"),
+            "env_feature_4x4_c2_max_dyn_l2_err_pct": _maxv(ef_c2_sub, "pre_Tmax_dyn_l2_err_pct"),
             "env_feature_4x4_median_noise_full_matrix_err_pct": _med(ef_sub, "pre_Tmax_noise_frob_err_pct"),
             "env_feature_4x4_p95_noise_full_matrix_err_pct": _pctl(ef_sub, "pre_Tmax_noise_frob_err_pct", 0.95),
             "env_feature_4x4_max_noise_full_matrix_err_pct": _maxv(ef_sub, "pre_Tmax_noise_frob_err_pct"),
-            "env_feature_4x4_c2_max_noise_full_matrix_err_pct": _maxv(ef_c2_sub, "full_T1000_noise_frob_err_pct"),
+            "env_feature_4x4_c2_max_noise_full_matrix_err_pct": _maxv(ef_c2_sub, "pre_Tmax_noise_frob_err_pct"),
             "env_feature_4x4_c2_max_noise_excess_over_mc_pct": _maxv(ef_c2_sub, "full_T1000_noise_excess_over_mc_pct"),
             "env_feature_4x4_median_w_norm_l2_err_pct": _med(ef_sub, "w_norm_curve_l2_err_pct"),
             "env_feature_4x4_median_w_rms_l2_err_pct": _med(ef_sub, "w_rms_curve_l2_err_pct"),
@@ -1570,24 +1666,26 @@ def main() -> None:
             "env_feature_4x4_median_exact_norm_l2_err_pct": _med(ef_sub, "exact_norm_curve_l2_err_pct"),
             "env_feature_4x4_median_return_l2_err_pct": _med(ef_sub, "return_pi_curve_l2_err_pct"),
             "c2_satisfied_cells_count": len(high_n_c2_sub),
-            "c2_satisfied_median_dyn_l2_err_pct": _med(high_n_c2_sub, "full_T1000_dyn_l2_err_pct"),
-            "c2_satisfied_p95_dyn_l2_err_pct": _pctl(high_n_c2_sub, "full_T1000_dyn_l2_err_pct", 0.95),
-            "c2_satisfied_max_dyn_l2_err_pct": _maxv(high_n_c2_sub, "full_T1000_dyn_l2_err_pct"),
-            "c2_satisfied_median_noise_30kx30k_err_pct": _med(high_n_c2_sub, "full_T1000_noise_frob_err_pct"),
-            "c2_satisfied_median_noise_full_matrix_err_pct": _med(high_n_c2_sub, "full_T1000_noise_frob_err_pct"),
-            "c2_satisfied_p95_noise_full_matrix_err_pct": _pctl(high_n_c2_sub, "full_T1000_noise_frob_err_pct", 0.95),
+            "c2_satisfied_median_dyn_l2_err_pct": _med(high_n_c2_sub, "pre_Tmax_dyn_l2_err_pct"),
+            "c2_satisfied_p95_dyn_l2_err_pct": _pctl(high_n_c2_sub, "pre_Tmax_dyn_l2_err_pct", 0.95),
+            "c2_satisfied_max_dyn_l2_err_pct": _maxv(high_n_c2_sub, "pre_Tmax_dyn_l2_err_pct"),
+            "c2_satisfied_median_noise_full_matrix_err_pct": _med(high_n_c2_sub, "pre_Tmax_noise_frob_err_pct"),
+            "c2_satisfied_p95_noise_full_matrix_err_pct": _pctl(high_n_c2_sub, "pre_Tmax_noise_frob_err_pct", 0.95),
             "c2_satisfied_p95_noise_excess_over_mc_pct": _pctl(high_n_c2_sub, "full_T1000_noise_excess_over_mc_pct", 0.95),
-            "c2_satisfied_max_noise_full_matrix_err_pct": _maxv(high_n_c2_sub, "full_T1000_noise_frob_err_pct"),
+            "c2_satisfied_max_noise_full_matrix_err_pct": _maxv(high_n_c2_sub, "pre_Tmax_noise_frob_err_pct"),
             "c2_satisfied_median_theta_norm_l2_err_pct": _med(high_n_c2_sub, "theta_norm_curve_l2_err_pct"),
             "c2_satisfied_median_theta_rms_l2_err_pct": _med(high_n_c2_sub, "theta_rms_curve_l2_err_pct"),
             "c2_satisfied_max_norm_order_ratio": _maxv(high_n_c2_sub, "valid_window_norm_order_ratio"),
             "global_valid_window_max_norm_order_ratio": _maxv(
-                high_n_c2_sub + ef_sub, "valid_window_norm_order_ratio"
+                summary_rows, "valid_window_norm_order_ratio"
             ),
             "c2_violated_or_finite_Tmax_cells_count": len(super_or_pole_sub),
             "c2_violated_pre_Tmax_median_dyn_l2_err_pct": _med(super_or_pole_sub, "pre_Tmax_dyn_l2_err_pct"),
-            "c2_violated_pre_Tmax_median_noise_30kx30k_err_pct": _med(super_or_pole_sub, "pre_Tmax_noise_frob_err_pct"),
-            "quenched_post_pole_median_field_dyn_err_pct": _med(super_or_pole_sub, "full_T1000_field_dyn_l2_err_pct"),
+            "c2_violated_pre_Tmax_median_noise_full_matrix_err_pct": _med(super_or_pole_sub, "pre_Tmax_noise_frob_err_pct"),
+            "supercritical_or_pole_full_T1000_median_field_dyn_l2_err_pct": _med(
+                super_or_pole_sub, "full_T1000_field_dyn_l2_err_pct"),
+            "supercritical_or_pole_full_T1000_field_cells_count": sum(
+                r["full_T1000_field_dyn_l2_err_pct"] is not None for r in super_or_pole_sub),
             "timescale_stress_cells_count": len(timescale_sub),
             "timescale_stress_median_dyn_err_pct": _med(timescale_sub, "pre_Tmax_dyn_l2_err_pct"),
             "timescale_stress_max_norm_order_ratio": _maxv(timescale_sub, "valid_window_norm_order_ratio"),
@@ -1609,7 +1707,8 @@ def main() -> None:
     legacy_raw_curves = out_dir / f"{args.config_id}_macro_micro_averaged_curves.json"
     if legacy_raw_curves.exists():
         legacy_raw_curves.unlink()
-    _try_render_plots(out_dir, args.config_id, summary_rows, curves_payload, contrast_lines_report)
+    if not args.defer_plots:
+        _try_render_plots(out_dir, args.config_id, summary_rows, curves_payload, contrast_lines_report)
     print(
         f"=== [{args.config_id}] ALL {len(summary_rows)} GPU CONDITIONS & {len(contrast_lines_report)} CONTRAST LINES COMPLETED IN {master_report['total_gpu_wall_seconds']}s ===",
         flush=True,
@@ -1617,4 +1716,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as exc:
+        if "out of memory" in str(exc).lower():
+            raise RuntimeError("GPU grid aborted after memory exhaustion. No reduced-size or CPU retry.") from exc
+        raise

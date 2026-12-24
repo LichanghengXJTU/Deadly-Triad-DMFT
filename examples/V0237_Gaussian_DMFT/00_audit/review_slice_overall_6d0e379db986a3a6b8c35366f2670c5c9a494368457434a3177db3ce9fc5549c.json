@@ -1,0 +1,110 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "6d0e379db986a3a6b8c35366f2670c5c9a494368457434a3177db3ce9fc5549c",
+  "review": {
+    "config_id": "V0237",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked M1: w_{n+1} uses the pre-update learned f_eta(s), rho, TD delta and predecessor phi(s) with coefficient eta_w/(B sqrt(N)), and has no successor term."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked M2: the actor force uses exact f*(s), rho, delta, R/sigma_pi^2 and psi(s) with coefficient eta_pi/(B sqrt(M)), plus the eta_pi*lambda pull toward theta_mu and the matching bias pull."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked M3/D: behavior parameters and bias track the old actor-minus-behavior difference at eta_mu=0.10, with theta initial values equal and behavior bias initially delta_m=0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked M4: the eta force is [i(s')+gamma*rho*f_eta(s)-f_eta(s')]*psi(s'), scaled by eta_f/(B sqrt(M)), with f_eta=1+eta dot psi/sqrt(M), current stationary q, and pre-update fields."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked M5/M continuation: delta=r+gamma*w dot phi(s')/sqrt(N)-w dot phi(s)/sqrt(N) on the shared action-successor draw, and the successor is carried into the next sample and batch."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked M6: the offsets are included in m_pi and m_mu, tau=m_mu-m_pi and R=a-m_pi imply R-tau=a-m_mu, and both fields are read pre-update."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked M7: rho=(sigma_mu/sigma_pi)*exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)] and f*=d_{pi,gamma}/q with d_{pi,gamma}=(1-gamma)p_0(I-gamma P_pi)^{-1}."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked Step01: the four-block path X=(w,theta_pi,theta_mu,eta), N+3M response dimension, G/F blocks, one pre-update D action on parameters and offsets, bias exclusion, rho expansion and bridge probabilities agree."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked Step02: the Delta, tau and f_eta Dirac constraints, residual signs, c_w/c_pi/c_eta scalings, deterministic bias map and N+3M Fourier normalization reproduce M1-M7 and have zero-source normalization."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked Step03: local Delta, tau, f and f' integration with one (2 pi)^2 per pair, currents J_phi, J_phi', J_psi and J_psi' with correct signs and prefactors, successor contribution and D-coupled theta term regroup to the stated kinetic action."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked Step04: same-state current sums precede Gaussian averaging, auxiliary covariance K_z is role-specific, the characteristic exponent has the negative one-half factor, and the role projections match."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked Step05: the alpha/beta split, current/successor support, kappa forces including kappa_mu=0, ordered U:C^{beta alpha}, B-scaled Q trajectory contraction and distinct Q^(1)/Q_full identities match Step03 and Step04."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked Step06: expanding A_z^2 into H, U and D terms, using BQ=sum C^{beta beta}, gives the stated symmetric double-sum identity and cancels the conjugate terms to the Step05 quadratic action."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked Step07: the auxiliary-shift zero moments, m<=n support for U, m>n support for Lambda_U, vanishing saddle terms, block Gram factorization K_blk and kernel quotient are internally consistent."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked Step08: T gives Delta and tau, the Gaussian completion is correct, the path law carries the terminal state, the charge forces have signs and event indices matching Steps 2 and 7, g_mu=0, and the N(0,D_HST) law is explicitly a conditional Gaussian moment closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked Step09: conditional rho moments, h=2 sigma_mu^2-sigma_pi^2, the strict h>2 C_tau tau domain, rank-one covariance and mean completion, mixed moments, A2 quadrature and Gaussian convolution/divergence statements all agree."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked Step10: the charge tracking map L, stationary-q and occupancy derivatives, path-score J, A=L-I+J, the D/Sigma covariance decomposition, mixture moments, split merge and Gram-Frobenius identity are algebraically consistent."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the master-chain claim: the ten step certificates plus trackedBatch and trackedCovariance use one pre-update D tracking map, zero behavior-force noise, successor-state carry and the reported off-diagonal covariance and Gram contractions."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked active micro implementation ordering w,theta_pi,theta_mu,eta, Gram order phi,psi,psi,psi, learned critic and exact actor multipliers, carried Markov state, D tracking, split diagnostics and checkpoint timing against the equations."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked active macro ordering, joint quadrature, one-step L application, 1/B conditional cross terms, successor carry and gap-covariance signs; the E1 post-transition return coefficient discrepancy is reproduced in findings."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked horizon defaults and cell overrides, batch-divisible complete-transition cutoffs, checkpoint aggregation and window grouping; the innate_gauss_pole omission in the pole-window selector is reproduced in findings."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "stationary * mass + (0.5 - stationary) * transient",
+        "contradiction": "The transition-then-reward branches evaluate the first discounted reward after one transition. With f_{t+1}=a f_t+b and f_0=1/2, that reward uses f_1=a/2+b, not f_0=1/2; the quoted expression sums f_0 through f_{H-1}. For a constant gate c!=1/2, equivalently a=0 and stationary=c, and any reward.du!=0, the fixed-H return differs by (1/2-c)*transient*reward.du, which is nonzero.",
+        "correction": "Use the post-transition coefficient (a * (0.5 - stationary) * transient), i.e. replace the transient term by the sum over f_1 through f_H while keeping stationary * mass."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For a row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None and macro_pole_cross_t=None, _comparison_window returns end 0 with reason innate_pole, but has_finite_window_or_pole tests no innate_gauss_pole field and therefore returns False; super_or_pole_sub then excludes an innate theoretical pole.",
+        "correction": "Add `or row[\"innate_gauss_pole\"]` to the return expression of has_finite_window_or_pole."
+      }
+    ]
+  }
+}

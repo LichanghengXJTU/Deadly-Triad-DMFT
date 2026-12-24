@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "2a802d34edd3750aa5b56f90efdc760e2748a8e59b088df8e685dc909b2b3955",
+  "review": {
+    "config_id": "V0216",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active D/J/TD/M path's block Grams, behavior-mu transitions, fixed actor and unit critic multipliers, off-policy tilted first and second moments, tracked beta/cross-covariance gap variance, and strict gap-variance stopping threshold; found one concrete omission in the zero-reward-atom low branch."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "For BEHAVIOR_MODE='D', SOLVER_MODE='TD', batch_B>1, environments 2 or 3 (has_zero_atom=True), and low_only=True, the first transition has u_prefix=0 but a nonzero mixed moment E[y g(s)]: even on zero-reward successors g_w = E_pi[(gamma V(s') - V(s)) 1_{s'=v}] and g_a = E_pi[(gamma V(s') - V(s)) R/sigma_pi^2 1_{s'=v}] remain nonzero when y is the carried parameter deviation. Stein integration gives E[y g_w] through -source(uw,vmark)+target(uw,gamma*vmark) and E[y g_a] through those terms plus source(up,...dmark). This guard skips all three terms, as well as source(u_prefix,g), leaving carry_force without the current y*g contribution. Subsequent transport applies only P0+nu0*P_diff to that missing moment, and finish cannot reconstruct the P0 part; this also disagrees with the B=1 zero_only path in _tracked_single_edge, which retains these mixed moments.",
+        "correction": "Always execute the critic/actor block loop when low_only is true, retaining the successor zero_mask on vmark and dmark; remove the `if not (low_only and env[\"has_zero_atom\"]):` guard (equivalently change the condition to always true) or, at minimum, retain source(u_prefix,g) and all derivative-correction terms for zero-reward successors."
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "732e5c98658c211b6e36998feb9b00b7d59ec0be1b17ae687e49f6e565823da6",
+  "review": {
+    "config_id": "V0203",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked active sector and Gram order w/phi, theta_pi/psi, theta_mu/psi, synchronous D tracking and intercept offsets, mean-of-norm versus root-mean-square averaging, return schedule, checkpoint covariance, and separation of nonfinite failures from finite half-split outliers."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked two-phase Gaussian norm and return quadrature, block-K checkpoint projections and biases, total versus conditional covariance diagnostics, gap-pole handling, and comparison-window cutoffs; one conditional-mixture transition-gate mismatch was found."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "var_mu = torch.sum((self.K_psi @ Vc_mm) * self.K_psi, dim=1).clamp_min(0.0)",
+        "contradiction": "In sampling I with an E3 zero-reward atom, use_two_phase gives conditional Gaussians j=0,1 with weights p0,p1 and means/variances of the theta_mu field. The transition gate must be the mixture sum p0*Phi((d*mu0+b)/sqrt(1+sigma_mu^2+v0))+p1*Phi((d*mu1+b)/sqrt(1+sigma_mu^2+v1)). The code instead takes Vc_mm and cbar as total moments and uses one Phi evaluated with total mean and total variance. For p0=p1=0.5, conditional variances zero, field means 0 and 2, d=1, b=0, sigma_mu=0 and zero common intercept, the closure gives 0.5*Phi(0)+0.5*Phi(2)=0.7386, while the code gives Phi(1/sqrt(2))=0.7602. Hence P_mu_new, q and interest are wrong whenever both phases have mass.",
+        "correction": "When SAMPLING_MODE is I, self.use_two_phase is true and BEHAVIOR_MODE is D, form gate_mu as p0*gate(mu0_vec,W0_mat)+p1*gate(mu1_vec,W1_mat), using alpha_mu*delta_m+K_psi*mu_j_vec[o_m:o_m+S] and the diagonal variance from K_psi*W_j_mat[o_m:o_m+S,o_m:o_m+S]*K_psi for each component; use that mixture gate to build P_mu_new and q. Keep the single-field formula when there is only one Gaussian component."
+      }
+    ]
+  }
+}

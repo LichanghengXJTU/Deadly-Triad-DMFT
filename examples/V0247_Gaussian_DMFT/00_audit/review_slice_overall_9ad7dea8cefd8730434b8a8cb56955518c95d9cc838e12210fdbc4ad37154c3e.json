@@ -1,0 +1,134 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "9ad7dea8cefd8730434b8a8cb56955518c95d9cc838e12210fdbc4ad37154c3e",
+  "review": {
+    "config_id": "V0247",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active J/TD branch: the critic force uses source-state k0(s) rho Delta phi(s) and synchronous batch averaging."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the target actor vector force and the separate deterministic b_pi pull; the packed-coordinate implementation adds an unauthorized actor force to b_pi."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked the D behavior update from the old pair, theta_mu'=eta_mu theta_pi+(1-eta_mu)theta_mu and b_mu'=eta_mu b_pi+(1-eta_mu)b_mu, with b_mu0=0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked Delta=r+gamma V(s')-V(s) uses the same sampled transition and that T starts every batch from a fresh initial state."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked m_pi=b_pi+theta_pi^T psi/sqrt(M), m_mu=b_mu+theta_mu^T psi/sqrt(M), tau=m_mu-m_pi, and R=a-m_pi."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked rho=(sigma_mu/sigma_pi)exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)] equals pi/mu and R-tau=a-m_mu."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked X0, the T coupling, stationary q_mu, exact f*=d_pi/q_mu, episodic trajectory law, and Z[0]=1 with the N+2M Fourier normalization."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked c_w and c_pi, grouped force definitions, all parameter and field Dirac constraints, and the L(N+2M) Fourier factor."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the signs of J_phi, J_phi-prime and J_psi, separation of the tau bias from the feature term, terminal-state contribution, and full Fourier measure."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the centered Gaussian Fourier sign, K_z covariance, A_phi/A_psi aggregation and S_GA expansion; the Lean declaration instead imports an unrelated Step10 identity."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked all C_p cross-order definitions, Q_path, H/U/D factors, zero behavior-force block, and the S_GA contraction."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the three-part contraction, the symmetry rename for the mixed alpha-beta terms, and reduction to Step05 S_GA under H=h, U=u and BQ=sum C_beta_beta."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the causal zero ranges, saddle conditions for bar h, bar u, bar D and bar F, and the projected charge-kernel rank and nullspace relations."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the qualified conditional Gaussian moment surrogate for (Delta,tau), the full H covariance blocks with both cross terms, and the old-pair policy timing."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the h<=0 and h-2C_tau_tau divergence regimes, tilted mean and covariance, Wick identity, and both Gaussian-integral identities."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked L and G, the path-score correction in J, the equivalent D/Sigma covariance forms, T terminal integration with a fresh start, and the projected Frobenius norm."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the cross-step master conditions: one shared old-pair update, zero direct behavior force, fresh-batch T timing, and both policy-gap covariance cross terms."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported microscopic execution path for synchronous force scattering, exact f*, old-pair D tracking and fresh T batches, apart from the identified packed-offset accumulation."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported macroscopic path uses (w,theta_pi,theta_mu), Gram blocks (K_phi,K_psi,K_psi), exact f*=d_pi/q_mu, TD residuals and both pi-mu covariance blocks."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the 104-cell/16-contrast grid defaults and diagnostic logic; the finite-overflow, excluded-checkpoint, missing-pair ratio and innate-pole selection defects are reproducible."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta+=stored[2][s]*tpsi;",
+        "contradiction": "In the active D/T branch, beta[0]=0.3 forces the packed coordinate zero to be the scalar offset b_pi, with psi(s)_0=1. For a reachable batch with one nonzero actor force A, the quoted loop adds A to theta[0]=b_pi, whereas M2 specifies that b_{pi,n+1}-b_{pi,n} contains only eta_pi*lambda*(b_{mu,n}-b_{pi,n}).",
+        "correction": "Exclude packed coordinate j=0 from the actor-score accumulation, or keep b_pi as a separate scalar that receives only the eta_pi*lambda*(b_mu-b_pi) pull."
+      },
+      {
+        "unit": "Step04",
+        "file": "Step04.lean",
+        "excerpt": "exact eq10_post_feature_average_36_term_expansion",
+        "contradiction": "The Coq step04_local_blocks second conjunct asserts a pair-state bilinear identity over arbitrary D, K_dim, L_mat and q, but the identically named Lean declaration instead proves the unrelated Step10 S_GA compact-versus-expanded equality, which does not depend on those arguments; the Step04 final theorem's third conjunct therefore differs semantically from Coq and omits the explicit bilinear pair expansion.",
+        "correction": "Replace the Lean second conjunct and the final theorem's corresponding third conjunct by the same pair-state sum over i,j,k as Coq, with the same D, K_dim, L_mat and q arguments, and prove it from the Gram unfolding and sum interchange rather than substituting the Step10 theorem."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For finite c=(1e200,0,...) and Gram K=J+I, gram-1.0 subtracts the all-ones matrix, so bulk evaluates c^T I c=1e400, overflows to +inf, and raises although the represented norm sqrt(1e400+(1e200)^2)=sqrt(2)*1e200 is finite.",
+        "correction": "Scale c by its maximum absolute entry before evaluating the quadratic bulk and negative-tolerance terms, then multiply the resulting norm by that scale."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=20, _comparison_window returns curve_cap_t=10 and excludes t=20, yet _evaluate_cell_pair evaluates the shared t=20 checkpoint before testing in_window. If that excluded checkpoint contains a nonfinite cbar, ubar, Vc or Vu, the norm helper raises and aborts the grid instead of recording the failure and using the valid earlier window.",
+        "correction": "Guard checkpoint-metric evaluation so excluded times are not evaluated, or catch nonfinite metrics and record them as unavailable while retaining finite diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "When curve_cap_t>0 but neither w_norm nor theta_norm has any finite pair in the valid interval, the loops add no samples yet the row still emits valid_window_norm_order_ratio=1.0, while curve_l2_rel_err_pct returns None; missing data is therefore reported as a perfect order ratio.",
+        "correction": "Initialize the ratio to None and assign 1.0 only after at least one finite pair has been processed, regardless of whether curve_cap_t is positive."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, c2_satisfied_at_origin=True, theoretical_T_max=None and both cross-threshold fields None fails every clause of has_finite_window_or_pole even though _comparison_window forces its window end to zero for the innate pole. Consequently super_or_pole_sub and c2_violated_or_finite_Tmax_cells_count omit that innate theoretical pole.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to the helper's return expression."
+      }
+    ]
+  }
+}

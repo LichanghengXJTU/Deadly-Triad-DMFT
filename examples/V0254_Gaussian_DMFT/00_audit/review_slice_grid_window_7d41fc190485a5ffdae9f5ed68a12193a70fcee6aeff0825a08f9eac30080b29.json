@@ -1,0 +1,51 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "7d41fc190485a5ffdae9f5ed68a12193a70fcee6aeff0825a08f9eac30080b29",
+  "review": {
+    "config_id": "V0254",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated S=128 checkpoint metrics, n*batch_B window caps, curve/return pairing, plot and summary selection across empty, early-batch, at-checkpoint, large-finite, missing, and nonfinite cases, keeping theoretical-pole and empirical-split fields separate."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "With gram=11^T+diag(1,0,...), c=(1e200,0,...) and zero offset, the correct norm is sqrt((1e200)^2+(1e200)^2)=sqrt(2)*1e200, which is finite. The unscaled quadratic is 1e400, overflows to inf in torch, and raises FloatingPointError('Invalid Gram mean norm').",
+        "correction": "Scale c and the offset before forming the quadratic and c.sum()+a, compute the norm in scaled coordinates, and rescale afterward, as _matrix_norm does."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None and macro_pole_cross_t=None returns False from has_finite_window_or_pole, although _comparison_window applies a zero innate_pole cutoff and classify_regime_category returns INNATE_NARROW_MU_POLE. Such innate-pole cells are therefore omitted from the supercritical-or-pole summary selection.",
+        "correction": "Add `or bool(row.get('innate_gauss_pole', False))` to the predicate."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=25, _comparison_window sets curve_cap_t=20, but the loop calls _checkpoint_metrics for every shared checkpoint before testing in_window. A post-cutoff checkpoint at n=4, t=40 containing Inf/NaN covariance therefore raises instead of allowing the NUMERICAL_FAILURE row and its valid window to be reported.",
+        "correction": "For checkpoints with t > curve_cap_t, skip them or treat nonfinite metric values as unavailable without aborting, while retaining finite out-of-window diagnostics where available."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "If the first non-None half-split value is NaN and a later value is 5.0, Python's max retains NaN; with the order reversed it returns 5.0. An Inf is also retained. Thus max_mc_half_split_cov_pct is order-dependent and can be nonfinite despite the finite-filtering used by the other aggregators.",
+        "correction": "Filter the generator to finite values with math.isfinite, returning None when none remain, before taking the maximum and rounding."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "When curve_cap_t>0 but w_norm and theta_norm are both absent on both sides, curve_l2_rel_err_pct accepts the paired Nones, valid_pairs remain empty for both keys, and norm_order_ratio stays at its initial 1.0. The row then reports a perfect 1.0 norm-order ratio rather than missing data, and summary maximums can include that artificial value.",
+        "correction": "Track whether any valid w_norm or theta_norm pair was observed and emit None when none was observed, independently of curve_cap_t."
+      }
+    ]
+  }
+}

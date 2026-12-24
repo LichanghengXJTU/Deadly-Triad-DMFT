@@ -1,110 +1,62 @@
 From Coq Require Import Reals Lra Psatz.
 From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
-
 Open Scope R_scope.
 
+(* Condition on the sampled batch. Critic learned, actor unit, sampling i. *)
 Theorem v0211_step02_dirac_embedding_and_td_decomp :
-  forall (N M : nat)
-         (B_batch eta_w eta_pi eta_f : R)
-         (gamma sig_pi sig_mu : R)
-         (phi : nat -> Vec)
-         (w w_R : Vec)
-         (s s_next : nat)
-         (p : Param4)
-         (rho Delta R_act i_src kc : R)
-         (psi_s psi_sp : Vec),
-    (0 < INR N) ->
-    (0 < INR M) ->
-    B_batch <> 0 ->
-    sig_pi <> 0 ->
-    (
-      (dirac_eval s
-        (fun y1 : nat =>
-           dirac_eval (p4_mu p y1)
-             (fun y2 : R =>
-                y2 + proj_V N phi (p4_w p) y1 + dot M (p4_pi p) psi_s))
-       = p4_mu p s + proj_V N phi (p4_w p) s + dot M (p4_pi p) psi_s)
-      /\
-      (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s
-       = / sqrt (INR N) *
-           (dot N (fun j => w_R j - w j) (phi s)
-            + gamma * dot N w (phi s_next)))
-      /\
-      ((eta_w / (B_batch * sqrt (INR N))) *
-         (kc * rho * Delta * dot N (p4_w p) (phi s))
-       + (eta_pi / (B_batch * sqrt (INR M))) *
-         (force_pi sig_pi rho Delta R_act * dot M (p4_pi p) psi_s)
-       + (eta_f / (B_batch * sqrt (INR M))) *
-         (i_src
-          + gamma * rho *
-              (1 + dot M (p4_aux p) psi_s / sqrt (INR M))
-          - (1 + dot M (p4_aux p) psi_sp / sqrt (INR M)))
-       = eta_w * (kc * rho * Delta * dot N (p4_w p) (phi s)) /
-           (B_batch * sqrt (INR N))
-         + eta_pi *
-           (force_pi sig_pi rho Delta R_act * dot M (p4_pi p) psi_s) /
-           (B_batch * sqrt (INR M))
-         + eta_f *
-           (i_src
-            + gamma * rho *
-                (1 + dot M (p4_aux p) psi_s / sqrt (INR M))
-            - (1 + dot M (p4_aux p) psi_sp / sqrt (INR M))) /
-           (B_batch * sqrt (INR M)))
-    ).
+  forall (Fields : Type) (target : Fields) (update : Fields -> Param4)
+    (test : Fields -> Param4 -> R)
+    (N M B j a : nat) (s s_next : nat -> nat) (phi psi : nat -> Vec)
+    (w theta_pi theta_mu : Vec) (sampleReward rho R_act : Vec)
+    (gamma sig_pi eta_w eta_pi eta_mu lam b_mu b_pi : R)
+    (eta : Vec) (eta_f : R)
+    (p_zero : Vec)
+    (q_mu : Vec),
+    (dirac_eval target (fun y => dirac_eval (update y) (fun z => test y z)) =
+      test target (update target)) /\
+    ((sampleReward a + gamma * proj_V N phi w (s_next a) - proj_V N phi w (s a)) =
+      sampleReward a + (gamma * dot N w (phi (s_next a)) - dot N w (phi (s a))) / sqrt (INR N)) /\
+    ((b_mu + dot M theta_mu (psi (s a)) / sqrt (INR M)) -
+      (b_pi + dot M theta_pi (psi (s a)) / sqrt (INR M)) =
+      b_mu - b_pi + (dot M theta_mu (psi (s a)) - dot M theta_pi (psi (s a))) / sqrt (INR M)) /\
+    (theta_mu j + eta_mu * (theta_pi j - theta_mu j) =
+      eta_mu * theta_pi j + (1 - eta_mu) * theta_mu j) /\
+    (theta_pi j - eta_pi * lam * (theta_pi j - theta_mu j) =
+      (1 - eta_pi * lam) * theta_pi j + eta_pi * lam * theta_mu j) /\
+    ((eta_w / ((INR B) * sqrt (INR N))) * sumN B (fun b =>
+      (1 + dot M eta (psi (s b)) / sqrt (INR M)) * force_w (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j) =
+      sumN B (fun b => (eta_w / ((INR B) * sqrt (INR N))) * (1 + dot M eta (psi (s b)) / sqrt (INR M)) * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j)) /\
+    ((eta_pi / ((INR B) * sqrt (INR M))) * sumN B (fun b =>
+      1 * force_pi sig_pi (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) (R_act b) * psi (s b) j) =
+      sumN B (fun b => (eta_pi / ((INR B) * sqrt (INR M))) * 1 * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) *
+        R_act b / sig_pi ^ 2 * psi (s b) j)) /\
+    ((eta_f / ((INR B) * sqrt (INR M))) * sumN B (fun b =>
+      (((1 - gamma) * p_zero (s_next b) / q_mu (s_next b)) + gamma * rho b *
+        (1 + dot M eta (psi (s b)) / sqrt (INR M)) -
+        (1 + dot M eta (psi (s_next b)) / sqrt (INR M))) * psi (s_next b) j) =
+      sumN B (fun b => (eta_f / ((INR B) * sqrt (INR M))) *
+        (((1 - gamma) * p_zero (s_next b) / q_mu (s_next b)) + gamma * rho b - 1 +
+          (gamma * rho b * dot M eta (psi (s b)) - dot M eta (psi (s_next b))) / sqrt (INR M)) *
+        psi (s_next b) j)).
 Proof.
-  intros N M B_batch eta_w eta_pi eta_f gamma sig_pi sig_mu
-         phi w w_R s s_next p rho Delta R_act i_src kc psi_s psi_sp
-         HN HM HB Hsig.
-  repeat match goal with
-         | |- _ /\ _ => split
-         end.
-  - exact (eq06_dirac_embedding_elimination s (p4_mu p)
-             (fun (y1 : nat) (y2 : R) =>
-                y2 + proj_V N phi (p4_w p) y1
-                + dot M (p4_pi p) psi_s)).
-  - exact (eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next HN).
-  - assert (HsqrtN : sqrt (INR N) <> 0).
-    { apply Rgt_not_eq; apply sqrt_lt_R0; lra. }
-    assert (HsqrtM : sqrt (INR M) <> 0).
-    { apply Rgt_not_eq; apply sqrt_lt_R0; lra. }
-    assert (HBN : B_batch * sqrt (INR N) <> 0).
-    { intro H0.
-      apply Rmult_integral in H0.
-      destruct H0 as [H1 | H1];
-        [apply HB | apply HsqrtN]; exact H1. }
-    assert (HBM : B_batch * sqrt (INR M) <> 0).
-    { intro H0.
-      apply Rmult_integral in H0.
-      destruct H0 as [H1 | H1];
-        [apply HB | apply HsqrtM]; exact H1. }
-    assert (HsqrtN2 : sqrt (INR N) ^ 2 <> 0).
-    { intro H0.
-      assert (Hmul : sqrt (INR N) * sqrt (INR N) = 0) by nra.
-      apply Rmult_integral in Hmul.
-      destruct Hmul as [H1 | H1]; contradiction. }
-    assert (HsqrtM2 : sqrt (INR M) ^ 2 <> 0).
-    { intro H0.
-      assert (Hmul : sqrt (INR M) * sqrt (INR M) = 0) by nra.
-      apply Rmult_integral in Hmul.
-      destruct Hmul as [H1 | H1]; contradiction. }
-    assert (HBN2 : B_batch * sqrt (INR N) ^ 2 <> 0).
-    { intro H0.
-      apply Rmult_integral in H0.
-      destruct H0 as [H1 | H1];
-        [apply HB | apply HsqrtN2]; exact H1. }
-    assert (HBM2 : B_batch * sqrt (INR M) ^ 2 <> 0).
-    { intro H0.
-      apply Rmult_integral in H0.
-      destruct H0 as [H1 | H1];
-        [apply HB | apply HsqrtM2]; exact H1. }
-    assert (Hsig2 : sig_pi ^ 2 <> 0).
-    { intro H0.
-      assert (Hmul : sig_pi * sig_pi = 0) by nra.
-      apply Rmult_integral in Hmul.
-      destruct Hmul as [H1 | H1]; contradiction. }
-    field; repeat split;
-      try assumption;
-      try lra;
-      try nra;
-      try (apply Rgt_not_eq; apply sqrt_lt_R0; lra).
+  intros.
+  split.
+  { exact (eq06_dirac_embedding_elimination target update test). }
+  split.
+  { unfold proj_V, Rdiv; ring. }
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { unfold Rdiv; ring. }
+  split.
+  { rewrite <- sumN_scale_l. apply sumN_ext. intros b _. unfold force_w, Rdiv; ring. }
+  split.
+  { rewrite <- sumN_scale_l. apply sumN_ext. intros b _. unfold force_pi, Rdiv; ring. }
+  { rewrite <- sumN_scale_l. apply sumN_ext. intros b _. unfold Rdiv; ring. }
 Qed.

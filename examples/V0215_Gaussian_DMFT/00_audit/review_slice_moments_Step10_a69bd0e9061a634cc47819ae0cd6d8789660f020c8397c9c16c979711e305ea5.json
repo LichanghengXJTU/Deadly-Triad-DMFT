@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "a69bd0e9061a634cc47819ae0cd6d8789660f020c8397c9c16c979711e305ea5",
+  "review": {
+    "config_id": "V0215",
+    "checks": [
+      {
+        "unit": "Step10",
+        "checked": "Checked Step10 L0 tracking and centering, batch covariance with both X-G cross terms, the increment map versus the full map, terminal-state carry, and unequal-width Gram projections."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step10",
+        "file": "Step10.v",
+        "excerpt": "(forall (S_cnt N : nat) (inv_N : R) (Phi Psi M1 M2 : Mat),",
+        "contradiction": "The final rectangular Gram conjunct quantifies only one feature-width parameter N and passes that same N to gram_from_Phi for both Phi and Psi, and to frob_inner. Step10 requires U_w=Phi with width N and actor maps U_a=Psi with width M, including the N-by-M cross projection; the WLS check itself uses a 2-by-3 Phi and 2-by-2 Psi. For example, with Phi width 1 and Psi width 2, the single N cannot simultaneously supply the two feature summation bounds, so this formal proposition covers only equal-width maps and not the claimed unequal-width projection.",
+        "correction": "Use independent width and scaling parameters, such as S_cnt, N, M, invN, invM, call gram_from_Phi N invN Phi and gram_from_Phi M invM Psi, and state a rectangular N-by-M Frobenius norm/inner product or the equivalent trace identity; retain equal widths as a special case."
+      },
+      {
+        "unit": "Step10",
+        "file": "Step10.lean",
+        "excerpt": "(∀ (S_cnt N : ℕ) (inv_N : ℝ) (Phi Psi M1 M2 : Mat),",
+        "contradiction": "The Lean rectangular Gram conjunct likewise has only one width N, used by both gram_from_Phi calls and by frob_inner, although Step10 distinguishes Phi of width N from Psi of width M and asserts the projection identity for critic-actor cross blocks. An instance with Phi width 1 and Psi width 2 has no second summation bound in the Lean proposition, so it cannot express the claimed 1-by-2 projected Frobenius identity and the declared theorem is weaker than Step10's unequal-width claim.",
+        "correction": "Quantify separate N and M widths and scalings and use a rectangular N-by-M Frobenius identity, with gram_from_Phi evaluated using N for Phi and M for Psi."
+      }
+    ]
+  }
+}

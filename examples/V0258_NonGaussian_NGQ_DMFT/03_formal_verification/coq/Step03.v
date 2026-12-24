@@ -1,34 +1,110 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier
+  Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST
+  Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Lemma step03_sumN_one : forall f : nat -> R, sumN 1%nat f = f 0%nat.
-Proof.
-  intros f.
-  simpl.
-  ring.
-Qed.
+Lemma Step03_join : forall (l k f x y z:R),
+  l=k+f -> x=y+z -> l+x=(k+y)+(f+z).
+Proof. intros l k f x y z a b. rewrite a,b. ring. Qed.
 
+Lemma Step03_addKin : forall (l k f x y:R),
+  l=k+f -> x=y -> l+x=(k+y)+f.
+Proof. intros l k f x y a b. rewrite a,b. ring. Qed.
+
+Lemma Step03_splitSum : forall (d:nat) (x y z:Vec),
+  (forall i, (i < d)%nat -> x i = y i + z i) -> sumN d x = sumN d y + sumN d z.
+Proof. intros d x y z h. rewrite <- sumN_plus. apply sumN_ext. exact h. Qed.
+
+(* V0258 / D / T, critic trace, actor trace. Indices n and b start at zero. *)
+(* Take the coefficient of the common Fourier factor. External sources including the terminal term are separate. *)
 Theorem v0258_ngq_step03_fourier_trace_split :
-  forall (N M B : nat) (gamma b_mu cw cpi cmu : R)
-         (phi psi : nat -> Vec) (w_R : Vec)
-         (X0 X1 Xhat J : Param3) (aux : AuxFieldsB)
-         (s_of s_next_of : nat -> nat),
-  S_fourier_step_LHS N M B gamma b_mu cw cpi cmu phi psi w_R X0 X1 Xhat J aux s_of s_next_of =
-  S_kin_src_aux_step N M B b_mu X0 X1 Xhat J aux +
-  S_feature_linear_step N M B gamma cw cpi cmu phi psi w_R X0 Xhat aux s_of s_next_of.
+  forall (L N M B Sdim : nat)
+    (gamma sigPi etaW etaPi etaMu lam : R)
+    (X Xhat : nat -> Param3)
+    (phi psi : nat -> nat -> Vec)
+    (cur nxt : nat -> nat -> nat)
+    (bPi bMu bPiHat bMuHat : Vec)
+    (sampleReward deltaVal tauVal rho rAct delHat tauHat : Mat)
+    (interest : Mat)
+    (traceF Fhat : Mat)
+    (initHat : Vec)
+    (mPi mMu mPiHat mMuHat : Mat),
+    let cw := etaW / ((INR B) * sqrt (INR N)) in
+    let cpi := etaPi / ((INR B) * sqrt (INR M)) in
+    let invM := 1 / sqrt (INR M) in
+    let aux := fun (n : nat) => (
+      mkAuxB (deltaVal n)
+      (tauVal n)
+      (delHat n)
+      (fun _ => 0)
+      (fun b => traceF n b * rho n b * deltaVal n b)
+      (fun b => traceF n b * rho n b * deltaVal n b * rAct n b / (sigPi ^ 2))
+      (fun _ => 0)) in
+    (sumN L (fun n => S_fourier_step_LHS N M B gamma 0 cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (X (S n)) (Xhat n) (zero_sources n) (aux n) (cur n) (nxt n))
+    + sumN L (fun n => sumN M (fun j =>
+        -((p_pi (Xhat n)) j * (etaPi * lam * ((p_mu (X n)) j - (p_pi (X n)) j)))
+        - (p_mu (Xhat n)) j * (etaMu * ((p_pi (X n)) j - (p_mu (X n)) j))))
+    + sumN L (fun n => bPiHat n * (bPi (S n) - bPi n - etaPi * lam * (bMu n - bPi n))
+       + bMuHat n * (bMu (S n) - bMu n - etaMu * (bPi n - bMu n)))
+    + sumN L (fun n => sumN B (fun b =>
+        -(delHat n b * sampleReward n b) + tauHat n b * (tauVal n b - mMu n (cur n b) + mPi n (cur n b))))
+    + sumN L (fun n => sumN Sdim (fun s =>
+        mPiHat n s * (mPi n s - bPi n - invM * dot M (p_pi (X n)) (psi n s))))
+    + sumN L (fun n => sumN Sdim (fun s =>
+        mMuHat n s * (mMu n s - bMu n - invM * dot M (p_mu (X n)) (psi n s))))
+    + sumN L (fun n => initHat n * (traceF n O - interest n (cur n O)))
+    + sumN L (fun n => sumN B (fun b =>
+        Fhat n b * (traceF n (S b) - interest n (nxt n b) - gamma * rho n b * traceF n b)))) =
+    (sumN L (fun n => S_kin_src_aux_step N M B 0 (X n) (X (S n)) (Xhat n) (zero_sources n) (aux n))
+    + sumN L (fun n => sumN M (fun j =>
+        etaPi * lam * (p_pi (Xhat n)) j * ((p_pi (X n)) j - (p_mu (X n)) j)
+        + etaMu * (p_mu (Xhat n)) j * ((p_mu (X n)) j - (p_pi (X n)) j)))
+    + sumN L (fun n => bPiHat n * (bPi (S n) - ((1-etaPi*lam)*bPi n + etaPi*lam*bMu n))
+       + bMuHat n * (bMu (S n) - (etaMu*bPi n + (1-etaMu)*bMu n)))
+    + sumN L (fun n => sumN B (fun b =>
+        tauHat n b * (tauVal n b + mPi n (cur n b) - mMu n (cur n b)) - sampleReward n b * delHat n b))
+    + sumN L (fun n => sumN Sdim (fun s =>
+        mPiHat n s * (mPi n s - bPi n)))
+    + sumN L (fun n => sumN Sdim (fun s =>
+        mMuHat n s * (mMu n s - bMu n)))
+    + sumN L (fun n => initHat n * traceF n O - initHat n * interest n (cur n O))
+    + sumN L (fun n => sumN B (fun b =>
+        Fhat n b * traceF n (S b) - Fhat n b * (interest n (nxt n b) + gamma * rho n b * traceF n b)))) +
+    (sumN L (fun n => S_feature_linear_step N M B gamma cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (Xhat n) (aux n) (cur n) (nxt n))
+    + sumN L (fun n => sumN Sdim (fun s =>
+        -(invM * mPiHat n s * dot M (p_pi (X n)) (psi n s))))
+    + sumN L (fun n => sumN Sdim (fun s =>
+        -(invM * mMuHat n s * dot M (p_mu (X n)) (psi n s))))).
 Proof.
-  intros N M B gamma b_mu cw cpi cmu phi psi w_R X0 X1 Xhat J aux s_of s_next_of.
-  assert (H := eq07b_multi_iteration_fourier_split
-    1%nat N M B gamma b_mu cw cpi cmu
-    (fun _ : nat => phi) (fun _ : nat => psi) w_R
-    (fun n : nat => match n with O => X0 | S _ => X1 end)
-    (fun _ : nat => Xhat)
-    (fun _ : nat => J)
-    (fun _ : nat => aux)
-    (fun n : nat => match n with O => s_of | S _ => s_next_of end)
-    (fun n : nat => match n with O => s_next_of | S _ => s_next_of end)).
-  repeat rewrite step03_sumN_one in H.
-  cbv beta iota in H.
-  exact H.
+  intros. cbv zeta.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  apply Step03_join.
+  apply Step03_join.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  - apply eq07b_multi_iteration_fourier_split.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros j hi.
+    ring.
+  - apply sumN_ext. intros n hn.
+    ring.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros b hi.
+    ring.
+  - apply Step03_splitSum. intros n hn.
+    apply Step03_splitSum. intros s hi.
+    ring.
+  - apply Step03_splitSum. intros n hn.
+    apply Step03_splitSum. intros s hi.
+    ring.
+  - apply sumN_ext. intros n hn.
+    ring.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros b hi.
+    ring.
 Qed.

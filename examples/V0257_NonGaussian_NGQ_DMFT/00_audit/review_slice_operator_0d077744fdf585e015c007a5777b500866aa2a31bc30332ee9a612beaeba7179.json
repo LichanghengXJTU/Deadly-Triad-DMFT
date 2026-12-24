@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "0d077744fdf585e015c007a5777b500866aa2a31bc30332ee9a612beaeba7179",
+  "review": {
+    "config_id": "V0257",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the trace critic branch: each transition force is F_t*rho*delta at the current state, averaged over the batch before the synchronous w update."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the Gaussian action score R/sigma_pi^2, exact f*(s) multiplier, and proximal pull; the intercept actor-force mismatch is reported."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D: it uses the pure tracked beta mean, not the mixture branch, and updates beta from the old theta-beta difference while retaining the Delta_m reference offset."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked that F restarts at i(s_0) for each new batch, uses it in the current critic force, and recurses to i(s')+gamma*rho*F with the shared successor and ratio."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the single sampled successor and reward: delta=r+gamma*V_old(s')-V_old(s), with batch-start weights and no correction target."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked m_pi and m_mu against the old policy pair, with tau=m_mu-m_pi and R=a-m_pi, so a-m_mu=R-tau."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked that behavior D is a pure Gaussian with sigma_mu=1, and that CUDA evaluates sigma_mu/sigma_pi times exp(-R^2/(2*sigma_pi^2)+(a-m_mu)^2/(2*sigma_mu^2))."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked i(s)=(1-gamma)/(128*q(s)) and the sampling-T boundary: the first transition uses a fresh initial state and F=i(s_0), while the next batch redraws its initial state and restarts F under updated parameters."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked expand_grid_cells: it generates 104 unique cells, preserves distinct R_traj and Q_particles, applies the feature-dimension, macro-kernel, table-seed, eta_y, and eta_f overrides, and enforces horizon_T modulo batch_B."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "Take the active V0257 branch (exact actor multiplier, trace critic, behavior D, sampling T) with a one-transition batch and a state whose constant feature coordinate satisfies psi_0(s)=1, with nonzero f*(s), rho, delta, and R. CUDA's j=0 lane adds stored[2][s]*psi(s,0) to dtheta, so theta[0], which is the intercept corresponding to b_pi because the initial beta coordinate is j==0 ? 0.3 : 0, receives the actor force. The quoted M2 recursion updates b_pi only by the proximal term, so the same sample gives different synchronous b_pi maps.",
+        "correction": "Replace the quoted bias update by b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}f_n^*(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})."
+      }
+    ]
+  }
+}

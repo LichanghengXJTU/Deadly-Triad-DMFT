@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "a81ec4425fa83280d058acc0fa0d8d9cd8b6c1ddee05681b4eb931ce86a3e941",
+  "review": {
+    "config_id": "V0259",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated checkpoint Gram metrics, batch-to-transition window cutoffs, plot/summary selections, denominators, missing-value handling, split-sample categories, and separate pole versus empirical-failure classification; the concrete edge failures found are listed below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10, horizon 100, numerical_overflow_t=30, and shared checkpoint n=3 (t=30) containing an infinite covariance entry, _comparison_window correctly caps the valid window at t=20, but this loop still evaluates n=3 first. _matrix_norm then raises FloatingPointError(\"Invalid covariance\"), so the cell cannot be classified as NUMERICAL_FAILURE and no row is produced.",
+        "correction": "Before calling _checkpoint_metrics, short-circuit checkpoints beyond a failure cutoff (recording their diagnostic metric fields as None), while retaining checkpoints needed for the finite theoretical-horizon full metrics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "raise FloatingPointError(\"Invalid Mellin second moment\")",
+        "contradiction": "When the active trace criterion applies (D_2>1e-12), macro numerical_overflow_t=30 and the curve point at t=30 has tracked_log_m2=NaN, _compute_dynamic_m2_crossing still scans that already-excluded failing batch and raises before _comparison_window can cap the window at t=20 and classify the numerical failure.",
+        "correction": "Stop the tracked-moment scan at the macro numerical-failure cutoff, or ignore a NaN tracked_log_m2 at a point already beyond that failure cutoff, rather than raising."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If curve_cap_t>0 and both arms contain only null w_norm and theta_norm values, curve_l2_rel_err_pct accepts them by skipping the both-null pairs, but no finite norm pair is ever found and norm_order_ratio remains 1.0. The row then reports valid_window_norm_order_ratio=1.0, falsely asserting exact norm-order agreement and contributing 1.0 to the summary maximum instead of reporting missing data.",
+        "correction": "Track whether any finite norm pair was found and return None for valid_window_norm_order_ratio when none was found, rather than using curve_cap_t>0 as the sole condition."
+      }
+    ]
+  }
+}

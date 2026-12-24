@@ -1,17 +1,1 @@
-DeclarePositive["Bbatch", "Ndim"];
-DeclarePositive["Mdim", "sigpi"];
-DeclarePositive["sigmu", "gamma", "etaw", "etapi", "etaf", "etamu", "lam"];
-cw = etaw/(Bbatch*Sqrt[Ndim]);
-cpi = etapi/(Bbatch*Sqrt[Mdim]);
-ceta = etaf/(Bbatch*Sqrt[Mdim]);
-invSM = 1/Sqrt[Mdim];
-Fw = fls*rho*DelVal*phis;
-Fpi = rho*DelVal*Ract*psis/sigpi^2;
-Feta = iSrc + gamma*rho*fls - flsp;
-SfourierLHS = Xhatw*(wnp - wn - cw*Fw) + Xhatpi*(thetaPnext - thetaP - etapi*lam*(thetaM - thetaP) - cpi*Fpi) + Xhatmu*(thetaMnext - thetaM - etamu*(thetaP - thetaM)) + Xhateta*(Xnexteta - Xneta - ceta*Feta*psisp) + Dhat*(DelVal - (rVal + gamma*wn*phisp/Sqrt[Ndim] - wn*phis/Sqrt[Ndim])) + Tauh*(TauVal - (bM - bP) + (thetaP - thetaM)*psis/Sqrt[Mdim]) + fhatS*(fls - (1 + invSM*Xneta*psis)) + fhat*(flsp - (1 + invSM*Xneta*psisp));
-Skin = Xhatw*(wnp - wn) + Xhatpi*(thetaPnext - thetaP - etapi*lam*(thetaM - thetaP)) + Xhatmu*(thetaMnext - thetaM - etamu*(thetaP - thetaM)) + Xhateta*(Xnexteta - Xneta) + Dhat*(DelVal - rVal) + Tauh*(TauVal - (bM - bP)) + fhatS*(fls - 1) + fhat*(flsp - 1);
-Jphi = -cw*Xhatw*fls*rho*DelVal + Dhat*wn/Sqrt[Ndim];
-Jphip = -Dhat*gamma*wn/Sqrt[Ndim];
-Jpsi = -cpi*Xhatpi*rho*DelVal*Ract/sigpi^2 + Tauh*(thetaP - thetaM)/Sqrt[Mdim] - fhatS*Xneta/Sqrt[Mdim];
-Jpsip = -ceta*Xhateta*Feta - fhat*Xneta/Sqrt[Mdim];
-AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + Jphip*phisp + Jpsi*psis + Jpsip*psisp)]];
+DeclarePositive["Ndim", "Mdim", "Bbatch", "sigpi", "sigmu", "gamma", "etaw", "etapi", "etamu", "etaf", "lam"]; cw = etaw/(Bbatch*Sqrt[Ndim]); cpi = etapi/(Bbatch*Sqrt[Mdim]); ceta = etaf/(Bbatch*Sqrt[Mdim]); invSN = 1/Sqrt[Ndim]; invSM = 1/Sqrt[Mdim]; TmapPi = (1 - etapi*lam)*thpin + etapi*lam*thmuin; TmapMu = etamu*thpin + (1 - etamu)*thmuin; Feta = sucI + gamma*rhoVal*fVal - fspVal; SfourierLHS = Xhatw*(wnNext - wn - cw*fVal*rhoVal*DeltaVal*phis) + Xhatpi*(thpiNext - TmapPi - cpi*rhoVal*DeltaVal*Rval*psis/sigpi^2) + Xhatmu*(thmuNext - TmapMu) + Xhateta*(etaNext - etain - ceta*Feta*psisp) + DeltaHat*(DeltaVal - rval - wn*(gamma*phisp - phis)*invSN) + tauHat*(tauVal + bpin - bmu + (thpin - thmuin)*psis*invSM) + fhat*(fVal - 1 - etain*psis*invSM) + fhatSp*(fspVal - 1 - etain*psisp*invSM); Skin = Xhatw*(wnNext - wn) + Xhatpi*(thpiNext - TmapPi) + Xhatmu*(thmuNext - TmapMu) + Xhateta*(etaNext - etain) + DeltaHat*(DeltaVal - rval) + tauHat*(tauVal + bpin - bmu) + fhat*(fVal - 1) + fhatSp*(fspVal - 1); Jphi = DeltaHat*wn*invSN - cw*fVal*rhoVal*DeltaVal*Xhatw; JphiP = -gamma*DeltaHat*wn*invSN; Jpsi = tauHat*(thpin - thmuin)*invSM - fhat*etain*invSM - cpi*rhoVal*DeltaVal*Rval*Xhatpi/sigpi^2; JpsiP = -ceta*Feta*Xhateta - fhatSp*etain*invSM; AssertZero["step03_fourier_current_split", Expand[SfourierLHS - (Skin + Jphi*phis + JphiP*phisp + Jpsi*psis + JpsiP*psisp)]];

@@ -24,6 +24,7 @@ import contextlib
 import fcntl
 import os
 import random
+import sys
 import time
 from pathlib import Path
 from typing import Dict, Iterator, Optional
@@ -32,11 +33,52 @@ from typing import Dict, Iterator, Optional
 _DEFAULT_SLOT_DIR = Path("/tmp/dmft_workflow_locks")
 
 
+def compiler_slot():
+    """Keep kernel checks moving while memory-intensive CPU tests occupy the pool."""
+    # The first twelve locks are shared. On larger hosts, reserve some of
+    # the remaining cores for Lean and Coq without admitting more Torch jobs.
+    return local_cpu_slot(num_slots=min(18, max(12, (os.cpu_count() or 1) - 10)))
+
+
+def _validation_capacity():
+    """Share the existing locks. Large CPU controllers can opt into extra FP64 jobs."""
+    requested = int(os.environ.get("DMFT_PREFLIGHT_SLOTS", "6"))
+    slots = min(requested, 18, max(1, (os.cpu_count() or 1) // 2))
+    # A four-sector Markov smoke test can use more than 10 GiB. Leave
+    # room for the compiler, CUDA transfers and other processes on the host.
+    if slots > 1:
+        try:
+            ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+            for filename in ("memory.max", "memory/memory.limit_in_bytes"):
+                limit = Path("/sys/fs/cgroup") / filename
+                if limit.exists() and (value := limit.read_text().strip()).isdigit():
+                    ram = min(ram, int(value))
+            slots = min(slots, int(ram // (20 * 1024**3)))
+        except (ValueError, OSError, AttributeError):
+            slots = min(2, slots)
+    return max(1, slots)
+
+
+def validation_slot():
+    return local_cpu_slot(num_slots=_validation_capacity())
+
+
+def validation_threads(markov: bool):
+    """Allow opt-in parallelism only for dense Markov validations within the host budget."""
+    if not markov:
+        return 1
+    default = "4" if sys.platform == "darwin" else "1"
+    threads = int(os.environ.get("DMFT_MARKOV_THREADS", default))
+    return max(1, min(threads, 4, (os.cpu_count() or 1) // _validation_capacity()))
+
+
 def build_bounded_thread_env(
     base_env: Optional[Dict[str, str]] = None,
     num_threads: int = 4,
 ) -> Dict[str, str]:
     env = dict(base_env if base_env is not None else os.environ)
+    for name in ("OPENAI_API_KEY", "DMFT_LLM_API_KEY", "DEEPSEEK_API_KEY", "DMFT_SSH_PASSWORD"):
+        env.pop(name, None)
     nt = str(max(1, int(num_threads)))
     env["OMP_NUM_THREADS"] = nt
     env["MKL_NUM_THREADS"] = nt

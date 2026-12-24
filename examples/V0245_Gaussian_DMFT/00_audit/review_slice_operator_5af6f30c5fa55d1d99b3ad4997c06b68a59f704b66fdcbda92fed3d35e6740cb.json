@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "5af6f30c5fa55d1d99b3ad4997c06b68a59f704b66fdcbda92fed3d35e6740cb",
+  "review": {
+    "config_id": "V0245",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The active TD branch uses δ=r+.995 w·φ(s′)−w·φ(s), multiplies by k0(s)=1+0.5x_s at state s, and averages the w-force over the frozen-parameter batch."
+      },
+      {
+        "unit": "M2",
+        "checked": "The active actor score is ρδR/0.64 and the .05(beta−theta) pull uses round-start parameters; the offset discrepancy is recorded in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D is a single Gaussian rather than a mixture; beta updates synchronously by .1(theta−beta), with offset beta[0]=.3 and all other initial entries zero."
+      },
+      {
+        "unit": "M4",
+        "checked": "Each T batch draws fresh initial states at initial[n*paths+j], shares one model_step successor and reward between critic and actor forces, chains successors for the segment horizon, and starts the next batch from updated parameters and a fresh initial state."
+      },
+      {
+        "unit": "M5",
+        "checked": "Round-start mean fields are formed from the projected parameters, tau is z.behavior−z.pi, and R is action−z.pi while action is drawn from N(z.behavior,1)."
+      },
+      {
+        "unit": "M6",
+        "checked": "For behavior D, rho equals (1/.8)exp[-R²/(2*.8²)+(R−tau)²/2], which is the stated Gaussian behavior-to-policy likelihood ratio without the inactive mixture branch."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells applies the horizon, dimension, trajectory, particle and eta defaults, retains cell overrides such as the S7 dimension/kernel/seed and S6 eta_y/eta_f values, emits unique contrast-line IDs, and enforces positive batch divisibility."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi \\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "Matching the CUDA offset beta[0]=.3 and the mean field b+theta^T psi requires the constant coefficient psi_0=1, so CUDA theta[0] is b_pi. Its j=0 actor projection is dtheta_0 = average(rho*delta*R/0.8^2), and theta[0] is updated by .1*(dtheta_0+.05*(beta[0]-theta[0])). The displayed M2 equality omits dtheta_0, so for any batch with nonzero average rho*delta*R the first synchronous update gives a different b_pi.",
+        "correction": "b_{\\pi,n+1}=b_{\\pi,n}+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})"
+      }
+    ]
+  }
+}

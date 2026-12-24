@@ -1,0 +1,120 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "9a4c6cab25d2dfc225c7c116e14d74b9cde6921c0d7e90a68b69728047f2a6f7",
+  "review": {
+    "config_id": "V0220",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the batch critic increment (eta_w/B) sum k0(s_nb) rho Delta phi/sqrt(N) with k0=1+x_s/2 and pre-update evaluation, matching M1 under the fixed-critic-multiplier premise."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the theta_pi score increment rho*Delta*R*psi/(sigma_pi^2 sqrt(M)) plus the eta_pi*lambda pull from the old theta_mu and the simultaneous bias pull; signs, scales and pre-update reads match M2."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked the behavior-D recursion theta_mu^+=theta_mu+eta_mu(theta_pi-theta_mu), the analogous bias recursion and the deterministic initial behavior bias 0.3, with no mixture."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked Delta=r+gamma*w_n.phi(s')/sqrt(N)-w_n.phi(s)/sqrt(N), the shared transition and s_{n+1,1}=s_{n,B+1}; successor value and reward come from the same edge."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the old-parameter action means, tau=m_mu-m_pi, sampling a=m_mu+sigma_mu*xi and R=a-m_pi=tau+sigma_mu*xi."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the Gaussian density ratio rho=(sigma_mu/sigma_pi)*exp[-R^2/(2 sigma_pi^2)+(a-m_mu)^2/(2 sigma_mu^2)], which gives the stated 1/0.8 behavior-target factorization with sigma_mu=1 and sigma_pi=0.8."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the zero-source normalization E_path[1]=1, continuing-state marginal and bridge indices, and the explicit distinction between the sampled path marginal and frozen stationary q."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the Delta and tau delta constraints and Fourier signs, the c_w, c_pi and K recursions, and source support through n=L."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Reconstructed the phi, phi-prime and psi Fourier currents from the Delta and tau constraints and checked the signs of the kinetic, force and projected terms."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the projected Gram 1+x_s*x_t+u.u'/(N_z-2), the centered Gaussian field covariance, both endpoint currents and the negative-half Gram exponent in S_GA."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the alpha/beta decomposition, H/U/D contractions, the 1/B definition of Q, the distinction between Q^(1) and K-weighted path Q, and the visit-index supports."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the expansion of sum K*A.A into H, 2U and D and its equality with S_pair+S_AC+sum_p S_traj,p after the BQ=C_beta_beta and response-field cancellations."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked U*=0 for m<=n and Lambda_U*=0 for m>n together with the stated pure-response zero second moments, giving Lambda_U*:U*=0 and S_pair*=0 under those premises."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the 2x2 completion square, covariance blocks including the w-mu minus w-pi term and both policy cross terms, the conditional second-moment closure, deterministic biases and residuals; no unconditional Gaussian law was claimed for reward."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked E[rho^2|tau], h=2*sigma_mu^2-sigma_pi^2, the divergence domains h<=0 and C_tau,tau>=h/2, the tilted Gaussian moments and the conditional action A_2 law."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the charge recursion, stationary-q derivative, mixture moment law, response Jacobian and covariance update; the J/D/Sigma terms cancel algebraically to the direct covariance identity, and the final Gram-Frobenius norm identity holds."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked M1-M6 against Step01-Step10 in the active w/theta_pi/theta_mu order; synchronous updates, tracked D behavior, policy covariance cross blocks and the Step07 projection form a consistent chain."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The reported microscopic trace carries the terminal state in M mode, uses the single tracked Gaussian D behavior policy, applies fixed k0 and unit actor scaling to batch averages, reads pre-update parameters and orders checkpoint blocks w, theta_pi, theta_mu."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The reported macro trace orders Grams as w/phi and theta_pi,theta_mu/psi, applies synchronous tracked D behavior, includes both policy cross-covariance blocks in gap variance, and flags h<=0 or conditional gap variance at or above h/2 while allowing singular covariance below the pole."
+      },
+      {
+        "unit": "grid",
+        "checked": "The reported cell count, batch-multiple window convention and checkpoint aggregation are coherent, but the four runner paths below mishandle out-of-window failure checkpoints, empty norm pairs, innate-pole rows and nonfinite split maxima."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "Set batch_B=10, numerical_overflow_t=10 and a shared n=1 checkpoint at t=10 whose cbar or Vc is NaN. _comparison_window returns curve_cap_t=0, yet this call still evaluates the n=1 checkpoint; _state_norm or _matrix_norm raises on the NaN, aborting the grid instead of recording the overflow and an empty valid window.",
+        "correction": "After the one-sided-checkpoint check, skip shared checkpoints with n*batch_B > curve_cap_t before calling _checkpoint_metrics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If curve_cap_t>0 but both arms omit w_norm and theta_norm, curve_l2_rel_err_pct permits None for every point, valid_pairs stays empty, and norm_order_ratio remains 1.0; valid_window_norm_order_ratio then reports perfect order agreement from zero observations.",
+        "correction": "Track whether at least one finite norm pair was appended and return None rather than 1.0 when no pair exists."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For an admissible row with innate_gauss_pole=true, theoretical_T_max=None, c2_satisfied_at_origin=true and no dynamic or macro crossing, _comparison_window produces an empty window because of the innate pole, while has_finite_window_or_pole never checks innate_gauss_pole and returns false; the row is therefore excluded from the supercritical/pole summaries.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to the return condition."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Passing unfiltered nonfinite split discrepancies to Python max makes the result input-order dependent for NaN: max([nan,1.0]) is nan while max([1.0,nan]) is 1.0, and an infinity always dominates. Thus a post-cutoff nonfinite trajectory can change max_mc_half_split_cov_pct or put NaN/inf into the CSV.",
+        "correction": "Take the maximum only over values satisfying math.isfinite(v), defaulting to None, or handle nonfinite split values explicitly before max and rounding."
+      }
+    ]
+  }
+}

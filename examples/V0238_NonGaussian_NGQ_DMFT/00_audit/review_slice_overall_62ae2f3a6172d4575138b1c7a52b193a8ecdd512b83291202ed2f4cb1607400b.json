@@ -1,0 +1,150 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "62ae2f3a6172d4575138b1c7a52b193a8ecdd512b83291202ed2f4cb1607400b",
+  "review": {
+    "config_id": "V0238",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the pre-update critic step w^+=w+eta_w/(B sqrt N) sum f_eta,n(s) rho Delta phi(s), so the learned state multiplier is active."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor force F rho Delta R/sigma_pi^2, its sign and sigma_pi=0.8, and the eta_pi lambda pull; the coordinate-0 actor leakage is reported."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked theta_mu and b_mu both update at rate 0.10 toward the old pi pair, with initial b_mu=0.3 and no per-sample behavior force."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked F_{0,1}=i_0(s_0), F_{n,b+1}=i_n(s')+0.995 rho F_{n,b}, and carriage of the terminal F into the next batch and trajectory."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked G_eta=i(s')+0.995 rho f_eta(s)-f_eta(s'), f_eta=1+eta^T psi/sqrt M, and eta_f/B scaling; the baseline-coordinate leakage is reported."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked one shared action-successor-reward draw and Delta=r+0.995 w^T phi(s')/sqrt N-w^T phi(s)/sqrt N using pre-update w."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked a=m_mu(s)+xi with xi variance one, tau=m_mu-m_pi, R=a-m_pi, and the target score R/0.8^2."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked that log(rho) equals log(1/0.8)-R^2/(2*0.8^2)+(R-tau)^2/2 with sigma_mu=1."
+      },
+      {
+        "unit": "M9",
+        "checked": "Checked i=(1-gamma)p0/q, gamma=0.995, p0=1/128, integration of the Gaussian behavior kernel, and state continuation s' rather than resampling q."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Reconstructed the joint Markov path law, Z normalization, moving P/q/i, interest, F recursion and carry, and synchronous tracking matrix."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Verified Dirac constraints for w, pi, mu, both biases, eta, tau, Delta and F, together with force factorization and the F-square expansion."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Verified the f and f' Fourier split, all phi/psi current signs and sqrt scalings, and the tau, Delta, F and eta residuals."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the ordered phi and psi G/K contractions, current support at s and s', the restricted K* limit, and the 3x3 and 6x6 term counts."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the alpha/beta current reconstruction, H/U/D/C/Q contractions, visit and batch scalings, and the warning not to symmetrize individual cross blocks."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the ordered pair/AC/trajectory cancellation on H=h, U=u, BQ=sum C_beta and equality with the Gaussian-averaged term."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked response moments, the m<=n and m>n causality split, kernel equivalence, and reconstruction of fields from charges modulo the kernel."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the 2x2 HST inverse and completion square, singular square-root case, covariance cross terms, zero behavior force, and state/trace moment pushforward."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the log-ratio completions, d and h domains, weighted bounds, second-moment Gaussian identity, and divergence condition."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked c^+=Lc+G, distinct feature scalings, both charge/increment covariance cross terms, observation carry, and pushforward of first and second moments."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked quantile weights, the T_max branches, weighted Bessel covariance, V_c=P/N, Gram-norm covariance, and the Frobenius projection identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked assembly of the eleven step theorems with tracked batch and covariance in matching order, synchronous pre-update forces, and unequal-index covariance cross terms."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active M/TD route: frozen per-batch V, means, eta and occupancy; sequential state/trace carry; pre-batch D tracking; two-transition scattering; and ordered w/theta_pi/theta_mu/eta checkpoints."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active NGQ/D/M/TD/J route: role Grams, behavior q and interest, shared transitions, recursions, synchronous updates, quantile observations, equal-weight particle transport, and Gram-norm covariance."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked expander cells/overrides and window, shared-checkpoint, curve, return, plotting and summary diagnostics; the infinity, out-of-window metric, return-flag and NaN-max defects are reported below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta=one.actor*psi[s*DIM+j];",
+        "contradiction": "With coordinate 0 carrying the packed policy bias and the constant coordinate of psi included by the same dot product, j=0 adds the actor force to theta[0]. M2 requires the policy-bias increment to be only eta_pi*lambda*(b_mu-b_pi). Any sampled transition with F>0, rho>0, Delta!=0 and R!=0 makes theta[0] acquire an actor-gradient increment absent from M2.",
+        "correction": "Set the coordinate-0 actor contribution to zero and exclude coordinate 0 from the actor part of the ψ Gram used for z.pi, while retaining the eta_pi*lambda bias pull on coordinate 0."
+      },
+      {
+        "unit": "M5",
+        "file": "train_kernels.cu",
+        "excerpt": "deta=one.weight*psi[f*DIM+j];",
+        "contradiction": "The fixed baseline 1 is packed as eta[0]=1 and psi_0 is constant, so j=0 updates eta[0] by an amount proportional to one.weight. M5 keeps the additive baseline fixed and updates only learned feature coefficients. A sample with i(s')+gamma*rho*f(s)-f(s')!=0 therefore changes the claimed baseline and, when the augmented Gram is used, the multiplier field z.f.",
+        "correction": "Set the baseline-coordinate increment to zero and exclude coordinate 0 from the ψ Gram used to evaluate the learned multiplier while retaining eta[0]=1."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if t_max is not None and (not math.isfinite(t_max) or t_max < 0):",
+        "contradiction": "Step11 defines theoretical_T_max=+infinity whenever h>0 and m2<1, meaning no finite-horizon cutoff. Passing that valid value to this check fails not math.isfinite and raises ValueError before any window is formed.",
+        "correction": "Reject only NaN and negative values while accepting positive infinity as unbounded, for example `if t_max is not None and (math.isnan(t_max) or t_max < 0):`."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "The shared-checkpoint metric is evaluated before the in-window filter. When numerical_overflow_t=B gives cap 0, checkpoint n=1 is still passed here; if Vc or Vu is nonfinite there, the metric or spread computation raises instead of returning the empty window and numerical-failure summary.",
+        "correction": "Skip or mark unavailable any out-of-window checkpoint whose metrics are nonfinite, while continuing to reject nonfinite measurements inside the selected window."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "A curve row that omits return_evaluated but has finite return_pi and return_mu is treated as not evaluated by this consumer, while the return-curve error and contrast plot treat the missing flag as true. The same row can thus yield a return error and simultaneously valid_return_count=0 with null final returns.",
+        "correction": "Use one default consistently, such as `row.get(\"return_evaluated\", True)`, or explicitly reject rows lacking the flag."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "A NaN discrepancy passed directly to max makes the result order-dependent: max([NaN,5.0]) is NaN while max([5.0,NaN]) is 5.0. Thus the displayed maximum can depend on trajectory order and can hide a finite or infinite in-window discrepancy in the summary.",
+        "correction": "Filter to finite discrepancies before taking the maximum and handle any nonfinite in-window discrepancy consistently as an empirical failure rather than feeding NaN to max."
+      }
+    ]
+  }
+}

@@ -2,7 +2,7 @@
 r"""
 Locked 10,000-Trajectory High-Dimensional Microscopic Monte Carlo Skeleton (`micro_mc_impl.py`).
 
-Supports all 1,584 linear-V Deadly-Triad RL configurations (V0001-V1584) in pure PyTorch FP64
+Supports all 1,584 linear-V Deadly-Triad RL configurations (V0001-V1584) in PyTorch FP64 with optional Triton return evaluation
 (CUDA GPU & CPU) across arbitrary feature widths N >= 3, bidirectional behavior-target variance
 ratios, dynamic per-iteration `exact` occupancy ratios `f_n^*(s) = d_{\pi_n,\gamma}(s) / q_\mu(s)`,
 and full active multi-sector (`w, theta_pi, [theta_mu], [y], [eta]`) parameter covariance checkpoints.
@@ -25,7 +25,8 @@ FEAT_KINDS = ("G", "K", "H", "S")
 STATES_CPU = -1.0 + (2.0 * torch.arange(S, dtype=torch.float64) + 1.0) / float(S)
 U_PLUS_CPU = (1.0 + 0.8 * STATES_CPU) / float(S)
 U_MINUS_CPU = (1.0 - 0.8 * STATES_CPU) / float(S)
-OVERFLOW_CAP = 1.0e120
+RETURN_DISCOUNT = 0.995
+RETURN_HORIZON = 1000
 
 # === BEGIN_CONFIG_SPEC_CONSTANTS ===
 CONFIG_ID = "V0263"
@@ -127,7 +128,7 @@ def build_env_model(
         xx = STATES_CPU if env_idx == 2 else -STATES_CPU
         z = torch.exp(-((xx - 0.05) / 0.10) ** 2)
         speed = 0.90 - 0.45 * z
-        direction = torch.where((xx > -0.10) & (xx < 0.20), -1.0, 1.0)
+        direction = torch.where((xx > -0.10) & (xx < 0.20), -torch.ones_like(xx), torch.ones_like(xx))
         bias = (-0.10 - 0.22 * z) * (1.0 if env_idx == 2 else -1.0)
         rewards = ((xx >= 0.28) & (xx <= 0.50)).to(torch.float64)
 
@@ -296,10 +297,10 @@ def batched_behavior_laws_gpu(
 
 
 def sample_iid_states_gpu(q_cdf: torch.Tensor, u_s: torch.Tensor) -> torch.Tensor:
-    """Samples state indices in `[0, S-1]` from either 1D `(S,)` or 2D `(R_cnt, S)` `q_cdf`."""
+    """Match train_kernels.cu: take the first state with u strictly below its cumulative mass."""
     if q_cdf.ndim == 1:
-        return torch.searchsorted(q_cdf, u_s).clamp_(0, S - 1)
-    return torch.searchsorted(q_cdf.contiguous(), u_s.unsqueeze(1).contiguous()).squeeze(1).clamp_(0, S - 1)
+        return torch.searchsorted(q_cdf, u_s, right=True).clamp_(0, S - 1)
+    return torch.searchsorted(q_cdf.contiguous(), u_s.unsqueeze(1).contiguous(), right=True).squeeze(1).clamp_(0, S - 1)
 
 
 def gather_state_vec_gpu(vec: torch.Tensor, s_idx: torch.Tensor) -> torch.Tensor:
@@ -399,7 +400,66 @@ def batched_exact_occupancy_gpu(
     return f_star.squeeze(0) if squeeze else f_star
 
 
-def evaluate_policy_returns_gpu(
+# The full FP64 Bellman map is the fallback on CPUs and unbenchmarked GPUs.
+# E2 and E3 have a tridiagonal kernel plus a uniform restart, so the same
+# finite sum can be evaluated row by row without materializing dense powers.
+_return_kernel = None
+try:
+    if torch.cuda.is_available() and torch.cuda.get_device_name() in (
+        "NVIDIA A100-PCIE-40GB", "NVIDIA GeForce RTX 4090",
+    ):
+        import triton
+        import triton.language as tl
+
+        if hasattr(tl, "gather"):
+            @triton.jit
+            def _return_kernel(L, C, R, Reward, G, Ans):
+                row = tl.program_id(0)
+                s = tl.arange(0, 128)
+                off = row * 128 + s
+                left, center, right = tl.load(L + off), tl.load(C + off), tl.load(R + off)
+                reward = tl.load(Reward + off)
+                discount, reset = tl.load(G), tl.load(G + 1)
+                value = reward
+                for t in range(999):
+                    u = tl.gather(value, tl.maximum(s - 1, 0), axis=0)
+                    w = tl.gather(value, tl.minimum(s + 1, 127), axis=0)
+                    value = reward + discount * (
+                        center * value + left * u + right * w + reset * tl.sum(value, axis=0)
+                    )
+                tl.store(Ans + row, tl.sum(value, axis=0) / 128)
+except (ImportError, OSError, RuntimeError, ValueError, AttributeError):
+    _return_kernel = None
+
+
+def _sparse_policy_values(env: Dict[str, Any], gate: torch.Tensor, gamma: float) -> Optional[torch.Tensor]:
+    global _return_kernel
+    if (_return_kernel is None or not gate.is_cuda or gate.dtype != torch.float64
+            or gate.device.index != torch.cuda.current_device() or gate.ndim != 2
+            or gate.shape[1] != 128 or RETURN_HORIZON != 1000 or env["env_idx"] == 0):
+        return None
+    speed = env["speed"]
+    right = speed * (0.1 + 0.8 * gate)
+    left = speed - right
+    left[:, 0], right[:, -1] = 0.0, 0.0
+    center = (1.0 - RESET) * (1.0 - left - right)
+    left, right = (1.0 - RESET) * left, (1.0 - RESET) * right
+    r = env["rewards"]
+    reward = center * r + RESET * r.mean()
+    reward[:, 1:] += left[:, 1:] * r[:-1]
+    reward[:, :-1] += right[:, :-1] * r[1:]
+    params = gate.new_tensor([gamma, RESET / 128])
+    values = gate.new_empty(len(gate))
+    try:
+        _return_kernel[(len(gate),)](left.contiguous(), center.contiguous(), right.contiguous(),
+                                     reward.contiguous(), params, values, num_warps=1)
+    except (ImportError, OSError, RuntimeError, ValueError, AttributeError):
+        _return_kernel = None
+        return None
+    return values
+
+
+def _policy_values_gpu(
     env_gpu: Dict[str, Any],
     env_idx: int,
     m_pi_batch: torch.Tensor,
@@ -408,42 +468,103 @@ def evaluate_policy_returns_gpu(
     max_eval_policies: int = 256,
     *,
     mixture: bool = False,
-) -> float:
-    """Normalized discounted return from uniform p0. For behavior B, pass the actor with mixture=True."""
-    K = m_pi_batch.shape[0]
-    if K > max_eval_policies:
-        stride = max(1, K // max_eval_policies)
-        m_sub = m_pi_batch[::stride][:max_eval_policies]
-    else:
-        m_sub = m_pi_batch
-
-    sig2 = sigma_pi * sigma_pi
-    den_gate = math.sqrt(1.0 + sig2)
-    dir_s = env_gpu["direction"].unsqueeze(0)
-    bias_s = env_gpu["bias"].unsqueeze(0)
-    gate = torch.special.ndtr((dir_s * m_sub + bias_s) / den_gate)
+) -> torch.Tensor:
+    """J_1000 of every frozen policy. max_eval_policies bounds chunk memory only."""
+    if not len(m_pi_batch) or max_eval_policies < 1:
+        raise ValueError("Return evaluation requires policies and a positive chunk size")
+    den_gate = math.sqrt(1.0 + sigma_pi * sigma_pi)
+    direction, bias = env_gpu["direction"], env_gpu["bias"]
+    gate = torch.special.ndtr((direction * m_pi_batch + bias) / den_gate)
     if mixture:
         base = env_gpu["delta_m"]
         scale0 = math.sqrt(1.0 + env_gpu["sigma_mu"] ** 2)
-        gate0 = torch.special.ndtr((dir_s.to(m_sub.dtype) * base + bias_s) / scale0)
+        gate0 = torch.special.ndtr((direction * base + bias) / scale0)
         gate = 0.75 * gate + 0.25 * gate0
-    P_pi = env_gpu["P0"].unsqueeze(0) + gate.unsqueeze(-1) * env_gpu["P_diff"].unsqueeze(0)
 
     if env_idx == 0:
-        r_bar = (1.0 / den_gate) * torch.exp(
-            -0.5 * torch.clamp(((m_sub - env_gpu["states"].unsqueeze(0)) ** 2) / (1.0 + sig2), max=700.0)
-        )
+        reward = torch.exp(-0.5 * ((m_pi_batch - env_gpu["states"]) / den_gate).square()) / den_gate
         if mixture:
             r0 = torch.exp(-0.5 * ((base - env_gpu["states"]) / scale0).square()) / scale0
-            r_bar = 0.75 * r_bar + 0.25 * r0
-    else:
-        # E2 and E3 reward depends on the successor, so mixing P also mixes rewards.
-        r_bar = torch.matmul(P_pi, env_gpu["rewards"])
+            reward = 0.75 * reward + 0.25 * r0
+        # p_t = u_minus + f_t * du, f_0 = 1/2. Sum the two geometric series exactly.
+        u = env_gpu["u_minus"]
+        du = env_gpu["u_plus"] - u
+        rate = 0.75 + 0.25 * (gate @ du)
+        f_inf = 0.25 * (gate @ u) / (1.0 - rate)
+        uniform_sum = (1.0 - gamma**RETURN_HORIZON) / (1.0 - gamma)
+        transient_sum = (1.0 - (gamma * rate)**RETURN_HORIZON) / (1.0 - gamma * rate)
+        f_sum = f_inf * uniform_sum + (0.5 - f_inf) * transient_sum
+        return uniform_sum * (reward @ u) + f_sum * (reward @ du)
 
-    eye = torch.eye(S, dtype=torch.float64, device=m_pi_batch.device).unsqueeze(0)
-    v_pi = torch.linalg.solve(eye - gamma * P_pi, r_bar.unsqueeze(-1)).squeeze(-1)
-    ret = (1.0 - gamma) * v_pi.mean(dim=1)
-    return float(ret.mean().item())
+    sparse = _sparse_policy_values(env_gpu, gate, gamma)
+    if sparse is not None:
+        return sparse
+
+    # The successor determines the reward. Compose the affine Bellman maps for
+    # 1, 2, 4, ... steps, selecting the powers in the binary expansion of 1000.
+    values = []
+    for g in gate.split(max_eval_policies):
+        transition = env_gpu["P0"] + g.unsqueeze(-1) * env_gpu["P_diff"]
+        block = (transition @ env_gpu["rewards"]).unsqueeze(-1)
+        power = gamma * transition
+        value = torch.zeros_like(block)
+        remaining = RETURN_HORIZON
+        while remaining:
+            if remaining & 1:
+                value = block + power @ value
+            remaining >>= 1
+            if remaining:
+                block = block + power @ block
+                power = power @ power
+        values.append(value.mean(dim=(1, 2)))
+    return torch.cat(values)
+
+
+def evaluate_policy_returns_gpu(
+    env_gpu: Dict[str, Any], env_idx: int, m_pi_batch: torch.Tensor, sigma_pi: float,
+    gamma: float, max_eval_policies: int = 256, *, mixture: bool = False,
+) -> float:
+    return float(_policy_values_gpu(env_gpu, env_idx, m_pi_batch, sigma_pi, gamma,
+                                    max_eval_policies, mixture=mixture).mean().item())
+
+
+def _sampled_return_check(
+    env: Dict[str, Any], policy: torch.Tensor, sigma_pi: float,
+    exact: torch.Tensor, seed: int, n: int, t: int,
+) -> Dict[str, Any]:
+    """One independent frozen-policy rollout per trajectory, on a separate random stream."""
+    count = policy.shape[0]
+    gen = torch.Generator(device=policy.device).manual_seed(seed)
+    state = torch.randint(S, (count,), generator=gen, device=policy.device)
+    total = policy.new_zeros(count)
+    discount = 1.0
+    draws = dict(generator=gen, device=policy.device, dtype=torch.float64)
+    for _ in range(RETURN_HORIZON):
+        action = gather_state_vec_gpu(policy, state) + sigma_pi * torch.randn(count, **draws)
+        u0, u1, u2 = torch.rand((3, count), **draws)
+        if env["env_idx"] == 0:
+            reward = torch.exp(-0.5 * (action - env["states"][state]).square())
+            slope = torch.where(u1 < torch.special.ndtr(action), 0.8 * torch.ones_like(action), -0.8 * torch.ones_like(action))
+            ic = 1.0 - slope
+            proposal = 2.0 * u2 / (ic + torch.sqrt(ic.square() + 4.0 * slope * u2))
+            state = torch.where(u0 < 0.75, state, (S * proposal).long().clamp_(0, S - 1))
+        else:
+            gate = torch.special.ndtr(env["direction"][state] * action + env["bias"][state])
+            step = torch.where(u1 < env["speed"][state], torch.where(u2 < 0.1 + 0.8 * gate, 1, -1), 0)
+            state = torch.where(u0 < env["reset"], (S * u2).long(), (state + step).clamp_(0, S - 1))
+            reward = env["rewards"][state]
+        total += discount * reward
+        discount *= RETURN_DISCOUNT
+    diff = total - exact
+    if not bool(torch.isfinite(diff).all()):
+        raise FloatingPointError("Invalid sampled return")
+    return {
+        "n": n, "t": t, "trajectories": count, "seed": seed,
+        "sample_mean": float(total.mean().item()), "exact_mean": float(exact.mean().item()),
+        "mean_residual": float(diff.mean().item()),
+        "residual_standard_error": float(diff.std(unbiased=True).item()) / math.sqrt(count) if count > 1 else None,
+    }
+
 
 
 def _root_symmetric(K: torch.Tensor) -> Tuple[torch.Tensor, int]:
@@ -452,56 +573,127 @@ def _root_symmetric(K: torch.Tensor) -> Tuple[torch.Tensor, int]:
     return (vec * ev.clamp_min(0.0).sqrt()) @ vec.T, rank
 
 
-def _is_tensor_healthy(t: Optional[torch.Tensor]) -> bool:
-    if t is None:
-        return True
-    if not bool(torch.isfinite(t).all()):
-        return False
-    return float(t.abs().max().item()) <= OVERFLOW_CAP
+def _failure(blocks: Dict[str, Optional[torch.Tensor]]) -> Optional[Dict[str, Any]]:
+    """Locate the first invalid block without dropping or replacing failed trajectories."""
+    active = {name: v for name, v in blocks.items() if v is not None}
+    flags = torch.stack([~torch.isfinite(v).all() for v in active.values()])
+    if not bool(flags.any()):
+        return None
+    name = tuple(active)[int(flags.nonzero()[0].item())]
+    v = active[name]
+    bad = (~torch.isfinite(v)).reshape(v.shape[0], -1).any(dim=1)
+    return {
+        "block": name, "reason": "nonfinite", "count": int(bad.sum().item()),
+        "first_trajectory": int(bad.nonzero()[0].item()),
+    }
 
 
+def _split_dominance(centered: torch.Tensor, root: torch.Tensor, names: Tuple[str, ...],
+                     n: int, t: int) -> Dict[str, Any]:
+    """Largest individual contribution to the physical covariance trace, zero-based."""
+    physical = centered @ root
+    blocks = {}
+    for label, v in [("joint", physical), *zip(names, physical.split(S, dim=1))]:
+        scale = v.abs().max()
+        if not bool(scale > 0):
+            blocks[label] = None
+            continue
+        squares = (v / scale).square().sum(dim=1)
+        idx = int(squares.argmax().item())
+        blocks[label] = dict(trajectory_index=idx, share_pct=float((squares[idx] / squares.sum()).item()) * 100)
+    return dict(n=n, t=t, blocks=blocks)
+
+
+def _split_discrepancy(diff: torch.Tensor, full: torch.Tensor) -> Optional[float]:
+    # Covariance entries can be finite even when the sum of their squares overflows.
+    scale = torch.maximum(diff.abs().max(), full.abs().max())
+    if not bool(torch.isfinite(scale)):
+        raise FloatingPointError("Nonfinite half-split matrix")
+    if not bool(scale > 0.0):
+        return None
+    denom = torch.linalg.norm(full / scale)
+    if not bool(denom > 0.0):
+        return None
+    return float((50.0 * torch.linalg.norm(diff / scale) / denom).item())
+
+
+# BEGIN_MICRO_NORM_RETRY
+def _retry_centered_covariance(centered: torch.Tensor) -> torch.Tensor:
+    """Give the unnormalized sum enough headroom for R terms before division."""
+    n = centered.shape[0]
+    scale = math.ldexp(1.0, (n.bit_length() + 1) // 2 + 1)
+    unit = centered / scale
+    return (unit.T @ unit) * (scale * scale / max(n - 1, 1))
+
+
+def _retry_largest_variance(values: torch.Tensor) -> float:
+    n = values.shape[0]
+    scale = math.ldexp(1.0, (n.bit_length() + 1) // 2 + 1)
+    return float((values / scale).var(dim=0, unbiased=True).max().item()) * scale * scale
+
+
+def _retry_sector_norms(point: Dict[str, Any], sector: str, charge: torch.Tensor,
+                        root: torch.Tensor, offset: float = 0.0) -> None:
+    """Retry only nonfinite norm reductions, keeping the original physical offset."""
+    norm, rms = sector + "_norm", sector + "_rms"
+    need_mean = not math.isfinite(point[norm])
+    need_rms = rms in point and not math.isfinite(point[rms])
+    if not (need_mean or need_rms):
+        return
+
+    # The sum of squares can exceed FP64 while the mean and RMS still fit.
+    # Divide both the coefficients and the fixed coordinate by the same power of two.
+    peak = max(float(charge.abs().amax().item()), abs(offset))
+    if not math.isfinite(peak) or peak <= 1.0:
+        return
+    scale = math.ldexp(1.0, math.frexp(peak)[1] - 1)
+    c, b = charge / scale, offset / scale
+    squared = (b * b + 2.0 * b * c.sum(dim=1) + (c @ root).square().sum(dim=1)).clamp_min(0.0)
+    if need_mean:
+        point[norm] = scale * float(squared.sqrt().mean().item())
+    if need_rms:
+        point[rms] = scale * float(squared.mean().sqrt().item())
+
+
+# END_MICRO_NORM_RETRY
 # === BEGIN_AGENT_MICRO_SLOT ===
 def microscopic_batch_step_gpu(
     *,
-    env_idx: int,
-    env_gpu: Dict[str, Any],
-    s_cur: torch.Tensor,
-    F_cur: torch.Tensor,
-    V_cur: torch.Tensor,
-    Mpi_cur: torch.Tensor,
-    Mmu_cur: torch.Tensor,
-    Y_field_cur: Optional[torch.Tensor],
-    Feta_cur: Optional[torch.Tensor],
-    gamma: float,
-    sigma_pi: float,
-    sigma_mu: float,
-    batch_B: int,
-    eta_w: float,
-    eta_pi: float,
-    eta_y: float,
-    eta_f: float,
-    eta_mu_track: float,
-    gen: torch.Generator,
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor], torch.Tensor, torch.Tensor]:
-    device = s_cur.device
+    trace_batch_rms: Optional[torch.Tensor] = None, env_idx,
+    env_gpu,
+    s_cur,
+    F_cur,
+    V_cur,
+    Mpi_cur,
+    Mmu_cur,
+    Y_field_cur,
+    Feta_cur,
+    gamma,
+    sigma_pi,
+    sigma_mu,
+    batch_B,
+    eta_w,
+    eta_pi,
+    eta_y,
+    eta_f,
+    eta_mu_track,
+    gen,
+):
+    device = Mpi_cur.device
     dtype = torch.float64
     R_cnt = int(s_cur.shape[0])
-    S = int(Mpi_cur.shape[1])
-    reset_prob = float(env_gpu["reset"])
-
+    S_loc = S
     q_cur, q_cdf_cur, interest_cur = batched_behavior_laws_gpu(
         env_gpu, Mpi_cur, Mmu_cur, gamma, sigma_pi, sigma_mu
     )
-    if "exact" in (KC_MODE, KA_MODE):
+    Fexact_cur = None
+    if 'exact' in (KC_MODE, KA_MODE):
         Fexact_cur = batched_exact_occupancy_gpu(
             env_gpu, Mpi_cur, gamma, sigma_pi, Mmu_cur=Mmu_cur, q_override=q_cur
         )
-    else:
-        Fexact_cur = None
-
-    if SAMPLING_MODE == "T":
-        s_work = torch.randint(0, S, (R_cnt,), dtype=torch.int64, device=device, generator=gen)
-        if "trace" in (KC_MODE, KA_MODE):
+    if SAMPLING_MODE == 'T':
+        s_work = torch.randint(0, S_loc, (R_cnt,), dtype=torch.int64, device=device, generator=gen)
+        if 'trace' in (KC_MODE, KA_MODE):
             F_work = gather_state_vec_gpu(interest_cur, s_work).clone()
         else:
             F_work = F_cur.clone()
@@ -509,138 +701,118 @@ def microscopic_batch_step_gpu(
         s_work = s_cur.clone()
         F_work = F_cur.clone()
 
-    dC_w = torch.zeros((R_cnt, S), dtype=dtype, device=device)
-    dC_pi = torch.zeros((R_cnt, S), dtype=dtype, device=device)
-    dC_mu = torch.zeros((R_cnt, S), dtype=dtype, device=device)
-    dC_y = torch.zeros((R_cnt, S), dtype=dtype, device=device) if SOLVER_MODE in ("G2", "TC") else None
-    learned_active = "learned" in (KC_MODE, KA_MODE)
-    dC_eta = torch.zeros((R_cnt, S), dtype=dtype, device=device) if learned_active else None
+    dC_w = torch.zeros((R_cnt, S_loc), dtype=dtype, device=device)
+    dC_pi = torch.zeros_like(dC_w)
+    dC_mu = torch.zeros_like(dC_w)
+    dC_y = torch.zeros_like(dC_w) if SOLVER_MODE in ('G2', 'TC') else None
+    dC_eta = torch.zeros_like(dC_w) if ('learned' in (KC_MODE, KA_MODE)) else None
+    reset_prob = float(env_gpu['reset']) if env_idx != 0 else 0.0
+    log_ratio = torch.log(torch.tensor(float(sigma_mu) / float(sigma_pi), dtype=dtype, device=device))
 
-    inv_B = 1.0 / float(batch_B)
+    def _mult(mode, st):
+        if mode == 'unit':
+            return torch.ones((R_cnt,), dtype=dtype, device=device)
+        if mode == 'fixed':
+            return env_gpu['fixed_mult'][st]
+        if mode == 'exact':
+            return Fexact_cur.gather(1, st.unsqueeze(1)).squeeze(1)
+        if mode == 'trace':
+            return F_work
+        if mode == 'learned':
+            return Feta_cur.gather(1, st.unsqueeze(1)).squeeze(1)
+        return torch.ones((R_cnt,), dtype=dtype, device=device)
 
+    if trace_batch_rms is not None:
+        trace_batch_rms.zero_()
     for _b in range(batch_B):
-        if SAMPLING_MODE == "I":
+        if trace_batch_rms is not None:
+            torch.hypot(trace_batch_rms, F_work / math.sqrt(batch_B), out=trace_batch_rms)
+        if SAMPLING_MODE == 'I':
             u_s = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
             s_b = sample_iid_states_gpu(q_cdf_cur, u_s)
         else:
             s_b = s_work
-
         xi = torch.randn((R_cnt,), dtype=dtype, device=device, generator=gen)
         u0 = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
         u1 = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
         u2 = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
 
-        col_s = s_b.unsqueeze(1)
-        m_pi_s = Mpi_cur.gather(1, col_s).squeeze(1)
-        m_mu_s = Mmu_cur.gather(1, col_s).squeeze(1)
-
-        if BEHAVIOR_MODE == "B":
-            eps_mix = 0.25
-            u_mix = torch.rand((R_cnt,), dtype=dtype, device=device, generator=gen)
-            a = torch.where(u_mix >= eps_mix, m_pi_s + sigma_pi * xi, m_mu_s + sigma_mu * xi)
-            p_pi = (1.0 / sigma_pi) * torch.exp(-0.5 * ((a - m_pi_s) / sigma_pi) ** 2)
-            p_mu0 = (1.0 / sigma_mu) * torch.exp(-0.5 * ((a - m_mu_s) / sigma_mu) ** 2)
-            denom = torch.clamp((1.0 - eps_mix) * p_pi + eps_mix * p_mu0, min=1e-30)
-            rho = p_pi / denom
-        else:
-            a = m_mu_s + sigma_mu * xi
-            u_pi = a - m_pi_s
-            log_sigma_ratio = torch.log(torch.tensor(sigma_mu / sigma_pi, dtype=dtype, device=device))
-            log_rho = log_sigma_ratio + 0.5 * (xi * xi - (u_pi * u_pi) / (sigma_pi * sigma_pi))
-            rho = torch.exp(torch.clamp(log_rho, max=80.0))
+        s_idx = s_b.unsqueeze(1)
+        m_pi_s = Mpi_cur.gather(1, s_idx).squeeze(1)
+        m_mu_s = Mmu_cur.gather(1, s_idx).squeeze(1)
+        a = m_mu_s + sigma_mu * xi
+        u_pi = (m_mu_s - m_pi_s) + sigma_mu * xi
+        rho = torch.exp(log_ratio + 0.5 * (xi * xi - (u_pi * u_pi) / (sigma_pi * sigma_pi)))
 
         if env_idx == 0:
-            x_s = env_gpu["states"][s_b]
-            ndtr_a = torch.special.ndtr(a)
-            slope = torch.where(u1 < ndtr_a, torch.full_like(a, 0.8), torch.full_like(a, -0.8))
+            x_s = env_gpu['states'][s_b]
+            slope = torch.where(
+                u1 < torch.special.ndtr(a),
+                torch.full_like(a, 0.8),
+                torch.full_like(a, -0.8),
+            )
             ic = 1.0 - slope
             t_val = 2.0 * u2 / (ic + torch.sqrt(ic * ic + 4.0 * slope * u2))
-            prop = torch.clamp((t_val * float(S)).to(torch.int64), 0, S - 1)
+            prop = torch.clamp((t_val * float(S_loc)).to(torch.int64), 0, S_loc - 1)
             sp_b = torch.where(u0 < 0.75, s_b, prop)
             rwd = torch.exp(-0.5 * (a - x_s) ** 2)
         else:
-            dir_s = env_gpu["direction"][s_b]
-            bias_s = env_gpu["bias"][s_b]
-            speed_s = env_gpu["speed"][s_b]
-            right = u2 < (0.1 + 0.8 * torch.special.ndtr(dir_s * a + bias_s))
-            step_right = torch.where(right, torch.ones_like(s_b), -torch.ones_like(s_b))
-            step_dir = torch.where(u1 < speed_s, step_right, torch.zeros_like(s_b))
-            reset_sp = torch.clamp((u2 * float(S)).to(torch.int64), 0, S - 1)
-            local_sp = torch.clamp(s_b + step_dir, 0, S - 1)
+            direction = env_gpu['direction']
+            bias = env_gpu['bias']
+            speed = env_gpu['speed']
+            rewards = env_gpu['rewards']
+            right = u2 < (0.1 + 0.8 * torch.special.ndtr(direction[s_b] * a + bias[s_b]))
+            dir_val = torch.where(right, torch.ones_like(s_b), -torch.ones_like(s_b))
+            step_dir = torch.where(u1 < speed[s_b], dir_val, torch.zeros_like(s_b))
+            reset_sp = torch.clamp((u2 * float(S_loc)).to(torch.int64), 0, S_loc - 1)
+            local_sp = torch.clamp(s_b + step_dir, 0, S_loc - 1)
             sp_b = torch.where(u0 < reset_prob, reset_sp, local_sp)
-            rwd = env_gpu["rewards"][sp_b]
+            rwd = rewards[sp_b]
 
-        col_sp = sp_b.unsqueeze(1)
-        V_s = V_cur.gather(1, col_s).squeeze(1)
-        V_sp = V_cur.gather(1, col_sp).squeeze(1)
+        V_s = V_cur.gather(1, s_idx).squeeze(1)
+        V_sp = V_cur.gather(1, sp_b.unsqueeze(1)).squeeze(1)
         delta = rwd + gamma * V_sp - V_s
 
-        if KC_MODE == "unit":
-            kc_val = torch.ones((R_cnt,), dtype=dtype, device=device)
-        elif KC_MODE == "fixed":
-            kc_val = env_gpu["fixed_mult"][s_b]
-        elif KC_MODE == "exact":
-            kc_val = Fexact_cur.gather(1, col_s).squeeze(1)
-        elif KC_MODE == "trace":
-            kc_val = F_work
-        elif KC_MODE == "learned":
-            kc_val = Feta_cur.gather(1, col_s).squeeze(1)
-        else:
-            raise ValueError("unknown KC_MODE")
+        kc_val = _mult(KC_MODE, s_b)
+        ka_val = _mult(KA_MODE, s_b)
+        coef_w = eta_w / batch_B
+        coef_pi = eta_pi / batch_B
 
-        if KA_MODE == "unit":
-            ka_val = torch.ones((R_cnt,), dtype=dtype, device=device)
-        elif KA_MODE == "fixed":
-            ka_val = env_gpu["fixed_mult"][s_b]
-        elif KA_MODE == "exact":
-            ka_val = Fexact_cur.gather(1, col_s).squeeze(1)
-        elif KA_MODE == "trace":
-            ka_val = F_work
-        elif KA_MODE == "learned":
-            ka_val = Feta_cur.gather(1, col_s).squeeze(1)
-        else:
-            raise ValueError("unknown KA_MODE")
+        if SOLVER_MODE == 'TD':
+            inc_w = coef_w * kc_val * rho * delta
+            dC_w.scatter_add_(1, s_idx, inc_w.unsqueeze(1))
+        elif SOLVER_MODE == 'G2':
+            y_s = Y_field_cur.gather(1, s_idx).squeeze(1)
+            inc_s = coef_w * kc_val * rho * y_s
+            dC_w.scatter_add_(1, s_idx, inc_s.unsqueeze(1))
+            dC_w.scatter_add_(1, sp_b.unsqueeze(1), (-gamma * inc_s).unsqueeze(1))
+            fy = (eta_y / batch_B) * kc_val * (rho * delta - y_s)
+            dC_y.scatter_add_(1, s_idx, fy.unsqueeze(1))
+        elif SOLVER_MODE == 'TC':
+            inc_w = coef_w * kc_val * rho * delta
+            dC_w.scatter_add_(1, s_idx, inc_w.unsqueeze(1))
+            y_s = Y_field_cur.gather(1, s_idx).squeeze(1)
+            inc_sp = -coef_w * gamma * kc_val * rho * y_s
+            dC_w.scatter_add_(1, sp_b.unsqueeze(1), inc_sp.unsqueeze(1))
+            fy = (eta_y / batch_B) * kc_val * (rho * delta - y_s)
+            dC_y.scatter_add_(1, s_idx, fy.unsqueeze(1))
 
-        if SOLVER_MODE == "TD":
-            val_w = (eta_w * inv_B) * kc_val * rho * delta
-            dC_w.scatter_add_(1, col_s, val_w.unsqueeze(1))
-        elif SOLVER_MODE == "G2":
-            y_s = Y_field_cur.gather(1, col_s).squeeze(1)
-            y_sp = Y_field_cur.gather(1, col_sp).squeeze(1)
-            val_w_s = (eta_w * inv_B) * kc_val * rho * y_s
-            dC_w.scatter_add_(1, col_s, val_w_s.unsqueeze(1))
-            val_w_sp = -gamma * (eta_w * inv_B) * kc_val * rho * y_sp
-            dC_w.scatter_add_(1, col_sp, val_w_sp.unsqueeze(1))
-            fy = (eta_y * inv_B) * (kc_val * rho * delta - y_s)
-            dC_y.scatter_add_(1, col_s, fy.unsqueeze(1))
-        elif SOLVER_MODE == "TC":
-            y_s = Y_field_cur.gather(1, col_s).squeeze(1)
-            val_w_s = (eta_w * inv_B) * kc_val * rho * delta
-            dC_w.scatter_add_(1, col_s, val_w_s.unsqueeze(1))
-            val_w_sp = -(eta_w * inv_B) * gamma * kc_val * rho * y_s
-            dC_w.scatter_add_(1, col_sp, val_w_sp.unsqueeze(1))
-            fy = (eta_y * inv_B) * (kc_val * rho * delta - y_s)
-            dC_y.scatter_add_(1, col_s, fy.unsqueeze(1))
-        else:
-            raise ValueError("unknown SOLVER_MODE")
+        pi_inc = coef_pi * ka_val * rho * delta * (u_pi / (sigma_pi * sigma_pi))
+        pi_inc = torch.where(rho == 0.0, torch.zeros_like(pi_inc), pi_inc)
+        dC_pi.scatter_add_(1, s_idx, pi_inc.unsqueeze(1))
 
-        score = (a - m_pi_s) / (sigma_pi * sigma_pi)
-        val_pi = (eta_pi * inv_B) * ka_val * rho * delta * score
-        dC_pi.scatter_add_(1, col_s, val_pi.unsqueeze(1))
-
-        if learned_active:
+        if 'learned' in (KC_MODE, KA_MODE):
             i_sp = gather_state_vec_gpu(interest_cur, sp_b)
-            f_eta_s = Feta_cur.gather(1, col_s).squeeze(1)
-            f_eta_sp = Feta_cur.gather(1, col_sp).squeeze(1)
-            inc_eta = (eta_f * inv_B) * (i_sp + gamma * rho * f_eta_s - f_eta_sp)
-            dC_eta.scatter_add_(1, col_sp, inc_eta.unsqueeze(1))
+            f_eta_s = Feta_cur.gather(1, s_idx).squeeze(1)
+            f_eta_sp = Feta_cur.gather(1, sp_b.unsqueeze(1)).squeeze(1)
+            f_eta_inc = (eta_f / batch_B) * (i_sp + gamma * rho * f_eta_s - f_eta_sp)
+            dC_eta.scatter_add_(1, sp_b.unsqueeze(1), f_eta_inc.unsqueeze(1))
 
-        if "trace" in (KC_MODE, KA_MODE):
+        if 'trace' in (KC_MODE, KA_MODE):
             F_work = gather_state_vec_gpu(interest_cur, sp_b) + gamma * rho * F_work
-
         s_work = sp_b
 
-    return (dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_work, F_work)
+    return dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_work, F_work
 # === END_AGENT_MICRO_SLOT ===
 
 
@@ -666,6 +838,7 @@ def run_micro_mc_condition(
     table_seed: int = 0,
     device_str: str = "cuda",
     verify_explicit_10k_projection: bool = False,
+    verify_sampled_return: bool = False,
 ) -> Dict[str, Any]:
     t0 = time.monotonic()
     use_cuda = (device_str.startswith("cuda") and torch.cuda.is_available())
@@ -706,6 +879,7 @@ def run_micro_mc_condition(
 
     s_cur = torch.randint(0, S, (R_traj,), dtype=torch.int64, device=device, generator=gen)
     F_cur = env_gpu["interest"][s_cur].clone() if has_trace else torch.ones((R_traj,), dtype=torch.float64, device=device)
+    trace_batch_rms = F_cur.abs()
 
     checkpoint_steps = sorted(list({0, 1, max(1, L_steps // 4), max(1, L_steps // 2), max(1, (3 * L_steps) // 4), L_steps}))
     eval_return_stride = max(1, L_steps // 20)
@@ -713,9 +887,12 @@ def run_micro_mc_condition(
     curve: List[Dict[str, Any]] = []
     checkpoints: Dict[int, Dict[str, Any]] = {}
     empirical_breakdown_t: Optional[int] = None
+    first_split_dominance = None
     numerical_overflow_t: Optional[int] = None
+    failure = None
     last_ret_pi = 0.0
     last_ret_mu = 0.0
+    return_snapshot = None
 
     def _assemble_active_joint() -> torch.Tensor:
         blocks: List[torch.Tensor] = [C_w, C_pi]
@@ -729,9 +906,9 @@ def run_micro_mc_condition(
 
     for n in range(L_steps + 1):
         t_trans = n * batch_B
-        if not (_is_tensor_healthy(C_w) and _is_tensor_healthy(C_pi) and _is_tensor_healthy(C_y) and _is_tensor_healthy(C_eta)):
-            if empirical_breakdown_t is None:
-                empirical_breakdown_t = t_trans
+        failure = _failure({"w": C_w, "theta_pi": C_pi, "theta_mu": C_mu if has_beta else None,
+                            "y": C_y, "eta": C_eta, "trace": F_cur if has_trace else None})
+        if failure:
             numerical_overflow_t = t_trans
             break
 
@@ -740,6 +917,12 @@ def run_micro_mc_condition(
         Mmu_cur = alpha_mu * delta_m + (C_mu @ K_psi)
         Y_field = (C_y @ K_phi) if C_y is not None else None
         Feta_field = (1.0 + C_eta @ K_psi) if C_eta is not None else None
+
+        failure = _failure({"V": V_cur, "m_pi": Mpi_cur, "m_mu": Mmu_cur,
+                            "Y": Y_field, "F_eta": Feta_field})
+        if failure:
+            numerical_overflow_t = t_trans
+            break
 
         w_sq = (C_w @ rt_phi).square().sum(dim=1).clamp_min(0.0)
         pi_sq = (alpha_pi_e0 ** 2 + 2.0 * alpha_pi_e0 * C_pi.sum(dim=1) + (C_pi @ rt_psi).square().sum(dim=1)).clamp_min(0.0)
@@ -759,17 +942,18 @@ def run_micro_mc_condition(
             mu_sq = (b0_cur ** 2 + 2.0 * b0_cur * C_mu.sum(dim=1) + (C_mu @ rt_psi).square().sum(dim=1)).clamp_min(0.0)
             mu_norm = float(mu_sq.sqrt().mean().item())
 
-        return_evaluated = n == 0 or n == L_steps or n % eval_return_stride == 0
+        return_evaluated = n in (0, 1, L_steps) or n % eval_return_stride == 0
         if return_evaluated:
-            last_ret_pi = evaluate_policy_returns_gpu(env_gpu, env_idx, Mpi_cur, sigma_pi, gamma)
+            target_values = _policy_values_gpu(env_gpu, env_idx, Mpi_cur, sigma_pi, RETURN_DISCOUNT)
+            last_ret_pi = float(target_values.mean().item())
             if BEHAVIOR_MODE == "B":
-                last_ret_mu = evaluate_policy_returns_gpu(env_gpu, env_idx, Mpi_cur, sigma_pi, gamma, mixture=True)
+                last_ret_mu = evaluate_policy_returns_gpu(env_gpu, env_idx, Mpi_cur, sigma_pi, RETURN_DISCOUNT, mixture=True)
             elif has_beta or n == 0:
-                last_ret_mu = evaluate_policy_returns_gpu(env_gpu, env_idx, Mmu_cur, sigma_mu, gamma)
+                last_ret_mu = evaluate_policy_returns_gpu(env_gpu, env_idx, Mmu_cur, sigma_mu, RETURN_DISCOUNT)
 
         C_joint = _assemble_active_joint()
         half = R_traj // 2
-        split_cov_pct = 0.0
+        split_cov_pct = None
         if half >= 8 and n > 0:
             c0, c1 = C_joint[:half], C_joint[half : 2 * half]
             d0 = c0 - c0.mean(dim=0, keepdim=True)
@@ -779,11 +963,19 @@ def run_micro_mc_condition(
             diff_phys = rt_blk @ (cov0 - cov1) @ rt_blk
             full_d = C_joint - C_joint.mean(dim=0, keepdim=True)
             full_phys = rt_blk @ ((full_d.T @ full_d) / float(R_traj - 1)) @ rt_blk
-            denom_f = float(torch.linalg.norm(full_phys).item())
-            if denom_f > 1e-30 and math.isfinite(denom_f):
-                split_cov_pct = 100.0 * (0.5 * float(torch.linalg.norm(diff_phys).item())) / denom_f
-            if empirical_breakdown_t is None and (not math.isfinite(split_cov_pct) or split_cov_pct > 50.0):
-                empirical_breakdown_t = t_trans
+            # BEGIN_MICRO_NORM_RETRY
+            if not bool(torch.isfinite(diff_phys).all() & torch.isfinite(full_phys).all()):
+                cov0 = _retry_centered_covariance(d0)
+                cov1 = _retry_centered_covariance(d1)
+                diff_phys = rt_blk @ (cov0 - cov1) @ rt_blk
+                full_phys = rt_blk @ _retry_centered_covariance(full_d) @ rt_blk
+            # END_MICRO_NORM_RETRY
+            try:
+                split_cov_pct = _split_discrepancy(diff_phys, full_phys)
+            except FloatingPointError:
+                failure = {"block": "split_covariance", "reason": "nonfinite_reduction"}
+                numerical_overflow_t = t_trans
+                break
 
         pt: Dict[str, Any] = {
             "n": n,
@@ -797,6 +989,8 @@ def run_micro_mc_condition(
             "return_pi": last_ret_pi if return_evaluated else None,
             "return_mu": last_ret_mu if return_evaluated else None,
             "max_vs": max_vs,
+            "max_gap_var": (float((Mpi_cur - Mmu_cur).var(dim=0, unbiased=True).max().item())
+                            if has_beta and R_traj > 1 else None),
             "half_split_cov_discrepancy_pct": split_cov_pct,
         }
         if has_y and C_y is not None:
@@ -808,18 +1002,44 @@ def run_micro_mc_condition(
             pt["eta_norm"] = float(eta_sq.sqrt().mean().item())
             pt["eta_rms"] = float(eta_sq.mean().sqrt().item())
         if has_exact:
-            f_ex_sub = batched_exact_occupancy_gpu(
-                env_gpu, Mpi_cur[: min(R_traj, 256)], gamma, sigma_pi, Mmu_cur=Mmu_cur[: min(R_traj, 256)]
-            )
-            pt["exact_norm"] = float(torch.linalg.norm(f_ex_sub, dim=1).mean().item())
+            f_ex = batched_exact_occupancy_gpu(env_gpu, Mpi_cur, gamma, sigma_pi, Mmu_cur=Mmu_cur)
+            pt["exact_norm"] = float(torch.linalg.norm(f_ex, dim=1).mean().item())
         if has_trace:
-            if _is_tensor_healthy(F_cur):
-                pt["trace_norm"] = float(F_cur.abs().mean().item())
-                pt["trace_rms"] = float(F_cur.square().mean().sqrt().item())
+            # F_obs remains the terminal value used by the particle functional.
+            pt["terminal_trace_norm"] = float(F_cur.abs().mean().item())
+            pt["trace_norm"] = float((trace_batch_rms.mean()).item())
+            for trace_key, trace_values in (("terminal_trace_rms", F_cur), ("trace_rms", trace_batch_rms)):
+                trace_scale = trace_values.abs().amax().clamp_min(1e-300)
+                trace_unit = trace_values / trace_scale
+                pt[trace_key] = float((trace_scale * (trace_unit.square().mean()).sqrt()).item())
+        invalid = next((key for key, value in pt.items()
+                        if isinstance(value, float) and not math.isfinite(value)), None)
+        # BEGIN_MICRO_NORM_RETRY
+        if invalid is not None:
+            _retry_sector_norms(pt, "w", C_w, rt_phi)
+            _retry_sector_norms(pt, "theta", C_pi, rt_psi, alpha_pi_e0)
+            if BEHAVIOR_MODE == "B":
+                _retry_sector_norms(pt, "mu", c_mix, rt_psi, b0_mix)
             else:
-                pt["trace_norm"] = float("nan")
-                pt["trace_rms"] = float("nan")
-        curve.append(pt)
+                _retry_sector_norms(pt, "mu", C_mu, rt_psi, b0_cur)
+            if has_y and C_y is not None:
+                _retry_sector_norms(pt, "y", C_y, rt_phi)
+            if has_eta and C_eta is not None:
+                _retry_sector_norms(pt, "eta", C_eta, rt_psi, 1.0)
+            if has_trace and SAMPLING_MODE != "T":
+                # Continuing traces use the scalar norm of F. T records its incoming and terminal RMS separately.
+                _retry_sector_norms(pt, "trace", F_cur.reshape(-1, 1), F_cur.new_ones((1, 1)))
+            if not math.isfinite(pt["max_vs"]):
+                pt["max_vs"] = _retry_largest_variance(Mpi_cur)
+            if has_beta and not math.isfinite(pt["max_gap_var"]):
+                pt["max_gap_var"] = _retry_largest_variance(Mpi_cur - Mmu_cur)
+            invalid = next((key for key, value in pt.items()
+                            if isinstance(value, float) and not math.isfinite(value)), None)
+        # END_MICRO_NORM_RETRY
+        if invalid is not None:
+            failure = {"block": invalid, "reason": "nonfinite_reduction"}
+            numerical_overflow_t = t_trans
+            break
 
         if n in checkpoint_steps:
             cbar_t = C_joint.mean(dim=0)
@@ -827,6 +1047,16 @@ def run_micro_mc_condition(
             Vc_t = (dC.T @ dC) / float(max(R_traj - 1, 1))
             ubar_t = K_blk @ cbar_t
             Vu_t = K_blk @ Vc_t @ K_blk
+            # BEGIN_MICRO_NORM_RETRY
+            if not bool(torch.isfinite(Vc_t).all()):
+                Vc_t = _retry_centered_covariance(dC)
+                Vu_t = K_blk @ Vc_t @ K_blk
+            # END_MICRO_NORM_RETRY
+            if not bool(torch.isfinite(Vc_t).all() & torch.isfinite(Vu_t).all()
+                        & torch.isfinite(cbar_t).all() & torch.isfinite(ubar_t).all()):
+                failure = {"block": "checkpoint", "reason": "nonfinite_reduction"}
+                numerical_overflow_t = t_trans
+                break
             checkpoints[n] = {
                 "cbar": cbar_t.detach().cpu(),
                 "Vc": Vc_t.detach().cpu(),
@@ -835,9 +1065,15 @@ def run_micro_mc_condition(
                 "sector_names": sec_names,
                 "sector_gram_roles": sec_roles,
             }
-            if BEHAVIOR_MODE == "D":
+            if has_beta:
                 checkpoints[n].update(alpha_pi_e0=float(alpha_pi_e0), alpha_mu=float(alpha_mu))
 
+        curve.append(pt)
+        if empirical_breakdown_t is None and split_cov_pct is not None and split_cov_pct > 50.0:
+            empirical_breakdown_t = t_trans
+            first_split_dominance = _split_dominance(full_d, rt_blk, sec_names, n, t_trans)
+        if verify_sampled_return and return_evaluated:
+            return_snapshot = (Mpi_cur, target_values, n, t_trans)
         if n < L_steps:
             dC_w, dC_pi, dC_mu, dC_y, dC_eta, s_cur, F_cur = microscopic_batch_step_gpu(
                 env_idx=env_idx,
@@ -858,7 +1094,7 @@ def run_micro_mc_condition(
                 eta_y=eta_y,
                 eta_f=eta_f,
                 eta_mu_track=eta_mu_track,
-                gen=gen,
+                trace_batch_rms=trace_batch_rms, gen=gen,
             )
             # Both deterministic updates read the same pre-batch pair.
             C_pi_old = C_pi
@@ -886,19 +1122,41 @@ def run_micro_mc_condition(
             if C_eta is not None and dC_eta is not None:
                 C_eta.add_(dC_eta)
 
+    sampled_return = None
+    if return_snapshot is not None:
+        policy, values, snap_n, snap_t = return_snapshot
+        sampled_return = _sampled_return_check(env_gpu, policy, sigma_pi, values,
+                                               seed + 2000003, snap_n, snap_t)
     explicit_span_residual = None
-    if verify_explicit_10k_projection and len(curve) > 0 and _is_tensor_healthy(C_w):
-        W_explicit = C_w @ Phi_t
-        V_from_W = W_explicit @ Phi_t.T
-        V_from_K = C_w @ K_phi
-        explicit_span_residual = float((V_from_W - V_from_K).abs().max().item())
+    if verify_explicit_10k_projection and curve and failure is None:
+        # Explicit N-dimensional projections in trajectory chunks.
+        explicit_span_residual = max(
+            float((((c @ Phi_t) @ Phi_t.T) - c @ K_phi).abs().max().item())
+            for c in C_w.split(256)
+        )
 
     K_phi_cpu = K_phi.detach().cpu()
     K_psi_cpu = K_psi.detach().cpu()
     K_blk_cpu = K_blk.detach().cpu()
+    if not checkpoints:
+        raise FloatingPointError(f"Invalid initial configuration: {failure}")
     cbar_fin = checkpoints[max(checkpoints.keys())]["cbar"]
     fin_norm2 = float((cbar_fin @ K_blk_cpu @ cbar_fin).item())
-    fin_norm = math.sqrt(max(0.0, fin_norm2)) if math.isfinite(fin_norm2) else 0.0
+    fin_scale = 1.0
+    # BEGIN_MICRO_NORM_RETRY
+    if not math.isfinite(fin_norm2):
+        # A common large displacement cancels in the covariance. Its mean
+        # can still have a finite norm whose square is outside FP64.
+        peak = float(cbar_fin.abs().amax().item())
+        fin_scale = math.ldexp(1.0, math.frexp(peak)[1] - 1)
+        unit = cbar_fin / fin_scale
+        fin_norm2 = float((unit @ K_blk_cpu @ unit).item())
+    # END_MICRO_NORM_RETRY
+    if not math.isfinite(fin_norm2):
+        raise FloatingPointError("Nonfinite final charge mean norm")
+    fin_norm = fin_scale * math.sqrt(max(0.0, fin_norm2))
+    if not math.isfinite(fin_norm):
+        raise FloatingPointError("Nonfinite final charge mean norm")
 
     return {
         "config_id": CONFIG_ID,
@@ -919,7 +1177,11 @@ def run_micro_mc_condition(
         "K_psi": K_psi_cpu,
         "final_cbar_norm": fin_norm,
         "empirical_breakdown_t": empirical_breakdown_t,
+        "first_split_dominance": first_split_dominance,
         "numerical_overflow_t": numerical_overflow_t,
+        "failure": failure,
+        "return_protocol": "J1000_uniform_gamma_0.995",
+        "sampled_target_return": sampled_return,
         "explicit_10k_span_residual": explicit_span_residual,
         "elapsed_sec": round(time.monotonic() - t0, 4),
     }

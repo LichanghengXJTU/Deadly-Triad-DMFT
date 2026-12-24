@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "eba8161aefb6249863557d45136011a9a7c77a4b51f6c2ecbee2f23885391161",
+  "review": {
+    "config_id": "V0215",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "I checked the active roles (K_phi, K_psi, K_psi), the four-environment transition and successor-reward kernels, TD signs and unit multipliers, the rho^2-tilted same-action/reward/successor moments and mixed critic-actor moment, the synchronous D-tracking map, carried final states, and the gap-pole variance using both policy cross-blocks."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "Take E3+ or E3- (has_zero_atom=true) and a transition to a successor with reward zero. With a nonconstant critic field the marked residual is still Delta = 0 + gamma*V(s') - V(s) != 0, so the critic and actor forces rho*Delta and rho*Delta*(a-m_pi)/sigma_pi^2 are nonzero. With low_only=true and B>1 this guard omits their carried-parameter/force cross terms, whereas the B=1 zero_only path integrates all forces and masks only the endpoint by zero_mask. Thus the low-only second moments omit nonzero TD bootstrap forces on zero-reward successors.",
+        "correction": "Remove the low_only-and-has_zero_atom suppression of the force block and apply zero_mask only to the successor axis of the force terms, so zero-reward transitions retain their nonzero TD force contributions as in the B=1 path."
+      }
+    ]
+  }
+}

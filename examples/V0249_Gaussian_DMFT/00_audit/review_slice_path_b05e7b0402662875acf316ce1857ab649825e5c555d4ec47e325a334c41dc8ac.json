@@ -1,0 +1,38 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "b05e7b0402662875acf316ce1857ab649825e5c555d4ec47e325a334c41dc8ac",
+  "review": {
+    "config_id": "V0249",
+    "checks": [
+      {
+        "unit": "Step01",
+        "checked": "Checked the four active sectors, bias recursions, q_mu versus finite-horizon nu, independent T-reset bridges, terminal state and source counts, L response pairs, Z[0]=1, the rho exponent split, and both declared normalization identities; the proof statements are consistent, while the active kernel omits the proposed policy offsets."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked c_w, c_pi and c_eta, the Fw, Fpi and Feta forces, the Delta/tau/f_eta constraints, synchronous actor/behavior updates, the WLS residuals, and the Coq/Lean equalities; the active kernel returns f_eta without its required baseline."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Fourier split, signs and coefficients of the Delta, tau and separate current/successor f_eta constraints, one 2*pi factor per variable, terminal successor inclusion, and the Coq/Lean join proof; the displayed conversion is algebraically consistent."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step01",
+        "file": "train_kernels.cu",
+        "excerpt": "z.pi[j]=p; z.behavior[j]=behavior>=2?b:.3;",
+        "contradiction": "Step01 requires m_pi,n(s)=b_pi,n+theta_pi^T psi(s)/sqrt(M) and m_mu,n(s)=b_mu,n+theta_mu^T psi(s)/sqrt(M), with b_pi,0=0, b_mu,0=.3, b_pi,1=.0015, b_mu,1=.27, and with no actor-score force on the biases. This assignment uses only the dot products p and b. If the initial .3 in beta_0 is used as an intercept, it is instead part of the vector updated by theta_mu <- theta_mu+eta_mu(theta_pi-theta_mu) and actor updates; if it is not, the constant .3 offset is absent. For example, with the first feature equal to one and a nonzero actor score in the first round, theta_0 receives actor force although the bias update is required to remain only (1-eta_pi*lambda)b_pi+eta_pi*lambda*b_mu.",
+        "correction": "Maintain explicit scalars b_pi and b_mu, initialized to 0 and .3, update them by b_pi^+=(1-eta_pi*lambda)b_pi+eta_pi*lambda*b_mu and b_mu^+=eta_mu*b_pi+(1-eta_mu)*b_mu, and add b_pi and b_mu to z.pi and z.behavior; do not subject either scalar to the actor or behavior vector force."
+      },
+      {
+        "unit": "Step02",
+        "file": "train_kernels.cu",
+        "excerpt": "z.f[j]=f;",
+        "contradiction": "Step01 and Step02 define f_eta,n(s)=1+eta_n^T psi(s)/sqrt(M), and Fpi and Feta both use that value. Here f is accumulated from zero and assigned directly, while multiplier type 4 returns z.f[s] without adding one. Thus the kernel value is identically the required f_eta minus one. For every state it replaces ka=f_eta(s) by f_eta(s)-1, and its Feta scalar becomes i+gamma*rho*(f_cur-1)-(f_next-1)=i+gamma*rho*f_cur-f_next+1-gamma*rho instead of i+gamma*rho*f_cur-f_next.",
+        "correction": "Set z.f[j]=1.0+f (and retain the initialization to one), so z.f stores f_eta and both multiplier type 4 and the learned eta weight use the required baseline-one field."
+      }
+    ]
+  }
+}

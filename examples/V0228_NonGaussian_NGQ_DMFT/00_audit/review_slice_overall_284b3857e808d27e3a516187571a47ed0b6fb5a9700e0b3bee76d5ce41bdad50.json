@@ -1,0 +1,132 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "284b3857e808d27e3a516187571a47ed0b6fb5a9700e0b3bee76d5ce41bdad50",
+  "review": {
+    "config_id": "V0228",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked f*=dπ/q, pre-update Δ=r+γw·φ′/√N−w·φ/√N, ρ, and the B√N scaling; M1 matches the exact TD critic operator."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the target vector update uses pre-update FρΔRψ/(B√Mσπ²) and proximal pull from old θμ; the bias bπ is a separately tracked deterministic offset without its own score block in the stated operator, so its proximal-only update is consistent."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked θμ and bμ both move from old values toward the old target pair at the behavior tracking rate, with no per-sample behavior force."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked F_{n,b+1}=i_n(s′)+γρF, single initialization F_{0,1}=i_0(s0), and terminal carry F_{n+1,1}=F_{n,B+1}."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked one shared action-successor draw, reward, continuing successor, and pre-update critic value in Δ."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked both Gaussian means b+θᵀψ/√M, τ=mμ−mπ, R=a−mπ, and use of pre-update parameters."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the Gaussian ratio prefactor σμ/σπ and exponent −R²/(2σπ²)+(R−τ)²/(2σμ²), with the pure D tracking branch."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked i=(1−γ)p0/q with p0=1/128, the marginalized behavior kernel, uniform initial state, and continuing state carry."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked Gaussian policy laws, marginal and state recursions, normalization of dπ and i, f*=dπ/q, pre-update recomputation, and Z[0]=1."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked force factorization, τ/Δ/F delta signs, batch sums, synchronous parameter maps, and boundary carry; the reported active-M kernel initialization loses the required carry."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked Fourier measure dimensions N+2M and three per sample, kinetic signs, Jφ/Jφ′/Jψ projections, update constraints, and terminal carries."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked base/residual kernel split, Gaussian characteristic contraction, fixed F in Jψ, Q factors and signs, and explicit non-identification of ξ with the finite feature table."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked signed α and β entries, C-block orientation, global transpose symmetry, state supports, and distinction between batch Q moments and diagonal Q."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked Λ_H, Λ_U, and Λ_Q elimination with B factors; H=h, U=u, and BQ=ΣCββ leaves exactly −1/2ΣQ and matches the trajectory expression."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked causal supports m≤n and m>n, zero-source moments, multiplier projections, and Gram/kernel charge reconstruction modulo K."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked weighted transport, conditional 2×2 Gaussian completion, synchronous L mixing, state and trace carry, both covariance cross terms, and last-state mass conservation."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked d and h squares, the 9/32 identity, blowup for d≤0, M2(τ) and its bound, density scaling, and divergence for h≤0."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked q, d, f*, and i derivatives, path law, Δz, weighted mean and covariance with both cross terms, and terminal-state indicator regrouping."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked separation of Q particles from R quantile level, normalized positive-part weights, Bessel denominator, P=NVc, block Gram projections, Frobenius identity, and the piecewise T_max including +∞."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the two eleven-step chains align with the synchronous old-state updates, sector covariance blocks, state/trace carry, and Gram projections; no algebraic conflict was found."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported active TD/exact/trace path uses pre-update fields, synchronous sector pairs, sector order w/π/μ, equal transport weights, and Bessel checkpoint covariance; no additional contradiction beyond the Step02 trace finding was reproduced."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported NGQ/M/D path keeps q and f* frozen per batch, uses tracked behavior D rather than a mixture, carries successor and trace, separates Q particles from R weights, and uses the K-block covariance."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the reported 104-cell suite and override structure; the runner's infinite-horizon rejection and premature checkpoint/Mellin evaluation produce the recorded grid findings."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step02",
+        "file": "train_kernels.cu",
+        "excerpt": "double follow=traced?z.interest[s]:0.;",
+        "contradiction": "In the active M branch with tracing enabled, each outer batch initializes follow from the current state's interest instead of the preceding terminal trace. With nonzero γρF and differing interest, F_{n,1}=i_n(s_{n,1}) replaces the required F_{n,1}=F_{n-1,B+1}, violating F_{n+1,1}=F_{n,B+1} and changing the actor force.",
+        "correction": "Keep a persistent per-path trace carry, initialize it from i_0(s) only at trajectory start, start each later batch from that saved carry, and save the terminal F back after each batch."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if t_max is not None and (not math.isfinite(t_max) or t_max < 0):",
+        "contradiction": "Substituting t_max=+∞, the Step11 value for h>0 and m2<1, makes not math.isfinite(t_max) true and raises Invalid theoretical horizon before any comparison window is formed.",
+        "correction": "Reject only NaN or negative values, allow positive infinity, and add a theoretical-horizon bound only when t_max is smaller than the candidate horizon."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With curve_cap_t=0, a shared checkpoint n=1 with nonfinite charge or covariance is passed to _checkpoint_metrics before in-window filtering; normalization raises there, so the empty valid window and NUMERICAL_FAILURE/HALF_SPLIT diagnosis cannot be returned.",
+        "correction": "Evaluate checkpoint diagnostics only in-window up to curve_cap_t, and guard or skip nonfinite out-of-window points needed for full-horizon summaries."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "raise FloatingPointError(\"Invalid Mellin second moment\")",
+        "contradiction": "If macro numerical_overflow_t=10 and the curve contains tracked_log_m2=NaN at t=10, scanning the full curve reaches this raise before the recorded overflow cutoff and window classification can be applied, preventing NUMERICAL_FAILURE classification.",
+        "correction": "Stop or skip the Mellin scan at or beyond the recorded numerical-overflow cutoff, while retaining the invalid-value error for a NaN strictly before any recorded failure."
+      }
+    ]
+  }
+}

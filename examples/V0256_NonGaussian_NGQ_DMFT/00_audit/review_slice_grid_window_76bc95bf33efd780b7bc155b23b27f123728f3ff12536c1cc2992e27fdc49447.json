@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "76bc95bf33efd780b7bc155b23b27f123728f3ff12536c1cc2992e27fdc49447",
+  "review": {
+    "config_id": "V0256",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated batch-versus-transition window cutoffs, checkpoint norms and denominators, plot/summary selection, nonfinite handling, and the separate theoretical-pole and empirical-failure criteria; the isolated finite-value overflow below is dropped from the aggregate maximum."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))",
+        "contradiction": "Take one valid norm pair (micro, macro) = (0.0, 1e308). Then peak_ref = 0 and eps_scale = 0.1, so lo_n = 0 and hi_n = 1e308, and (hi_n + eps_scale)/(lo_n + eps_scale) overflows to inf even though both observations are finite. Consequently norm_order_ratio becomes inf; _maxv later discards it via math.isfinite, and _clean_for_json turns it into null, so an isolated finite discrepancy is silently lost from the reported global and C2 maxima. This differs from _relative_pct, which raises FloatingPointError when a finite ratio exceeds FP64 range.",
+        "correction": "Compute the ratio into a temporary value and raise FloatingPointError if it is nonfinite before updating norm_order_ratio, matching _relative_pct's overflow policy."
+      }
+    ]
+  }
+}

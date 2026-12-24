@@ -1,29 +1,97 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier
+  Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST
+  Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
+Lemma Step03_join : forall (l k f x y z:R),
+  l=k+f -> x=y+z -> l+x=(k+y)+(f+z).
+Proof. intros l k f x y z a b. rewrite a,b. ring. Qed.
+
+Lemma Step03_addKin : forall (l k f x y:R),
+  l=k+f -> x=y -> l+x=(k+y)+f.
+Proof. intros l k f x y a b. rewrite a,b. ring. Qed.
+
+Lemma Step03_splitSum : forall (d:nat) (x y z:Vec),
+  (forall i, (i < d)%nat -> x i = y i + z i) -> sumN d x = sumN d y + sumN d z.
+Proof. intros d x y z h. rewrite <- sumN_plus. apply sumN_ext. exact h. Qed.
+
+(* V0260 / D / T, critic learned, actor unit. Indices n and b start at zero. *)
+(* Take the coefficient of the common Fourier factor. External sources including the terminal term are separate. *)
+(* The learned update uses the successor feature. Its independent local field constraints are collected below. *)
 Theorem v0260_step03_multi_iteration_fourier_split :
-  forall (L N M D4 B : nat) (gamma b_mu b_aux4 cw cpi cmu c4 : R)
-         (phi psi feat4 : nat -> nat -> Vec) (w_R : Vec)
-         (X_path Xhat_path J_path : nat -> Param4) (aux_path : nat -> AuxFieldsB)
-         (F4_path fl4_path fhat4_path : nat -> nat -> R)
-         (s_of s_next_of s4_of : nat -> nat -> nat),
-  sumN L (fun n =>
-    S_fourier_4sec_step_LHS N M D4 B gamma b_mu b_aux4 cw cpi cmu c4
-      (phi n) (psi n) (feat4 n) w_R
-      (X_path n) (X_path (S n)) (Xhat_path n) (J_path n)
-      (aux_path n) (F4_path n) (fl4_path n) (fhat4_path n)
-      (s_of n) (s_next_of n) (s4_of n)) =
-  sumN L (fun n =>
-    S_kin_4sec_step N M D4 B b_mu b_aux4
-      (X_path n) (X_path (S n)) (Xhat_path n) (J_path n)
-      (aux_path n) (fl4_path n) (fhat4_path n)) +
-  sumN L (fun n =>
-    S_feature_4sec_step N M D4 B gamma cw cpi cmu c4
-      (phi n) (psi n) (feat4 n) w_R
-      (X_path n) (Xhat_path n) (aux_path n) (F4_path n) (fhat4_path n)
-      (s_of n) (s_next_of n) (s4_of n)).
+  forall (L N M B : nat)
+    (gamma sigPi etaW etaPi etaMu lam etaF : R)
+    (X Xhat : nat -> Param4)
+    (phi psi : nat -> nat -> Vec)
+    (cur nxt : nat -> nat -> nat)
+    (bPi bMu : Vec)
+    (sampleReward deltaVal tauVal rho rAct delHat tauHat : Mat)
+    (interest : Mat)
+    (action rHat : Mat)
+    (nodeF nodeHat : Mat),
+    let cw := etaW / ((INR B) * sqrt (INR N)) in
+    let cpi := etaPi / ((INR B) * sqrt (INR M)) in
+    let ceta := etaF / ((INR B) * sqrt (INR M)) in
+    let invM := 1 / sqrt (INR M) in
+    let fCur := fun (n b : nat) => nodeF n b in
+    let fNxt := fun (n b : nat) => nodeF n (S b) in
+    let aux := fun (n : nat) => (
+      mkAuxB (deltaVal n)
+      (tauVal n)
+      (delHat n)
+      (tauHat n)
+      (fun b => fCur n b * rho n b * deltaVal n b)
+      (fun b => 1 * rho n b * deltaVal n b * rAct n b / (sigPi ^ 2))
+      (fun _ => 0)) in
+    let etaForce := fun (n b : nat) => interest n (nxt n b) + gamma * rho n b * fCur n b - fNxt n b in
+    let zeroHat := fun (_ _ : nat) => (0 : R) in
+    (sumN L (fun n => S_fourier_4sec_step_LHS N M M B gamma 0 1 cw cpi 0 ceta
+       (phi n) (psi n) (psi n) (fun _ => 0) (X n) (X (S n)) (Xhat n) (zero_sources4 n) (aux n)
+       (etaForce n) (fNxt n) (zeroHat n) (cur n) (nxt n) (nxt n))
+    + sumN L (fun n => sumN M (fun j =>
+        -((p4_pi (Xhat n)) j * (etaPi * lam * ((p4_mu (X n)) j - (p4_pi (X n)) j)))
+        - (p4_mu (Xhat n)) j * (etaMu * ((p4_pi (X n)) j - (p4_mu (X n)) j))))
+    + sumN L (fun n => sumN B (fun b =>
+        -(delHat n b * sampleReward n b) - tauHat n b * (bMu n - bPi n)))
+    + sumN L (fun n => sumN B (fun b =>
+        rHat n b * (rAct n b - action n b + bPi n + invM * dot M (p4_pi (X n)) (psi n (cur n b)))))
+    + sumN L (fun n => sumN (S B) (fun b =>
+        nodeHat n b * (nodeF n b - 1 - invM * dot M (p4_aux (X n)) (psi n (match b with O => cur n O | S a => nxt n a end)))))) =
+    (sumN L (fun n => S_kin_4sec_step N M M B 0 1 (X n) (X (S n)) (Xhat n) (zero_sources4 n) (aux n) (fNxt n) (zeroHat n))
+    + sumN L (fun n => sumN M (fun j =>
+        etaPi * lam * (p4_pi (Xhat n)) j * ((p4_pi (X n)) j - (p4_mu (X n)) j)
+        + etaMu * (p4_mu (Xhat n)) j * ((p4_mu (X n)) j - (p4_pi (X n)) j)))
+    + sumN L (fun n => sumN B (fun b =>
+        tauHat n b * bPi n - tauHat n b * bMu n - sampleReward n b * delHat n b))
+    + sumN L (fun n => sumN B (fun b =>
+        rHat n b * (rAct n b - action n b + bPi n)))
+    + sumN L (fun n => sumN (S B) (fun b =>
+        nodeHat n b * (nodeF n b - 1)))) +
+    (sumN L (fun n => S_feature_4sec_step N M M B gamma cw cpi 0 ceta
+       (phi n) (psi n) (psi n) (fun _ => 0) (X n) (Xhat n) (aux n)
+       (etaForce n) (zeroHat n) (cur n) (nxt n) (nxt n))
+    + sumN L (fun n => sumN B (fun b =>
+        invM * rHat n b * dot M (p4_pi (X n)) (psi n (cur n b))))
+    + sumN L (fun n => sumN (S B) (fun b =>
+        -(invM * nodeHat n b * dot M (p4_aux (X n)) (psi n (match b with O => cur n O | S a => nxt n a end)))))).
 Proof.
-  intros.
-  apply eq41_multi_iteration_fourier_4sec_split.
+  intros. cbv zeta.
+  apply Step03_join.
+  apply Step03_join.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  - apply eq41_multi_iteration_fourier_4sec_split.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros j hi.
+    ring.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros b hi.
+    ring.
+  - apply Step03_splitSum. intros n hn.
+    apply Step03_splitSum. intros b hi.
+    ring.
+  - apply Step03_splitSum. intros n hn.
+    apply Step03_splitSum. intros b hi.
+    ring.
 Qed.

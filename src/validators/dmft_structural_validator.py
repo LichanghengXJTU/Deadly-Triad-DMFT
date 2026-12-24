@@ -25,6 +25,7 @@ import re
 from typing import Dict, List, Tuple
 
 from core.config_catalog import RLConfigSpec
+from validators.operator_alignment import audit_text, audit_transition
 
 
 def _has_any(text: str, patterns: List[str]) -> bool:
@@ -180,10 +181,13 @@ class DMFTStructuralValidator:
             if eid not in by_id or "=" not in by_id[eid]:
                 return False, f"Missing or non-equation `{eid}` (every microscopic equation must contain `=`)."
 
+        issues = audit_text(spec, "Micro", "\n\n".join(by_id.values()))
+        if issues:
+            return False, " | ".join(issues)
         m1 = by_id["M1"]
         m2 = by_id["M2"]
         m3 = by_id["M3"]
-        all_tex = "\n".join(by_id.values())
+        all_tex = "\n\n".join(by_id.values())
 
         # 1. Core parameter updates M1, M2, M3 & dimensional locks
         if not _has_any(m1, [r"w_\{?n\+1\}?"]):
@@ -393,6 +397,10 @@ class DMFTStructuralValidator:
         derivation_notes: str = "",
     ) -> Tuple[bool, str]:
         ltx = conclusion_latex.strip()
+        issues = audit_text(spec, step_code, ltx)
+        issues.extend(audit_transition(spec, step_code, prev_step_latex, ltx))
+        if issues:
+            return False, " | ".join(issues)
         if len(ltx) < 110:
             return False, f"[{step_code}] `conclusion_latex` is suspiciously short ({len(ltx)} chars < 110); write out the complete derived equations without evasion."
         eq_count = ltx.count("=")
@@ -688,32 +696,15 @@ class DMFTStructuralValidator:
                 )
 
             # 2. Explicit Dual Core Equation #2: Microscopic Noise Covariance Matrix Evolution Equation
-            if not _has_any(
-                ltx,
-                [
-                    r"P_\{?n\+1\}?\^\{\\mathrm\{macro\}\}",
-                    r"P_\{?n\+1\}?",
-                ],
-            ) or not _has_any(
-                ltx,
-                [
-                    r"A_\{?n\}?",
-                    r"A_\{\\mathrm\{dyn\},\s*n\}",
-                ],
-            ) or not _has_any(
-                ltx,
-                [
-                    r"\\Sigma_\{n,\s*\\mathrm\{step\}\}",
-                    r"\\Sigma_\{\\mathrm\{step\},\s*n\}",
-                    r"Q_\{?n\}?\^\{\(1\)\}",
-                ],
-            ):
-                return (
-                    False,
-                    f"[{step_code}] Final Dual Core Equation #2 missing: MUST explicitly state `(II) Microscopic Noise Covariance Matrix Evolution Equation` "
-                    "`P_{n+1}^{\\mathrm{macro}} = (I + A_n) P_n^{\\mathrm{macro}} (I + A_n)^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` "
-                    "with explicit `A_n` and `\\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}`!",
-                )
+            if not _has_any(ltx, [r"P_\{?n\+1\}?"]):
+                return False, f"[{step_code}] Missing covariance P at n+1."
+            if is_gaussian:
+                if (not _has_any(ltx, [r"A_\{?n\}?", r"A_\{\\mathrm\{dyn\},\s*n\}"]) or
+                        not _has_any(ltx, [r"\\Sigma_\{n,\s*\\mathrm\{step\}\}",
+                                           r"\\Sigma_\{\\mathrm\{step\},\s*n\}", r"Q_\{?n\}?\^\{\(1\)\}"])):
+                    return False, f"[{step_code}] Missing Gaussian response or step covariance."
+            elif not re.search(r"M_\{n\+1\}", ltx):
+                return False, f"[{step_code}] Bind P to the propagated weighted covariance M at n+1."
 
             # 3. Explicit visual labels for the Two Core Equations
             if not (
@@ -786,7 +777,7 @@ class DMFTStructuralValidator:
                         return (
                             False,
                             f"[{step_code}] Config {spec.config_id} has dynamic Behavior `{spec.behavior}` on Gaussian Route; Step 10 MUST explicitly include "
-                            "the Stein linear-response Jacobian derivatives of the dynamic behavior law (`\\partial P_{\\mu_n} / \\partial m_{\\pi,n}` and `\\partial q_{\\mu_n} / \\partial m_{\\pi,n}`) inside `A_n`!",
+                            "the derivative with respect to the behavior field (target field for mixture B) inside `A_n`!",
                         )
 
             # 8. Active Multi-Sector Completeness & High-Dimensional Gram-Frobenius Isometry
@@ -808,7 +799,7 @@ class DMFTStructuralValidator:
 
             # 9. Route-specific checks (Gaussian Step 10 vs NGQ Step 11)
             if is_gaussian:
-                if not _has_any(ltx, [r"\\frac\{1\}\{B\}", r"B\^\{-1\}", r"1/B"]):
+                if spec.sampling == "I" and not _has_any(ltx, [r"\\frac\{1\}\{B\}", r"B\^\{-1\}", r"1/B"]):
                     return (
                         False,
                         f"[{step_code}] Formal Batch-B Scaling Check failed: Gaussian Step 10 must include `\\frac{{1}}{{B}}` innovation scaling!",

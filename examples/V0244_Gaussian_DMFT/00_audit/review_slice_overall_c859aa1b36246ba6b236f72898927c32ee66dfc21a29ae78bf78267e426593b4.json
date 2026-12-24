@@ -1,0 +1,124 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "c859aa1b36246ba6b236f72898927c32ee66dfc21a29ae78bf78267e426593b4",
+  "review": {
+    "config_id": "V0244",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Reconstructed the TD critic force from Delta=r+gamma V(s')-V(s), checked the rho Delta phi source with no successor critic term, the B-average, and the synchronous update using round-start w."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor force rho Delta R/sigma_pi^2 times the learned multiplier, the pull using old theta_pi and theta_mu, and the bias update; separating or combining the bias and constant-feature coordinate does not change the projected policy mean."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D as pure tracking theta_mu<-theta_pi and b_mu<-b_pi rather than a mixture, synchronously from old state, with initial behavior offset 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the interest source (1-gamma)p0/q, source and successor multiplier timing, and old-eta force. The leading 1 can be absorbed into the constant deterministic feature in the Step04 kernel, so it is a shift of eta rather than a separate active multiplier."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the TD residual signs, gamma=.995, source and successor feature indices, p0 start, and within-batch successor chaining; the outer T batch resets to a fresh p0 state."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the offset policy means, tau=m_mu-m_pi, R=tau+sigma_mu xi, and the behavior-D action draw; all definitions agree."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the pure-D importance ratio pi/mu, prefactor sigma_mu/sigma_pi, and exponent signs with R and R-tau; no mixture terms occur."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked sector dimensions N,M,M,M, S=128, uniform p0, stationary q, bridge normalization, old-state force definitions, batch-reset measure, and the MSRJD normalization identities."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked local delta signs, batch and square-root scalings, L-matrix updates, zero behavior-sector force, field-delta normalization, and the trajectory path measure."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the phi and psi current signs, source versus successor feature indices, f and tau constraints, integrated local field measure, and S_all decomposition."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the Gaussian kernel closure, symmetric visit-pair factor 2, repeated-state sums across batches, Q_z, S_GA with +iQ_z/2, and the characteristic-function equality within the stated moment closure."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked k_c=1, k_a=f_eta, the force ell entries, cancellation of B and Q_path in the H,U,D expansion, and separation of same-sample products from path contractions."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked that S_pair, S_AC, and S_traj cancel via BQ_z=sum C^{beta beta} to exactly minus one half of the full symmetric K_z current quadratic."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the Gateaux derivative coefficients, the causal m<=n versus m>n support split, zero force-field and response expectations, Gram projections, and kernel-nullspace treatment."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the conditional (Delta,tau) means and covariance formulas, Gaussian completion and pseudoinverse handling, and that L preserves theta_mu cross-covariance even though G_mu=0; this is within the qualified HST closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked h and v_crit, rho^2 conditioning, divergence boundaries, tilted Gaussian means and covariance, the Wick moments, and the A2 weighted action expectation."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked charge coordinates, bias tracking L0, stationary-q and interest derivatives, block force assembly, macro mean and covariance steps, Jacobian A, and the projected Gram/Frobenius norm identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked assembly of Steps01-10: deterministic behavior-D tracking with zero behavior draw, covariance retention of both unequal-row cross terms, causal support, and projected Gram identities."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active V0244 sequence: round-start frozen fields, source critic/actor forces and successor eta force, behavior tracking, sector checkpointing, and nonfinite handling."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked batch reset, synchronous old-parameter tracking, within-batch pair and edge force moments, covariance recentering, and retention of both pi/mu cross blocks."
+      },
+      {
+        "unit": "grid",
+        "checked": "Recomputed checkpoint indices and comparison cuts, norm and regime summary selections, and failure handling; the core horizon and reference checks agree, with four edge-case defects recorded in findings."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "For batch_B=10 and numerical_overflow_t=15, the window cap ends at t=10, but checkpoint n=2 at t=20 is passed to _checkpoint_metrics before in_window is formed. If that excluded post-failure checkpoint contains inf/NaN or a finite covariance whose norm overflows, _matrix_norm raises and aborts the whole cell instead of excluding that checkpoint as the cap declares.",
+        "correction": "Test the window/cap status before evaluating checkpoint metrics, and omit metrics at checkpoints beyond the cap when they are invalidated by the recorded numerical failure."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "norm_order_ratio starts at 1.0. If every paired w_norm and theta_norm in the window is None, which curve_l2_rel_err_pct permits, no valid pair is appended yet the curve_cap_t>0 branch still emits 1.0, falsely indicating measured perfect order agreement. A one-sided finite/None pair is also silently skipped.",
+        "correction": "Track whether at least one finite paired norm was observed, emit None when none was, and handle one-sided missing values consistently with curve_l2_rel_err_pct."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "(hi_n + eps_scale) / (lo_n + eps_scale)",
+        "contradiction": "Finite paired norms (mic,macro)=(1.70e308,1.79e308) with eps_scale=0.085e308 make lo_n+eps_scale finite but hi_n+eps_scale overflow to inf, so the recorded ratio is inf although the exact ratio is about 1.0504.",
+        "correction": "Scale before adding, for example with s=max(hi_n,lo_n,eps_scale) and ratio (hi_n/s+eps_scale/s)/(lo_n/s+eps_scale/s), which remains finite for finite nonnegative inputs."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None and macro_pole_cross_t=None receives curve_cap_t=0 and category INNATE_NARROW_MU_POLE, but has_finite_window_or_pole returns False and excludes that innate pole from the supercritical-or-pole summary.",
+        "correction": "Add `or bool(row[\"innate_gauss_pole\"])` to the return condition of has_finite_window_or_pole."
+      }
+    ]
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "6e9f1cf1a45d058e884e3ea5104d8319b6674da0aa8e980587c18a0122f33e57",
+  "review": {
+    "config_id": "V0256",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the trace critic force F_{n,b} rho Delta phi/sqrt(N), its B-average, frozen round-start parameters, and reuse of segment transitions."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the fixed k0 multiplier, R/sigma_pi^2 actor score, and old-beta pull; the scalar target-bias coordinate lacks the corresponding score component."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior-D tracking of both theta and bias from b_mu,0=0.3 at rate 0.1 and the target's 0.05 old-beta pull."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked F_{n,1}=i_n(s_{n,1}), F_{n,b+1}=i_n(s')+gamma rho F_{n,b}, and reset of each batch trace."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the shared action, reward, and successor in Delta=r+gamma*w dot phi(s')/sqrt(N)-w dot phi(s)/sqrt(N), with parameters frozen during the batch."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked m_pi and m_mu, tau=m_mu-m_pi, R=a-m_pi=tau+sigma_mu xi, and the behavior N(m_mu,sigma_mu^2) action draw."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the Gaussian importance ratio including sigma_mu/sigma_pi and both quadratic mean terms."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked uniform p0=1/128, intra-batch successor chaining, stationary behavior q_mu, and i=(1-gamma)p0/q."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the frozen-policy batch law, stationary q_mu, i_n, fresh trace reset, and Z[0]=1 row-mass conservation."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the B tau/Delta/F constraints plus N+2M parameter constraints and the matching update, force, and trace equations."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked kinetic/Fourier signs, both phi visit terms, psi projection, and the single (2*pi)^-(N+2M+3B) factor."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked finite Gram definitions, independent Gaussian auxiliary moments, and the 1/(2N) and 1/(2M) Gaussian-action coefficients."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked role-scaled X/hat X currents, alpha/beta signs, ordered Q contractions, B factors, and retained cross-visit terms."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked two-visit cancellation and S_GA=-1/2(h:C^{alpha alpha}+2u:C^{beta alpha}+D:C^{beta beta}) under symmetric Gram pairing."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked complementary m<=n and m>n pure-response zeros, S_pair*=0, and reconstruction of the forward Gram kernel."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the charge increment (L-I)c, reset, F recursion, state conservation, and the symmetric unequal-diagonal 2x2 quadratic identity."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the d>0 and h>0 completions, the 9/32 square, divergence branches, and weighted bounds for rho and rho^2."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked L and bias maps, endpoint observation timing, and the fixed-weight mean and covariance identity with both z-increment cross terms."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked quantile weights, separation of R from Q, reset-indexed trace, Bessel-corrected covariance, sector projections, and the Frobenius trace identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked preservation of all eleven step dependencies and accumulation of projected parameters and covariance under fresh T resets and D tracking."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active D/T/TD reset, policy and critic multiplier order, and synchronous tracking; max_vs is taken from target-policy means rather than critic V_cur."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked active NGQ T/D/trace transport, equal weighting of Q particles, round-start policy freezing, mixed-block covariance, and that T_max(R) is tied to the rare-event count R while Q is quadrature resolution."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked batch/transition cutoffs, checkpoint and plot selection, and nonfinite handling; reproduced that a finite norm pair can overflow the order ratio and be dropped."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M6 defines m_{\\pi,n}=b_{\\pi,n}+(\\theta_n^\\pi)^\\top\\psi(s)/\\sqrt{M}, so the scalar score component is (a-m_{\\pi,n})/\\sigma_\\pi^2=R_{n,b}/\\sigma_\\pi^2. For B=1, R_{n,1} != 0, rho>0 and Delta != 0, the batch actor force has scalar component eta_pi*k0(s)*rho*Delta*R/sigma_pi^2, but the displayed b_pi map contains only the proximal coupling and no score term.",
+        "correction": "Replace it by b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})+\\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B}k_0(s_{n,b})\\rho_{n,b}\\Delta_{n,b}\\frac{R_{n,b}}{\\sigma_\\pi^2}."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "file": "micro_mc_impl.py",
+        "excerpt": "max_vs = float(Mpi_cur.var(dim=0, unbiased=True).max().item()) if R_traj > 1 else 0.0",
+        "contradiction": "V_cur=C_w@K_phi contains critic state values, whereas Mpi_cur is the target-policy mean grid. With eta_w=0 and eta_pi>0, the critic grids are identical across replicas so max_s Var[V(s)] is zero, while actor updates vary Mpi_cur and the code reports a nonzero max_vs; with eta_pi=0 and eta_w>0 the reverse reports zero despite nonzero critic variance. The retry path repeats the same substitution by passing Mpi_cur.",
+        "correction": "Use V_cur in the variance calculation, namely float(V_cur.var(dim=0, unbiased=True).max().item()), and use _retry_largest_variance(V_cur) in the corresponding retry branch."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))",
+        "contradiction": "For the finite norm pair (micro,macro)=(0.0,1e308) with peak_ref=0 and eps_scale=0.1, lo_n=0 and hi_n=1e308, so (1e308+0.1)/0.1 overflows FP64 to inf even though both observations are finite. norm_order_ratio therefore becomes inf; the later isfinite filtering drops it from the global and C2 maxima, so a finite discrepancy is silently lost rather than treated as an overflow error.",
+        "correction": "Compute the ratio into a temporary value and raise FloatingPointError if it is nonfinite before updating norm_order_ratio, matching _relative_pct's treatment of a finite ratio exceeding FP64 range."
+      }
+    ]
+  }
+}

@@ -1,16 +1,20 @@
-&\mathcal{J}_{L}[J] = \sum_{n=0}^{L-1}\left(J_n^{w\top}\frac{w_n}{\sqrt{N}}+J_n^{\pi\top}\frac{\theta_n^{\pi}}{\sqrt{M}}+J_n^{\mu\top}\frac{\theta_n^{\mu}}{\sqrt{M}}\right),\\
-&\mathcal{P}_{\mu}[s,a] = p_0(s_{0,1})\prod_{n=0}^{L-1}\prod_{b=1}^{B}\mu_n(a_{n,b}\mid s_{n,b})P(s_{n,b+1}\mid s_{n,b},a_{n,b}),\quad s_{n+1,1}=s_{n,B+1},\\
-&P_{\mu_n}(s'\mid s) = \sum_{a}\mu_n(a\mid s)P(s'\mid s,a),\quad q_{\mu_n}(s')=\sum_s q_{\mu_n}(s)P_{\mu_n}(s'\mid s),\\
-&\mathcal{K}_{n}^{\mathrm{bridge}}(s'\mid s,a)=P(s'\mid s,a),\quad \sum_{s'}\mathcal{K}_{n}^{\mathrm{bridge}}(s'\mid s,a)=1,\\
-&\mathcal{Z}_{\mathrm{MSRJD}}[J] = \int\prod_{n,b}\dd s_{n,b}\,\dd a_{n,b}\;\mathcal{P}_{\mu}[s,a]\prod_{n,b}\rho_{n,b}\,e^{\mathrm{i}\mathcal{J}_{L}[J]},\\
-&\mathcal{Z}_{\mathrm{MSRJD}}[0] = \int\prod_{n,b}\dd s_{n,b}\,\dd a_{n,b}\;\mathcal{P}_{\mu}[s,a]\prod_{n,b}\frac{\pi_n(a_{n,b}\mid s_{n,b})}{\mu_n(a_{n,b}\mid s_{n,b})}=1,\\
-&m_{\pi,n}(s)=b_{\pi,n}+\frac{1}{\sqrt{M}}(\theta_n^{\pi})^{\top}\psi(s),\quad m_{\mu,n}(s)=b_{\mu,n}+\frac{1}{\sqrt{M}}(\theta_n^{\mu})^{\top}\psi(s),\\
-&\tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})=\tau_{n,b}+\sigma_{\mu}\xi_{n,b},\\
-&\Delta_{n,b}=r_{n,b}+\frac{\gamma}{\sqrt{N}}w_n^{\top}\phi(s_{n,b+1})-\frac{1}{\sqrt{N}}w_n^{\top}\phi(s_{n,b}),\\
-&\rho_{n,b}=\frac{\pi_n(a_{n,b}\mid s_{n,b})}{\mu_n(a_{n,b}\mid s_{n,b})}=\frac{\sigma_{\mu}}{\sigma_{\pi}}\exp\left[-\frac{R_{n,b}^{2}}{2\sigma_{\pi}^{2}}+\frac{(R_{n,b}-\tau_{n,b})^{2}}{2\sigma_{\mu}^{2}}\right],\\
-&\log\rho_{n,b}=\log(\sigma_{\mu}/\sigma_{\pi})-\frac{(\tau_{n,b}+\sigma_{\mu}\xi_{n,b})^{2}}{2\sigma_{\pi}^{2}}+\frac{\xi_{n,b}^{2}}{2}\\
-&=\log(\sigma_{\mu}/\sigma_{\pi})-\frac{\tau_{n,b}^{2}}{2\sigma_{\pi}^{2}}-\frac{\sigma_{\mu}\tau_{n,b}\xi_{n,b}}{\sigma_{\pi}^{2}}+\frac{1}{2}\left(1-\frac{\sigma_{\mu}^{2}}{\sigma_{\pi}^{2}}\right)\xi_{n,b}^{2},\\
-&\theta_{n+1}^{\pi}=(1-\eta_{\pi}\lambda)\theta_n^{\pi}+\eta_{\pi}\lambda\theta_n^{\mu}+\frac{\eta_{\pi}}{B\sqrt{M}}\sum_{b=1}^{B}\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_{\pi}^{2}}\psi(s_{n,b}),\\
-&\theta_{n+1}^{\mu}=\eta_{\mu}\theta_n^{\pi}+(1-\eta_{\mu})\theta_n^{\mu},\\
-&b_{\pi,n+1}=(1-\eta_{\pi}\lambda)b_{\pi,n}+\eta_{\pi}\lambda b_{\mu,n},\quad b_{\mu,n+1}=\eta_{\mu}b_{\pi,n}+(1-\eta_{\mu})b_{\mu,n},\quad (b_{\pi,0},b_{\mu,0})=(0,b_{\mu}),\\
-&\text{Pre-update sector pair held fixed throughout batch }n\text{; map applied once per outer step; batch score enters target only; no per-sample stochastic force in behavior.}
+&\text{Bridge probabilities condition also on the pre-batch fields, with positive endpoint mass.}\\
+&\text{The marginal recursion uses prescribed kernels. For adaptive sampling propagate the joint law of fields and boundary state.}\\
+& \pi_{\mu_n}(a\mid s)=\mathcal{N}\left(m_{\mu,n}(s),\sigma_\mu^2\right).\\
+& P_{\mu_n}(s'\mid s)=\int_{\mathbb{R}}\pi_{\mu_n}(a\mid s)P(s'\mid s,a)\,\mathrm{d}a,\qquad \sum_s q_{\mu_n}(s)P_{\mu_n}(s'\mid s)=q_{\mu_n}(s').\\
+& m_{\pi,n}(s)=b_{\pi,n}+\frac{(\theta_n^{\pi})^\top\psi(s)}{\sqrt{M}},\qquad m_{\mu,n}(s)=b_{\mu,n}+\frac{(\theta_n^{\mu})^\top\psi(s)}{\sqrt{M}}.\\
+& \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\qquad a_{n,b}=m_{\mu,n}(s_{n,b})+\sigma_\mu\xi_{n,b},\qquad \xi_{n,b}\sim\mathcal{N}(0,1).\\
+& R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})=\tau_{n,b}+\sigma_\mu\xi_{n,b}.\\
+& \rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right),\qquad R_{n,b}-\tau_{n,b}=\sigma_\mu\xi_{n,b}.\\
+& \log\rho_{n,b}=\log\frac{\sigma_\mu}{\sigma_\pi}-\frac{(\tau_{n,b}+\sigma_\mu\xi_{n,b})^2}{2\sigma_\pi^2}+\frac{\xi_{n,b}^2}{2}.\\
+& \mathbb{P}^{\mathrm{path}}_{\mu}(s,a)=p_0(s_{0,1})\prod_{n=0}^{L-1}\prod_{b=1}^{B}\pi_{\mu_n}(a_{n,b}\mid s_{n,b})P(s_{n,b+1}\mid s_{n,b},a_{n,b}).\\
+& s_{n+1,1}=s_{n,B+1},\qquad p_{n,b+1}^{\mathrm{path}}(s')=\int p_{n,b}^{\mathrm{path}}(s)P_{\mu_n}(s'\mid s)\,\mathrm{d}s,\qquad p_{n+1,1}^{\mathrm{path}}=p_{n,B+1}^{\mathrm{path}}.\\
+& p_{n,b}^{\mathrm{path}}(s)\text{ need not equal } q_{\mu_n}(s).\\
+& p_{\mathrm{bridge}}(s_{n,b}\mid s_{n,1}=u,s_{n,B+1}=v)=\frac{P_{\mu_n}^{b-1}(u,s_{n,b})P_{\mu_n}^{B+1-b}(s_{n,b},v)}{P_{\mu_n}^{B}(u,v)}.\\
+& \mathcal{Z}_{\mathrm{MSRJD}}[J]=\mathbb{E}^{\mathrm{path}}_{\mu}\exp\left(\sum_{n=0}^{L}\left[(J_n^{w})^\top w_n+(J_n^{\pi})^\top\theta_n^{\pi}+(J_n^{\mu})^\top\theta_n^{\mu}\right]\right).\\
+& \mathcal{Z}_{\mathrm{MSRJD}}[0]=\mathbb{E}^{\mathrm{path}}_{\mu}[\exp(0)]=1,\qquad \int\mathrm{d}\mathbb{P}^{\mathrm{path}}_{\mu}(s,a)=1.\\
+& g_n^{\pi}=\frac{\eta_\pi}{B\sigma_\pi^2\sqrt{M}}\sum_{b=1}^{B}\rho_{n,b}\Delta_{n,b}R_{n,b}\psi(s_{n,b}).\\
+& K=\begin{pmatrix}1-\eta_\pi\lambda & \eta_\pi\lambda\\ \eta_\mu & 1-\eta_\mu\end{pmatrix}.\\
+& \begin{pmatrix}\theta_{n+1}^{\pi}\\ \theta_{n+1}^{\mu}\end{pmatrix}=K\begin{pmatrix}\theta_n^{\pi}\\ \theta_n^{\mu}\end{pmatrix}+\begin{pmatrix}g_n^{\pi}\\ 0\end{pmatrix}.\\
+& \begin{pmatrix}b_{\pi,n+1}\\ b_{\mu,n+1}\end{pmatrix}=K\begin{pmatrix}b_{\pi,n}\\ b_{\mu,n}\end{pmatrix}.\\
+& \theta_0^{\pi}=\theta_0^{\mu}=0,\qquad b_{\pi,0}=0,\qquad b_{\mu,0}=b_\mu.

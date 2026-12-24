@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "8d85d4149463fa4548c15704705513c50b3aff5a89d1d11ec145078d10e12da2",
+  "review": {
+    "config_id": "V0235",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Verified the active Gaussian M/D/TD path: role grams and sector order match, D uses the mu behavior kernel rather than a mixture, theta_pi/theta_mu tracking is synchronous, learned f_eta is evaluated pre-update, the gap covariance retains both cross terms, and the Gaussian moment cutoff is h/2."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "For the active M+D+TD route with batch B>1, two-phase tracking on E3+/E3- and low_only, successors are restricted to zero immediate reward. After the first batch, Delta = gamma*V(s') - V(s) at those successors is generally nonzero, so g_w = sw*P_pi*Delta and g_a = sa*(dR + U*dP_pi) are generally nonzero. This guard drops their carry_force contributions from the phase-0 mixed moments E[Y*G*1_{endpoint}], whereas the B=1 _tracked_single_edge zero_only path adds the same masked contributions before masking the endpoint.",
+        "correction": "Remove this guard so the w/actor accumulation also runs for low_only, keeping the zero-reward successor mask on the force and derivative terms (and mask source(u_prefix,g) if g is not premasked)."
+      }
+    ]
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "daef6c4efcfa4abf1b7bbd809c98d06b6b8238ee52ed089789cbe05c09117f17",
+  "review": {
+    "config_id": "V0233",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The active J/TD/trace/trace M branch applies the pre-update trace times rho times the one-step TD residual to phi(s), while the G2 successor-weight term is zero."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor score (a-m_pi)/sigma_pi^2, trace multiplier, lambda pull and offset update; the packed-offset conflict is recorded in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked that beta tracks theta using the synchronous pre-update pair and starts from b_mu=0.3 while b_pi and the feature vectors start at zero."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked F_0=i(s_0), F_next=i(s')+gamma*rho*F, and the carry of both F and the continuing state into the next step."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the one shared successor and reward and the TD residual r+gamma*V(s')-V(s) used in the critic and actor forces."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the target and behavior Gaussian means, the behavior-minus-target gap, and the target residual R=a-m_pi used by the score and ratio."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked that the D branch draws from the single behavior Gaussian rather than the B mixture and that the ratio prefactor and exponent equal pi/mu."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked behavior-stationary q, interest 0.005/(128*q), uniform p_0, and sharing of the continuing transition into the next step."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked suite expansion, parameter overrides and seeds, contrast-line cell references, divisibility of T by B, and the declared J1000 return horizon."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta=one.actor*psi[s*DIM+j];",
+        "contradiction": "The kernel packs the deterministic offsets at coordinate j=0: beta[0] starts at 0.3 and z.behavior starts at 0.3, so psi[s*DIM+0] is the constant offset direction. Consequently the active j=0 actor increment gives b_pi^+ = b_pi + eta_pi*(F*rho*Delta*R/sigma_pi^2 + lambda*(b_mu-b_pi)), whereas M2 requires b_pi^+ = b_pi + eta_pi*lambda*(b_mu-b_pi). Any nonzero trace-weighted actor score is a counterexample.",
+        "correction": "Mask coordinate 0 from the actor parameter increment, e.g. use dtheta=one.actor*(j==0?0.:psi[s*DIM+j]), so the offset receives only the lambda tracking term."
+      }
+    ]
+  }
+}

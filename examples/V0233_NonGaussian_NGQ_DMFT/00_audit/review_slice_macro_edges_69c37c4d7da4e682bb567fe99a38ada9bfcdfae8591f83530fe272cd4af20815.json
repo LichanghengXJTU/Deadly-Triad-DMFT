@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "69c37c4d7da4e682bb567fe99a38ada9bfcdfae8591f83530fe272cd4af20815",
+  "review": {
+    "config_id": "V0233",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active NGQ pushforward: Q particles transport the final state and F trace under M, D samples from the tracked theta_mu field rather than a mixture, and one action, successor and reward consistently feed the TD residual, actor term, importance ratio and q-based interest."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "lam2 = _mellin_lambda(2.0, gamma, delta_m, sigma_pi, sigma_mu)",
+        "contradiction": "In active BEHAVIOR_MODE='D', _ngq_functional_pushforward_step evaluates log(rho) with the particle/state gap tau = m_mu(s_b) - m_pi(s_b) = (alpha_mu*delta_m - alpha_pi_e0) + (cmu - cpi) K_psi, not with the fixed scalar delta_m. After the first synchronous update the bias gap is already (1 - eta_mu_track - eta_pi*0.05)*delta_m, and cpi can also change from actor data. Conditional on tau, the active moment is gamma^2*sigma_mu^2/(sigma_pi*sqrt(h))*exp(tau^2/h), whereas _mellin_lambda substitutes delta_m. Hence tau^2 != delta_m^2 changes M2, the Kesten threshold and the c2/T bound; in the delta_m=0 limit any reachable nonzero tau changes the predicted exp(0)=1 factor, so these returned thresholds do not describe the fields actually used by rho.",
+        "correction": "Evaluate the Mellin and Kesten thresholds using the active policy-gap field or its transported finite-Q distribution, formed as (alpha_mu*delta_m - alpha_pi_e0) plus (cmu - cpi) @ K_psi, instead of the constant delta_m; update that gap as the policy fields evolve."
+      }
+    ]
+  }
+}

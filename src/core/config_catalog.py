@@ -153,14 +153,46 @@ def mellin_lambda(
     sigma_mu: float,
     n_act: int = 1,
 ) -> float:
-    d_p = (1.0 - p) * (sigma_pi ** 2) + p * (sigma_mu ** 2)
-    if d_p <= 1e-15:
+    d_p = sigma_pi**2 + p * (sigma_mu**2 - sigma_pi**2)
+    if d_p <= 0.0:
         return float("inf")
     return (
         p * math.log(gamma)
         + n_act * (p * math.log(sigma_mu / sigma_pi) - 0.5 * math.log(d_p / (sigma_pi ** 2)))
         + (p * (p - 1.0) * (delta_m ** 2)) / (2.0 * d_p)
     )
+
+
+def _trace_kesten_root(
+    gamma: float, delta_m: float, sigma_pi: float, sigma_mu: float,
+    p_pole: Optional[float], n_act: int,
+) -> Optional[float]:
+    """Positive root above one of log E[(gamma rho)^p], when it exists."""
+    if not 0.0 < gamma < 1.0:
+        return None
+    if sigma_pi == sigma_mu:
+        if delta_m == 0.0:
+            return None
+        return 1.0 - 2.0 * sigma_pi**2 * math.log(gamma) / delta_m**2
+    lo = 1.0
+    if p_pole is not None:
+        # The moment diverges at this endpoint. It is not a candidate root.
+        hi = p_pole
+    else:
+        log_max = (math.log(gamma) + n_act * math.log(sigma_mu / sigma_pi)
+                   + delta_m**2 / (2.0 * (sigma_mu**2 - sigma_pi**2)))
+        if log_max <= 0.0:
+            return None
+        hi = 2.0
+        while mellin_lambda(hi, gamma, delta_m, sigma_pi, sigma_mu, n_act) < 0.0:
+            lo, hi = hi, 2.0 * hi
+    for _ in range(64):
+        mid = (lo + hi) / 2.0
+        if mellin_lambda(mid, gamma, delta_m, sigma_pi, sigma_mu, n_act) > 0.0:
+            hi = mid
+        else:
+            lo = mid
+    return 0.5 * (lo + hi)
 
 
 def _mixture_behavior_B_rho2_expectation(
@@ -244,6 +276,7 @@ def compute_c2_and_tmax_theory(
         return {
             "D_2": round(d2, 8),
             "v_crit_gaussian": None,
+            "pareto_p_pole": None,
             "rho_max_bound": round(1.0 / (1.0 - eps_mix), 8),
             "gamma_crit_trace": round(gamma_crit_mix, 8),
             "M2_mellin": round(m2_mix, 8),
@@ -254,13 +287,17 @@ def compute_c2_and_tmax_theory(
             "regime_classification": regime,
         }
 
-    if d2 <= 1e-12:
+    p_pole = sigma_pi**2 / (sigma_pi**2 - sigma_mu**2) if sigma_pi > sigma_mu else None
+    kappa = (_trace_kesten_root(gamma, delta_m, sigma_pi, sigma_mu, p_pole, n_act)
+             if spec.has_emphatic_trace else None)
+    if d2 <= 0.0:
         return {
             "D_2": d2,
             "v_crit_gaussian": 0.0,
             "gamma_crit_trace": 0.0,
             "M2_mellin": float("inf"),
-            "kesten_kappa": 1.0,
+            "pareto_p_pole": p_pole,
+            "kesten_kappa": round(kappa, 6) if kappa is not None else None,
             "cramer_rate_Iv2": float("inf"),
             "c2_satisfied_at_origin": False,
             "theoretical_T_max_cramer": 0.0,
@@ -283,14 +320,6 @@ def compute_c2_and_tmax_theory(
     if spec.has_emphatic_trace and spec.behavior != "B":
         c2_ok = m2_val < 1.0
         if not c2_ok:
-            lo, hi = 1.0 + 1e-9, 2.0 - 1e-9
-            for _ in range(64):
-                mid = 0.5 * (lo + hi)
-                if mellin_lambda(mid, gamma, delta_m, sigma_pi, sigma_mu, n_act=n_act) > 0.0:
-                    hi = mid
-                else:
-                    lo = mid
-            kappa = 0.5 * (lo + hi)
             t_max = math.log(float(R_traj)) / max(iv2, 1e-15)
             regime = (
                 "SUPERCRITICAL_C2_VIOLATED_WITHIN_T1000"
@@ -298,26 +327,17 @@ def compute_c2_and_tmax_theory(
                 else "SUPERCRITICAL_C2_VIOLATED_TMAX_ABOVE_T1000"
             )
         else:
-            lo, hi = 2.0, 20.0
-            for _ in range(64):
-                mid = 0.5 * (lo + hi)
-                val = mellin_lambda(mid, gamma, delta_m, sigma_pi, sigma_mu, n_act=n_act)
-                if val > 0.0:
-                    hi = mid
-                else:
-                    lo = mid
-            kappa = 0.5 * (lo + hi)
             t_max = None
             regime = "SUBCRITICAL_C2_SATISFIED_ALL_T1000"
     else:
         c2_ok = True
-        kappa = None
         t_max = None
         regime = "GAUSSIAN_C2_CONDITIONAL_ON_VS_LT_VCRIT" if spec.behavior != "B" else "BOUNDED_MIXTURE_C2_GLOBAL"
 
     return {
         "D_2": round(d2, 8),
         "v_crit_gaussian": round(v_crit_gauss, 8),
+        "pareto_p_pole": p_pole,
         "gamma_crit_trace": round(gamma_crit, 8),
         "M2_mellin": round(m2_val, 8),
         "kesten_kappa": round(kappa, 6) if kappa is not None else None,

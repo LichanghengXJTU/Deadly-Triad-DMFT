@@ -1,0 +1,58 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "88849ddf289a2929c7fea06f3c5e3adf0cad890485417712a0cf991ea907c048",
+  "review": {
+    "config_id": "V0262",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked an active T-batch TD sample: the learned source-state multiplier, rho, TD residual and current-state phi enter H_w, then all segment transitions are averaged synchronously."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the exact actor multiplier, R/sigma_pi^2 action score, synchronous pull toward the old beta pair and target initialization; the scalar-offset actor force is missing (finding)."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D as pure tracking: beta receives 0.1 times the old theta minus old beta, starts with offset 0.3, and does not use the mixture branch or the objective force."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked successor indexing in psi(s'), both learned-multiplier arguments, the successor interest p0(s')/q(s'), and eta training; the fixed additive one conflicts with the active learnable intercept (finding)."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked that batch n starts from fresh initial draws, behavior D samples N(m_mu,1), and reward, successor and TD residual use one shared transition per sample."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked m_pi, m_mu, R=a-m_pi and the unique gap tau=m_mu-m_pi; for D the code uses the single behavior mean rather than a mixture mean."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the Gaussian importance ratio signs and variances against log pi minus log mu, including the (R-tau)^2/(2*sigma_mu^2) term."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked all active suites and parameter overrides: unique cell IDs, S6 eta_y/eta_f and S7 N/kernel-mode/seed overrides, positive horizons divisible by batch sizes, and preserved contrast-line IDs."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1} = b_{\\pi,n} + \\eta_\\pi \\lambda (b_{\\mu,n} - b_{\\pi,n})",
+        "contradiction": "In active V0262 (wa=2, TD, T, D), CUDA updates every theta coordinate including the constant intercept from stored actor force: theta += 0.1*(dtheta+pull), with dtheta containing stored[2][s]*psi[s,j] for j=0. The initial beta offset 0.3 and special offset treatment identify psi[0]=1. Thus a reachable batch with nonzero average f*(s)*rho*delta*R/sigma_pi^2 changes b_pi by the actor force, whereas the stated scalar-offset equation changes it only by the lambda pull.",
+        "correction": "Add the constant-parameter score term to the b_pi update: b_{\\pi,n+1} = b_{\\pi,n} + \\eta_\\pi \\lambda (b_{\\mu,n}-b_{\\pi,n}) + \\frac{\\eta_\\pi}{B}\\sum_{b=1}^{B} f_n^*(s_{n,b})\\,\\rho_{n,b}\\,\\Delta_{n,b}\\,R_{n,b}/\\sigma_\\pi^2."
+      },
+      {
+        "unit": "M4",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s) = 1 + \\frac{\\eta_n^\\top \\psi(s)}{\\sqrt{M}}",
+        "contradiction": "The active CUDA branch computes f(s)=sum_k psi(s,k)*eta[k] without a separate additive one and updates every eta coordinate, including the intercept psi(s,0)=1, by the successor weight. Starting from eta[0]=1, a reachable first batch with nonzero average W=i(s')+gamma*rho*f(s)-f(s') gives eta[0]^+ = 1 + eta_f*mean(W), so the next-round multiplier gains an intercept shift; the stated fixed additive 1 supplies no parameter to carry that required update, and applying it in addition to the initialized unit intercept would double count the baseline.",
+        "correction": "Use a free intercept coefficient, for example f_{\\eta,n}(s)=\\eta_{0,n}+\\eta_n^\\top\\psi(s)/\\sqrt{M}, with eta_{0,0}=1 and eta_{0,n+1}=eta_{0,n}+(eta_f/B)\\sum_b W_{n,b}, while retaining the stated vector update; equivalently remove the fixed additive one and let the constant coordinate of eta carry and update the baseline as in CUDA."
+      }
+    ]
+  }
+}

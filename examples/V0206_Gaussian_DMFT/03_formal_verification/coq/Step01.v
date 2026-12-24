@@ -4,27 +4,29 @@ From V0032DMFT Require Import V0032_Step01_06_Micro_Fourier_MacroAction.
 Open Scope R_scope.
 
 Theorem v0206_step01_fgf_and_rho_identity :
-  (forall (Omega : Type) (E : NormExpectation Omega) (L N M D4 : nat)
-         (X_traj : Omega -> nat -> Param4),
-      FGF_Z4 E L N M D4 X_traj zero_sources4 = mkC 1 0) /\
-  (forall (m_pi m_mu sig_pi sig_mu xi : R),
-      0 < sig_pi -> 0 < sig_mu ->
-      rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
-      rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi) /\
-  (forall (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
-      (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
-      sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
-      sumN S_cnt p_cur).
+  forall (Omega : Type) (E : NormExpectation Omega)
+         (L N M D4 S_cnt : nat)
+         (X_traj : Omega -> nat -> Param4)
+         (p_cur : nat -> R) (P_mu : nat -> nat -> R),
+    E_val Omega E (fun _ => 1) = 1 ->
+    (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
+    FGF_Z4 E L N M D4 X_traj zero_sources4 = mkC 1 0 /\
+    ((forall (sig_pi sig_mu m_pi m_mu xi : R),
+        0 < sig_pi -> 0 < sig_mu ->
+        rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+          rho_compact_R sig_pi sig_mu (m_mu - m_pi) xi /\
+        rho_compact_R sig_pi sig_mu (m_mu - m_pi) xi =
+          rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi) /\
+     sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) = sumN S_cnt p_cur).
 Proof.
-  repeat match goal with |- _ /\ _ => split end.
-  - intros Omega E L N M D4 X_traj.
-    exact (@eq40_fgf4_zero_source_normalization Omega E L N M D4 X_traj).
-  - intros m_pi m_mu sig_pi sig_mu xi Hsp Hsm.
-    destruct (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi Hsp Hsm)
-      as [Hcomp Hexp].
-    rewrite Hcomp.
-    exact Hexp.
-  - intros S_cnt p_cur P_mu Hmass.
-    apply v0032_eq00_markov_marginal_mass_conservation.
-    exact Hmass.
+  intros Omega E L N M D4 S_cnt X_traj p_cur P_mu HE Hmarkov.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - apply eq40_fgf4_zero_source_normalization.
+  - intros sig_pi sig_mu m_pi m_mu xi Hsigpi Hsigmu.
+    exact (eq02_v0001_gaussian_importance_ratio
+             m_pi m_mu sig_pi sig_mu xi Hsigpi Hsigmu).
+  - exact (v0032_eq00_markov_marginal_mass_conservation
+             S_cnt p_cur P_mu Hmarkov).
 Qed.

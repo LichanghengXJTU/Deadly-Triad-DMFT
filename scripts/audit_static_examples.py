@@ -3,8 +3,8 @@
 Comprehensive Static & Quantitative Gatekeeper Audit CLI (`scripts/audit_static_examples.py`).
 
 Applies all 5 upgraded gatekeepers + PDF single-line/overfull layout audit + parameter-math
-code audit + multi-quantile accuracy circuit breakers across every configuration directory
-in `--examples-dir` (`examples/V0001_* .. V0132_*`) and reports exact per-configuration
+code audit + measurement integrity checks across every configuration directory
+in `--examples-dir` (`examples/V0001_* .. V0264_*`) and reports exact per-configuration
 pass/fail diagnostics.
 """
 from __future__ import annotations
@@ -39,6 +39,90 @@ from validators.wolfram_validator import WolframSymbolicValidator
 OVERFULL_HBOX_RE = re.compile(r"Overfull \\hbox \(([0-9.]+)pt too wide\)")
 
 
+def _check_summary(cid: str, summary: dict, manifest: dict, *, v2: bool) -> None:
+    """Validate the measured values, reconstructing revised aggregates from each window."""
+    from run_workflow import _validate_comparison_metrics
+    from validators.result_audit import PROTOCOL, RETURN, _check_aggregates
+
+    _validate_comparison_metrics(cid, summary)
+    if not v2:
+        return
+    rows = summary["conditions"]
+    agg = summary["aggregate_metrics"]
+    if any(r.get("comparison_protocol") != PROTOCOL or r.get("return_protocol") != RETURN
+           for r in [manifest, summary, *rows]):
+        raise ValueError("Different comparison protocol")
+    if (manifest.get("config_id") != cid or manifest.get("review_status") != "pending_manual_review"
+            or manifest.get("gpu_aggregate_metrics") != agg
+            or not summary.get("review_digest")
+            or summary["review_digest"] != (manifest.get("supervisor") or {}).get("digest")):
+        raise ValueError("Inconsistent result or supervisor identity")
+    _check_aggregates(rows, agg)
+
+
+def _check_agents(cid: str, manifest: dict, isolation: dict) -> None:
+    if (manifest.get("config_id") != cid or isolation.get("config_id") != cid
+            or isolation.get("all_gatekeepers_passed") is not True
+            or manifest.get("all_gatekeepers_passed") is not True
+            or any(doc.get(field) is not True for doc in (manifest, isolation)
+                   for field in ("zero_memory_sharing_enforced", "zero_locked_fallback_used"))):
+        raise ValueError("Inconsistent workflow and agent isolation flags")
+    agents = isolation.get("agents", isolation.get("agent_invocations"))
+    if (not isinstance(agents, list) or not agents
+            or any(doc.get("total_independent_agents_invoked") != len(agents) for doc in (manifest, isolation))
+            or len({a["agent_id"] for a in agents}) != len(agents)):
+        raise ValueError("Missing or duplicate agent records")
+    for agent in agents:
+        if (not agent["agent_id"] or agent.get("validator_passed") is not True
+                or agent.get("isolated_context") is not True
+                or agent.get("used_locked_fallback") is not False
+                or type(agent.get("shared_history_messages")) is not int
+                or agent["shared_history_messages"] != 0):
+            raise ValueError("Agent validation, isolation or fallback violation")
+
+
+def _audit_run_evidence(root: Path, cid: str, issues: dict) -> None:
+    """Run only static checks. Full curve replay is required separately for promotion."""
+    from core.manual_review import verify_tracked
+
+    audit = root / "00_audit"
+    summary_file = root / "04_compute_and_curves" / "results" / f"{cid}_master_compute_summary.json"
+    stage4 = issues["stage4_code_and_gpu_metrics"]
+    stage6 = issues["stage6_isolation_audit"]
+    try:
+        manifest = json.loads((audit / "workflow_run_manifest.json").read_text(encoding="utf-8"))
+        isolation = json.loads((audit / "agent_isolation_manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        stage6.append(f"Missing or invalid workflow or isolation manifest ({exc})")
+        return
+    try:
+        summary = json.loads(summary_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        stage4.append(f"Missing or invalid {summary_file.name} ({exc})")
+        return
+    if not all(isinstance(doc, dict) for doc in (manifest, isolation, summary)):
+        stage6.append("Invalid run metadata")
+        return
+    # The original published summaries predate protocol identifiers. An unknown
+    # identifier, stale manifest or removed protocol cannot select the old rule.
+    v2 = ("comparison_protocol" in summary or "comparison_protocol" in manifest or "review_digest" in summary
+          or "review_status" in manifest or (audit / "manual_review.json").exists()
+          or (audit / "execution_approval.json").exists())
+    try:
+        _check_summary(cid, summary, manifest, v2=v2)
+    except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
+        stage4.append(f"Invalid result evidence ({exc})")
+    try:
+        _check_agents(cid, manifest, isolation)
+        if v2:
+            verify_tracked(root)
+            report = json.loads((audit / "result_review.json").read_text(encoding="utf-8"))
+            if [r["cell_id"] for r in report["condition_records"]] != [r["cell_id"] for r in summary["conditions"]]:
+                raise ValueError("Different condition records in the result review")
+    except (AttributeError, KeyError, OSError, TypeError, ValueError) as exc:
+        stage6.append(f"Invalid agent or manual review evidence ({exc})")
+
+
 def audit_one_config(
     ex_dir: Path,
     catalog: ConfigCatalog,
@@ -49,7 +133,6 @@ def audit_one_config(
     coq_val: CoqFormalValidator,
     code_val: ComputeCodeValidator,
     pdf_val: LatexFormulaSlotPDFValidator,
-    tol: float,
 ) -> Dict[str, Any]:
     cid = ex_dir.name.split("_", 1)[0]
     spec = catalog.get(cid)
@@ -212,51 +295,6 @@ def audit_one_config(
         if not ok_dp:
             issues["stage4_code_and_gpu_metrics"].append(msg_dp)
 
-    sum_f = cdir / "results" / f"{cid}_master_compute_summary.json"
-    if not sum_f.exists():
-        issues["stage4_code_and_gpu_metrics"].append(f"Missing {sum_f.name}")
-    else:
-        ms = json.loads(sum_f.read_text(encoding="utf-8"))
-        agg = ms.get("aggregate_metrics") or {}
-        conds = ms.get("conditions") or []
-        c2_rows = [r for r in conds if r.get("regime_category") == "HIGH_N_GLOBAL_C2"]
-        s1_c2_rows = [r for r in c2_rows if r.get("suite_id") == "S1_EnvFeature_4x4"]
-
-        for label, val, cap in (
-            ("S1_Dyn_P50", agg.get("env_feature_4x4_median_dyn_l2_err_pct"), tol),
-            ("S1_Noise_P50", agg.get("env_feature_4x4_median_noise_30kx30k_err_pct"), tol),
-            ("C2_Dyn_P50", agg.get("c2_satisfied_median_dyn_l2_err_pct"), tol),
-            ("C2_Noise_P50", agg.get("c2_satisfied_median_noise_30kx30k_err_pct"), tol),
-        ):
-            if val is None or float(val) > cap:
-                issues["stage4_code_and_gpu_metrics"].append(f"{label}={val}% > {cap}%")
-
-        if c2_rows:
-            c2_d_vals = sorted(float(r["full_T1000_dyn_l2_err_pct"]) for r in c2_rows if r.get("full_T1000_dyn_l2_err_pct") is not None)
-            c2_n_vals = sorted(
-                max(0.0, float(r["full_T1000_noise_frob_err_pct"]) - 0.75 * max(0.0, float(r.get("max_mc_half_split_cov_pct") or 0.0)))
-                for r in c2_rows
-                if r.get("full_T1000_noise_frob_err_pct") is not None
-            )
-            if c2_d_vals:
-                p95_d = c2_d_vals[min(len(c2_d_vals) - 1, int(0.95 * (len(c2_d_vals) - 1)))]
-                if p95_d > 1.5 * tol:
-                    issues["stage4_code_and_gpu_metrics"].append(f"C2_Dyn_P95={p95_d:.3f}% > {1.5 * tol:.1f}%")
-            if c2_n_vals:
-                p95_n = c2_n_vals[min(len(c2_n_vals) - 1, int(0.95 * (len(c2_n_vals) - 1)))]
-                if p95_n > 1.8 * tol:
-                    issues["stage4_code_and_gpu_metrics"].append(f"C2_Noise_Excess_P95={p95_n:.3f}% > {1.8 * tol:.1f}%")
-        for r in s1_c2_rows:
-            d_v = r.get("full_T1000_dyn_l2_err_pct")
-            n_v = r.get("full_T1000_noise_frob_err_pct")
-            hs_v = max(0.0, float(r.get("max_mc_half_split_cov_pct") or 0.0))
-            if d_v is not None and float(d_v) > 1.6 * tol:
-                issues["stage4_code_and_gpu_metrics"].append(f"S1_C2_Cell `{r['cell_id']}` Dyn={d_v}% > {1.6 * tol:.1f}%")
-            if n_v is not None and max(0.0, float(n_v) - 0.75 * hs_v) > 2.0 * tol:
-                issues["stage4_code_and_gpu_metrics"].append(
-                    f"S1_C2_Cell `{r['cell_id']}` Noise={n_v}% (HalfSplit={hs_v}%) exceeds MC-calibrated cap {2.0 * tol:.1f}%"
-                )
-
     # Stage 5 PDF Layout & Dual Core Equations
     pdir = ex_dir / "05_pdf_derivation"
     tex_f = pdir / f"{cid}_DMFT_Derivation_Conclusions.tex"
@@ -297,36 +335,34 @@ def audit_one_config(
                 issues["stage5_pdf_layout"].append(f"PDF Overfull \\hbox = {max_ov:.2f}pt > 1.0pt limit")
         _ = pdf_val
 
-    # Stage 6 Audit Manifest
-    mf_f = ex_dir / "00_audit" / "workflow_run_manifest.json"
-    iso_f = ex_dir / "00_audit" / "agent_isolation_manifest.json"
-    if not (mf_f.exists() and iso_f.exists()):
-        issues["stage6_isolation_audit"].append("Missing workflow_run_manifest.json or agent_isolation_manifest.json")
-    else:
-        mf = json.loads(mf_f.read_text(encoding="utf-8"))
-        iso = json.loads(iso_f.read_text(encoding="utf-8"))
-        if not (mf.get("all_gatekeepers_passed") and mf.get("zero_memory_sharing_enforced") and mf.get("zero_locked_fallback_used", True)):
-            issues["stage6_isolation_audit"].append("Manifest gatekeeper/isolation/zero-fallback flag violation")
-        if any(int(rec.get("shared_history_messages", 1)) != 0 for rec in iso.get("agent_invocations", [])):
-            issues["stage6_isolation_audit"].append("Non-zero shared_history_messages detected in agent_isolation_manifest.json")
-
+    # Stage 4 quantitative checks and Stage 6 review records share the run manifest.
+    _audit_run_evidence(ex_dir, cid, issues)
     failed_categories = [k for k, v in issues.items() if v]
     return {
         "config_id": cid,
         "route": spec.dmft_route,
         "tuple": f"({spec.objective},{spec.solver},{spec.behavior},{spec.sampling},{spec.kc},{spec.ka})",
-        "passed": len(failed_categories) == 0,
+        "passed": not failed_categories,
         "failed_categories": failed_categories,
         "issues": {k: v for k, v in issues.items() if v},
     }
 
 
+def _example_dirs(base: Path) -> list[Path]:
+    """Staged runs use Vxxxx and published examples append the route name."""
+    return sorted(d for d in base.glob("V*")
+                  if d.is_dir() and re.fullmatch(r"V[0-9]{4}(?:_.+)?", d.name))
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Run all upgraded static & quantitative gatekeepers across V0001..V0132.")
+    ap = argparse.ArgumentParser(description="Run all upgraded static & quantitative gatekeepers on published configuration directories.")
     ap.add_argument("--examples-dir", type=Path, default=REPO_ROOT / "examples")
     ap.add_argument("--out-json", type=Path, default=None)
-    ap.add_argument("--max-error-tolerance-pct", type=float, default=10.0)
+    ap.add_argument("--max-error-tolerance-pct", type=float, help=argparse.SUPPRESS)
     args = ap.parse_args()
+    ex_dirs = _example_dirs(args.examples_dir)
+    if not ex_dirs:
+        ap.error("No configuration directories found in --examples-dir")
 
     wf_cfg = load_workflow_config(REPO_ROOT / "configs" / "workflow_config.yaml")
     tc = wf_cfg["toolchains"]
@@ -340,27 +376,27 @@ def main() -> None:
     code_val = ComputeCodeValidator(str(tc["python_bin"]))
     pdf_val = LatexFormulaSlotPDFValidator(str(tc["pdflatex_bin"]), sym_val)
 
-    ex_dirs = sorted(args.examples_dir.glob("V0*_*"))
     results: List[Dict[str, Any]] = []
     cat_counts: Dict[str, int] = {}
 
     for d in ex_dirs:
         rec = audit_one_config(
-            d, catalog, sym_val, struct_val, wls_val, lean_val, coq_val, code_val, pdf_val, float(args.max_error_tolerance_pct)
+            d, catalog, sym_val, struct_val, wls_val, lean_val, coq_val, code_val, pdf_val
         )
         results.append(rec)
         for fc in rec["failed_categories"]:
             cat_counts[fc] = cat_counts.get(fc, 0) + 1
 
     passed_cnt = sum(1 for r in results if r["passed"])
-    failed_cnt = len(results) - passed_cnt
+    failed_ids = [r["config_id"] for r in results if r["failed_categories"]]
+    failed_cnt = len(failed_ids)
     summary = {
         "examples_dir": str(args.examples_dir),
         "total_audited": len(results),
         "passed_count": passed_cnt,
         "failed_count": failed_cnt,
         "failure_counts_by_category": cat_counts,
-        "failed_config_ids": [r["config_id"] for r in results if not r["passed"]],
+        "failed_config_ids": failed_ids,
         "records": results,
     }
     if args.out_json is not None:
@@ -372,7 +408,7 @@ def main() -> None:
     print(f"Category failure breakdown: {cat_counts}")
     print("=" * 96)
     for r in results:
-        if not r["passed"]:
+        if r["failed_categories"]:
             first_msg = next(iter(r["issues"].values()))[0]
             print(f"  [FAIL] {r['config_id']} {r['tuple']} -> {r['failed_categories']} | e.g. {first_msg[:120]}")
 

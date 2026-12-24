@@ -1,0 +1,127 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "156b9ff38b836604d5c3c808d9de056296765fa0191bfd4c0f567f3dddbe657d",
+  "review": {
+    "config_id": "V0203",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The critic update uses the pre-update w with eta_w/(B sqrt N), k0(s)=1+x_s/2, rho*Delta*phi, and TD residual r+gamma w^T phi'/sqrt N - w^T phi/sqrt N, matching the fixed kc/unit ka and TD premises."
+      },
+      {
+        "unit": "M2",
+        "checked": "The Gaussian target score is (a-m_pi)/sigma_pi^2 times psi/sqrt M, and the theta_pi and b_pi updates add eta_pi*lambda times the respective pre-update theta_mu-theta_pi or b_mu-b_pi pull."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D advances theta_mu and b_mu by eta_mu times theta_pi-theta_mu and b_pi-b_mu respectively, using the same pre-update pair and initial offsets (0,delta_m)."
+      },
+      {
+        "unit": "M4",
+        "checked": "Each outer step independently draws s from the stationary behavior distribution and then (a,r,s') from mu and P; all sectors share the transition, and Delta equals r+w^T(gamma phi'-phi)/sqrt N."
+      },
+      {
+        "unit": "M5",
+        "checked": "The projected means are b_pi+(theta_pi)^T psi/sqrt M and b_mu+(theta_mu)^T psi/sqrt M, with tau=m_mu-m_pi and R=a-m_pi."
+      },
+      {
+        "unit": "M6",
+        "checked": "The Gaussian likelihood ratio equals sigma_mu/sigma_pi*exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)], and substituting R=tau+sigma_mu*xi gives the displayed log-rho polynomial with its linear cross term."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Counted X_n through L and hats through L-1, confirmed K mixes only theta_pi/theta_mu, the offset and vector maps agree, C_n(0)=0 normalizes each transition kernel, and the Gaussian feature decomposition preserves the stated first moments and Gram."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Reconstructed G_w, G_pi, G_mu=0, all synchronous parameter and bias maps, the delta constraints, integration measure, Q_n sign, and C_n=log E exp(-Q_n), agreeing with Step01."
+      },
+      {
+        "unit": "Step03",
+        "checked": "The Fourier currents give the correct phi, phi', and psi coefficients, including (theta_pi-theta_mu)^T psi/sqrt M and the sign of -gamma hatDelta*w/sqrt N; the kinetic and substitution terms reproduce the Step02 constraints."
+      },
+      {
+        "unit": "Step04",
+        "checked": "The -i current rescaling, visit summation, role-specific K_z, and negative-half Gaussian quadratic are consistent with the displayed feature Gram and Step03; however the Lean and Coq global Step04 conjuncts are not the same proposition as recorded in findings."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Expansion of -1/2 sum K J_p^T J_p' yields the stated 1/2 H:C_alphaalpha, U:C_betaalpha, and B/2 D:Q_path coefficients; Q^(1)/Q^(off), causal updates, bias maps, and force-sector entries match the pre-update synchronization."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Imposing H=h and U=u and eliminating Lambda_Q through BQ=C_betabeta reduces S_tot to -1/2[H:C_alphaalpha+2U:C_betaalpha+BQ:D], agreeing with the direct Gaussian action and Step05."
+      },
+      {
+        "unit": "Step07",
+        "checked": "The Ward identities enforce the stated time-supported U and C_betaalpha vanishings, all six saddle derivatives have the displayed B/2 or B factors, and the feature-charge map gives V_w=K_phi c_w and field means b1+K_psi c."
+      },
+      {
+        "unit": "Step08",
+        "checked": "The affine map Y=d+TX_n produces Delta and tau with covariance T V_n T^T; the 2x2 completion is correct, and the synchronous L map and conditional batch covariance define the stated Gaussian moment closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "The h=2 sigma_mu^2-sigma_pi^2 identities, conditional rho and rho^2 moments, integrability condition C_tautau<h/2, completed covariance C-tilde and mean m-tilde, and all displayed Wick moments are algebraically consistent."
+      },
+      {
+        "unit": "Step10",
+        "checked": "The stationary-distribution derivative, charge-response Jacobian, out-of-sample fluctuations, D=NC_XG-PJ^T, their propagated covariance, and the Gram-Frobenius projection all match the displayed identities and signs."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The two chains link pre-update state X to L X+barG+noise, preserve shared synchronous behavior tracking, apply batch forces only to the target and critic, and use role-wise visit kernels plus both policy-gap cross terms consistently."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The active J/TD/D/I/fixed/unit path uses one shared transition per sector, strict behavior-mean tracking, normalized TD residuals, and sector-ordered checkpoint covariance without a per-sample behavior force."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The macro moments use the active w/theta_pi/theta_mu roles, conditional centering and batch covariance, old-state L coupling, and mean-of-norm/RMS diagnostics; the two-phase mixture gate contradicts the declared conditional Gaussian expectation as recorded in findings."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checkpoint extrapolation, batch-to-transition conversion, regime/plot selection, and percentile aggregation match the stated grid rules, but finite large checkpoints can overflow and be rejected, post-cutoff checkpoints can be evaluated before exclusion, and missing norm pairs can be reported as a perfect ratio as recorded."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step04",
+        "file": "Step04.lean",
+        "excerpt": "S_GA_compact_LHS N M KB cw Fw yD inv_sN",
+        "contradiction": "The third conjunct selected by Lean's `step04_local_blocks` is the displayed S_GA_compact_LHS = S_GA_expanded_RHS equality, whereas the same-named Coq global selection uses `step04_local_blocks` whose second conjunct is `dot D A (Step04_Kvec D K A) = dot D A (Step04_Kvec D (fun i j => K j i) A)` for arbitrary finite K and A. Neither conjunct appears as the other's proposition, so the corresponding global Coq and Lean declarations do not certify the same Step04 conjunction.",
+        "correction": "Replace the second conjunct of Lean's `step04_local_blocks` by the arbitrary finite transpose-invariance identity `sumN D (fun i => A i * sumN D (fun j => K i j * A j)) = sumN D (fun i => A i * sumN D (fun j => K j i * A j))`, adding a Lean analogue of `Step04_Kvec` if needed, so both global declarations contain the same Step04 conjunct."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "var_mu = torch.sum((self.K_psi @ Vc_mm) * self.K_psi, dim=1).clamp_min(0.0)",
+        "contradiction": "Under sampling I with `use_two_phase` and behavior D, the conditional policy field has components j=0,1 with weights p0,p1. The required mixture gate is sum_j p_j Phi((d*mu_j+b)/sqrt(1+sigma_mu^2+v_j)). Using one Phi with total mean cbar and total variance Vc_mm is not this mixture: with p0=p1=0.5, zero component variances and means 0,2, d=1,b=0,sigma_mu=0, the mixture gives 0.7386 while the total-variance formula gives 0.7602.",
+        "correction": "When sampling I, two-phase mode, and behavior D are active, evaluate gate_mu as p0*gate(mu0,W0)+p1*gate(mu1,W1), using each theta_mu component mean and diagonal variance alpha_mu*delta_m+K_psi*mu_j[o_m:o_m+S] and K_psi*W_j[o_m:o_m+S,o_m:o_m+S]*K_psi, and use that mixture for P_mu_new and q."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For float64 K=J+I, so K-11^T=I, and c=1e160 e_1, the physical mean norm is sqrt(2)*1e160 and finite, but c^T(K-11^T)c is 2e320 and overflows to inf, causing the finiteness test to raise and reject a representable checkpoint.",
+        "correction": "Scale c before the quadratic: set u=c/max|abs(c)|, evaluate q=u^T(gram-1)u, and combine max|abs(c)|*sqrt(max(0,q)) with the remaining hypot terms rather than forming c^T(gram-1)c directly."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10, a shared checkpoint at n=1 corresponding to t=10, numerical_overflow_t=10, and a NaN/Inf in that checkpoint, `_comparison_window` excludes the overflowing batch and returns curve_cap_t=0, but the loop computes `_checkpoint_metrics` before checking t<=curve_cap_t. `_matrix_norm` then raises on NaN/Inf, aborting the cell even though the checkpoint should be outside the valid comparison window.",
+        "correction": "Skip checkpoints at or after a numerical-overflow cutoff when computing metrics, or guard `_checkpoint_metrics` for t>curve_cap_t and mark that diagnostic unavailable."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "When curve_cap_t>0 but both w_norm and theta_norm are None for every eligible checkpoint, the norm loop leaves this default unchanged, and the row reports valid_window_norm_order_ratio=1.0 because it checks only curve_cap_t>0. Thus absence of any valid norm pair is falsely represented as a perfect order ratio.",
+        "correction": "Initialize norm_order_ratio to None, set it only after at least one valid pair is accumulated, and emit null when no valid pair was observed."
+      }
+    ]
+  }
+}

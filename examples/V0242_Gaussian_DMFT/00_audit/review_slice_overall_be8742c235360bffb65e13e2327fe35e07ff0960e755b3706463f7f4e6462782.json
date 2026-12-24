@@ -1,0 +1,155 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "be8742c235360bffb65e13e2327fe35e07ff0960e755b3706463f7f4e6462782",
+  "review": {
+    "config_id": "V0242",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The unit critic multiplier, rho times the TD residual, and the eta_w/(B sqrt(N)) batch average with phi at the start state are consistent."
+      },
+      {
+        "unit": "M2",
+        "checked": "The theta_pi score R psi/sigma_pi^2, exact f*(s) multiplier, and old-pair lambda pull match; the separate b offsets are outside the active w/theta_pi/theta_mu parameter blocks and retain their declared auxiliary tracking."
+      },
+      {
+        "unit": "M3",
+        "checked": "The D behavior-sector updates use the round-start target pair, with theta_mu0=theta_pi0=0, b_pi0=0, and b_mu0=0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "The T batch starts from p0, chains exactly B transitions, and uses the shared reward and successor in the TD residual and forces."
+      },
+      {
+        "unit": "M5",
+        "checked": "The two means, tau=m_mu-m_pi, and R=a-m_pi=tau+sigma_mu xi agree with the Gaussian D behavior."
+      },
+      {
+        "unit": "M6",
+        "checked": "The Gaussian likelihood ratio has prefactor sigma_mu/sigma_pi, the stated two quadratic exponents, and unit behavior expectation."
+      },
+      {
+        "unit": "Step01",
+        "checked": "The N+2M state count, fixed X0, T-segment measure, stationary behavior q, exact ratio f*, MSRJD normalization, and E[rho]=1 all agree."
+      },
+      {
+        "unit": "Step02",
+        "checked": "The c_w and c_pi scalings, force definitions, zero behavior force, bridge definitions, and deterministic bias and update constraints match M1-M6."
+      },
+      {
+        "unit": "Step03",
+        "checked": "The phi, phi-prime, and psi current signs, including the gamma and tau contributions, and the terminal index agree with Step02."
+      },
+      {
+        "unit": "Step04",
+        "checked": "The Gram kernels, visit aggregation, current factorization, and negative-half Gaussian average agree under the stated Gaussian closure."
+      },
+      {
+        "unit": "Step05",
+        "checked": "The alpha and beta coefficients, H, U, D and Q contractions, symmetric cross-block pairing, and local versus full batch distinctions check algebraically."
+      },
+      {
+        "unit": "Step06",
+        "checked": "The B factors and alpha-beta contractions check, but the displayed H=h and U=u equalities conflict with the independent saddle variables used next (reported below)."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Response causality and the charge projection are consistent, and the saddle derivatives require H and U to be independent of the microscopic h and u."
+      },
+      {
+        "unit": "Step08",
+        "checked": "The fixed-edge Gaussian covariance, conditional force centering, T-reset mixture covariance, simultaneous L coupling, and causal Fourier phase are consistent."
+      },
+      {
+        "unit": "Step09",
+        "checked": "The unequal-width rho moments, tilted-Gaussian mean and covariance, bivariate Wick expression, and convergence boundaries check."
+      },
+      {
+        "unit": "Step10",
+        "checked": "The stationary-q and occupancy quotient derivatives, synchronized mean map, covariance split, and projected Gram norm check under the stated Gaussian moment closure."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The master chains conjoin all ten steps plus tracked batch and covariance fields; old-pair synchronization, T reset, weighted charges, cross-centered covariance, and rectangular projection agree once H and U are independent."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The active w/theta_pi/theta_mu sectors use roles phi/psi, unit critic and exact actor weights, synchronous old-state tracking, averaged state norms, and distinct finite-outlier versus nonfinite handling."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The active T/D/TD route uses fresh-start observables, K_phi and K_psi, exact occupancy, aligned return averages, physical checkpoints, and correct event-index exclusions."
+      },
+      {
+        "unit": "grid",
+        "checked": "Cell expansion preserves overrides and unique IDs and passes the divisibility checks; the runner checkpoint, finiteness, norm-ratio, and regime-selection cases reported below are reproducible."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step06",
+        "file": "Step06_conclusion.tex",
+        "excerpt": "H_{i,j}^{z}=h_{i,j}^{z}=X_{i}^{z\\top}X_{j}^{z}",
+        "contradiction": "Setting H=h and U=u makes B Lambda_H:(H-h)/2 and B Lambda_U:(U-u) vanish identically in S_pair+S_AC, whereas Step07 treats H,h,U,u as independent and imposes H*=<h>, U*=<u> and B Lambda_H*=C_tot^{alpha alpha}. Differentiating the linked expression with respect to H also includes the -B Lambda_H/2 contribution that Step07 omits.",
+        "correction": "Leave H and U as independent auxiliary saddle fields and define only h_{i,j}^{z}=X_i^{z\\top}X_j^{z} and u_{a,i}^{z}=\\hat X_a^{z\\top}X_i^{z}."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For finite float64 c=(1e200,0,...) and legal Gram K=J+I, c^T(K-J)c and (sum(c)+a)^2 are each 1e400 and overflow before the final square root, although the physical norm sqrt(2)*1e200 is finite; the finite check therefore raises.",
+        "correction": "Choose a positive sector scale before forming the quadratic form, evaluate both bulk and constant-coordinate terms from scaled charges and the scaled offset, then rescale outside the square root."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "_checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "A checkpoint beyond curve_cap_t is evaluated before the in-window test; if a later shared t=50 checkpoint is NaN or Inf after failure ended the window at t=10, the norm helper raises and aborts instead of retaining the valid summary through t=10.",
+        "correction": "Keep strict checks for in-window checkpoints but make entries beyond curve_cap_t nonfatal, skipping them or recording None for full-horizon diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if any(n not in shared_cks and 0 < n * cell[\"batch_B\"] <= last_common_t for n in arm[\"checkpoints\"]):",
+        "contradiction": "With curve_cap_t=0 and last_common_t=100, a one-sided t=50 checkpoint raises even though it lies outside the selected comparison window.",
+        "correction": "Replace last_common_t with curve_cap_t in this one-sided-checkpoint guard."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and no other pole has a zero-length window and category INNATE_NARROW_MU_POLE, yet has_finite_window_or_pole omits innate_gauss_pole and returns False, excluding it from the finite-window or pole selection.",
+        "correction": "Add row[\"innate_gauss_pole\"] as a disjunct in has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Because only non-None values are filtered, NaN and Inf enter Python max; NaN makes the result order-dependent and Inf can later become null, so a nonfinite later split can overwrite or erase a valid split diagnostic.",
+        "correction": "Take the maximum only over finite half_split_cov_discrepancy_pct values, excluding or explicitly rejecting nonfinite entries."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "When curve_cap_t>0 but every paired positive-t point has missing w_norm or theta_norm, both valid-pair lists are empty and the row still reports the initialized perfect ratio 1.0 although no norm pair was computed.",
+        "correction": "Track whether any finite pair contributed and emit None for valid_window_norm_order_ratio when none did."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))",
+        "contradiction": "With the sole finite pair w_norm=1e308 and 0 and eps_scale=0.1, the quotient overflows to inf; after JSON cleaning it becomes null and is filtered from the global maximum, silently losing a finite extreme observation.",
+        "correction": "Degrade nonfinite ratios explicitly or compare in a scaled or logarithmic domain so finite extreme inputs cannot produce an unreported loss."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if mac_res.get(\"macro_pole_cross_t\") is not None:",
+        "contradiction": "With batch_B=10, empirical_breakdown_t=10, and macro_pole_cross_t=20, the comparison window is capped at checkpoint 0 by the earlier micro split, but the macro-pole branch is reached first and classifies the row as DYNAMIC_GAUSS_POLE; category therefore does not correspond to the earliest event that actually caps the window.",
+        "correction": "Compare the transition indices of empirical, split, numerical, and pole events and classify from the earliest capping event, or derive the category from the window-cutoff reason."
+      }
+    ]
+  }
+}

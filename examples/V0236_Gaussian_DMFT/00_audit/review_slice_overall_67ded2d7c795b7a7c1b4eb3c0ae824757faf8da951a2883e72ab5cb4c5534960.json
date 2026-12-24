@@ -1,0 +1,110 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "67ded2d7c795b7a7c1b4eb3c0ae824757faf8da951a2883e72ab5cb4c5534960",
+  "review": {
+    "config_id": "V0236",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active J/TD/M/learned-fixed critic update: the batch force is f_eta(s) rho Delta phi(s) with 1/(B sqrt N) scaling, using pre-update fields and the shared successor."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the target update with k0(s)=1+0.5 x_s, the Delta R/sigma_pi^2 score and the lambda pull; the constant psi coordinate already carries the intercept score, while the b_pi recurrence carries the auxiliary proximal-tracking part."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior-D tracking of theta_mu and b_mu toward theta_pi and b_pi at rate eta_mu=0.10 from an initial behavior offset 0.3, with no mixture branch."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the successor psi(s') eta force with source interest and 1+eta^T psi/sqrt M; using psi's constant coordinate, the fixed baseline with zero-initialized constant coordinate and an intercept initialized to one are equivalent parameterizations with the same update."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the shared Markov transition, delta=r+gamma w^T phi(s')/sqrt N-w^T phi(s)/sqrt N, and terminal carry s_{n+1,1}=s'_{n,B} into the next batch."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the Gaussian mean fields b_pi+theta_pi^T psi/sqrt M and b_mu+theta_mu^T psi/sqrt M, tau=m_mu-m_pi, and R=a-m_pi."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked a~N(m_mu,sigma_mu^2) and rho=(sigma_mu/sigma_pi) exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)], with no extra mixture component active for D."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the N+3M active parameters, normalized path law, pre-update stationary kernel q_mu, bridge identity, deterministic offset recurrences, force definitions, and Z[0]=1."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the four local constraints per visit, current and successor eta copies, N+3M parameter deltas, synchronous theta-pi/theta-mu and offset updates, and the TD and eta force algebra."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Fourier signs and factors and the current/successor phi and psi currents, including successor eta features, actor coupling, and terminal-state indexing."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the normalized feature Grams, centered auxiliary Gaussian fields, repeated-visit currents, and the resulting Gaussian completion S_GA."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the expansion in X and Xhat, symmetric grouping into H, U, D and Q_traj, zero mu force coefficient, Q^(1)/Q^full batch factors, and retention of pre-update kernels and bridge laws."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the macro-action split: the H=h and U=u constraints and Q=C average cancel all auxiliary terms, while the mixed trajectory sums reconstruct the B-weighted S_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the Gateaux factors, the m<=n versus m>n causal zeros, the four role projections, saddle identities, and the 4S charge representation modulo the stacked feature Gram kernel."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine (Delta,tau) projection, 2x2 Gaussian completion, conditional path force means and covariances, the HST covariance with all batch pairs, and the L map."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the rho moments with h=2 sigma_mu^2-sigma_pi^2, the h>0 and v_s<h/2 domains, the tilted Gaussian mean and covariance, and the listed Wick moments."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked differentiated stationarity and q_mu, source-interest derivative, tangent drift J, the A/D covariance decomposition, and the Gram-Frobenius norm identity with both covariance indices."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked assembly of the ten-step chain, synchronous tracking, zero behavior-sector force draw, full two-charge covariance cross blocks, and indexed symmetry/projection identities."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active micro implementation path: pre-update collection at current state for critic/actor and successor for eta, sector order, tracked D behavior, dynamic-q interest, boundary carry, offsets, and first-failure recording."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked role Gram indexing, learned-eta and rho-tilted conditional moments, 1/B and 1/B^2 batch scaling, within-batch cross terms, terminal conditional carry, and policy-difference covariance in the gap test."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the suite expansions, overrides, curve pairing and denominators; two reachable validation/flag-default inconsistencies remain in the grid runner."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if t_max is not None and (not math.isfinite(t_max) or t_max < 0):",
+        "contradiction": "For an unbounded c2-stable cell represented by theoretical_T_max=+inf, `not math.isfinite(t_max)` is true, so this guard raises ValueError(\"Invalid theoretical horizon\") after the finite curve/checkpoint validation. This blocks the complete/truncated bound even though nonfinite theoretical horizons are used by has_finite_window_or_pole as imposing no finite window and are supported by _clean_for_json.",
+        "correction": "Reject only NaN and negative values, e.g. `if t_max is not None and (math.isnan(t_max) or t_max < 0):`; then +inf survives and `t_max < horizon` is false."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "For a paired n>0 point with finite return_pi and return_mu but no return_evaluated field, curve_l2_rel_err_pct treats it as evaluated via a True default, whereas paired_returns treats the same point as unevaluated via this False default. The point can therefore enter return curve metrics while valid_return_count is zero and final_return_* remains None.",
+        "correction": "Use the same default in paired_returns, e.g. replace this with `row.get(\"return_evaluated\", True)`, or require the return_evaluated field consistently in both paths."
+      }
+    ]
+  }
+}

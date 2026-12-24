@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "57c6b70f3de063f53f4d4ffb2859035b00b1de39f970256f7853e5ee36d86a4e",
+  "review": {
+    "config_id": "V0243",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recomputed batch-to-transition windows including empty/exact-checkpoint cutoffs, weighted shared-checkpoint metrics and denominators, finite-value scaling, plot and summary selections, missing/split diagnostics, and separate theoretical-pole versus empirical/numerical failure criteria."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "For batch_B=10 and numerical_overflow_t=5 or 10, _comparison_window correctly returns curve_cap_t=0 so that the failing batch is excluded, but this loop still evaluates every shared checkpoint, including n=1 at t=10. If that out-of-window checkpoint contains NaN/inf in cbar, Vc, ubar, or Vu, _matrix_norm, _state_norm, or the covariance-trace check raises FloatingPointError and aborts the cell instead of reporting NUMERICAL_FAILURE with an empty valid window; the same occurs for nonfinite checkpoints after an empirical or pole cutoff.",
+        "correction": "Guard the per-checkpoint call: when t > curve_cap_t, omit a checkpoint whose metric calculation raises FloatingPointError and continue; re-raise when t <= curve_cap_t. Finite post-cutoff checkpoints can still be retained for the full-horizon fields."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "The multiplication condition only removes None, not NaN or infinity. If the first non-None split discrepancy is NaN and a later value is 5.0, Python max returns NaN; if 5.0 occurs first and NaN later, max returns 5.0. Thus the reported maximum depends on curve order, while infinity also survives, unlike every other summary max/quantile helper that filters on math.isfinite.",
+        "correction": "Take the maximum only over values satisfying isinstance(v, (int, float)) and math.isfinite(v), returning None when no finite value exists."
+      }
+    ]
+  }
+}

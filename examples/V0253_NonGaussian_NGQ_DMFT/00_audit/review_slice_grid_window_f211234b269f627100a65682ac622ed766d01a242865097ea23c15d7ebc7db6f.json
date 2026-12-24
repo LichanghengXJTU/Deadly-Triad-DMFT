@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "f211234b269f627100a65682ac622ed766d01a242865097ea23c15d7ebc7db6f",
+  "review": {
+    "config_id": "V0253",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated _checkpoint_metrics, _comparison_window, curve_l2_rel_err_pct, regime classification, and plot/summary selection, including empty windows, batch-boundary and checkpoint cutoffs, large finite and nonfinite values, transitions versus batches, zero/missing denominators, and split-sample diagnostics."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if t_max is not None and (not math.isfinite(t_max) or t_max < 0):",
+        "contradiction": "The supplied T_max formula permits T_max = +infinity when h > 0 and m2 < 1. Substituting that value into _comparison_window makes math.isfinite(t_max) false and raises ValueError('Invalid theoretical horizon'), aborting a subcritical cell instead of leaving its window uncapped.",
+        "correction": "Allow positive infinity: reject only NaN or negative T_max, and apply the floor(T_max / batch) * batch bound only when math.isfinite(t_max)."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B = 10 and a recorded numerical_overflow_t = 20, _comparison_window sets the valid end to 10, but the diagnostic loop still evaluates the shared checkpoint n = 2 at t = 20 before consulting in_window. If that failing checkpoint contains a nonfinite covariance entry, _matrix_norm raises FloatingPointError, so no NUMERICAL_FAILURE row is produced and the stated failing-batch exclusion is defeated.",
+        "correction": "Do not call _checkpoint_metrics for shared checkpoints beyond a recorded numerical-overflow cutoff; mark those diagnostics unavailable and declare full-horizon averages unavailable, while still evaluating checkpoints inside the cutoff."
+      }
+    ]
+  }
+}

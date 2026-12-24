@@ -11,22 +11,20 @@ Theorem v0219_step01_fgf_and_rho_identity :
     0 < sig_pi ->
     0 < sig_mu ->
     (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
-    FGF_Z4 E L N M D4 X_traj zero_sources4 = mkC 1 0 /\
-    rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
-      rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi /\
-    sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
-      sumN S_cnt p_cur.
+    (FGF_Z4 E L N M D4 X_traj zero_sources4 = mkC 1 0) /\
+    (rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+       rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi) /\
+    (sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
+       sumN S_cnt p_cur).
 Proof.
-  intros Omega E L N M D4 X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu
-         Hsig_pi Hsig_mu Hmark.
-  repeat match goal with
-  | |- _ /\ _ => split
-  end.
+  intros Omega E L N M D4 X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu Hspi Hsm Hmass.
+  repeat match goal with |- _ /\ _ => split end.
   - apply eq40_fgf4_zero_source_normalization.
-  - destruct (eq02_v0001_gaussian_importance_ratio
-                m_pi m_mu sig_pi sig_mu xi Hsig_pi Hsig_mu) as [Hcompact Hexpanded].
-    rewrite Hcompact.
-    exact Hexpanded.
+  - exact (eq_trans
+             (proj1 (eq02_v0001_gaussian_importance_ratio
+                       m_pi m_mu sig_pi sig_mu xi Hspi Hsm))
+             (proj2 (eq02_v0001_gaussian_importance_ratio
+                       m_pi m_mu sig_pi sig_mu xi Hspi Hsm))).
   - apply v0032_eq00_markov_marginal_mass_conservation.
-    exact Hmark.
+    exact Hmass.
 Qed.

@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "50790c9d7159fae8a8eb1996c5994f27282b9b3a827b54f2d4e588479afa6b0b",
+  "review": {
+    "config_id": "V0226",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The single-sample TD critic force is rho z.exact[s] delta phi(s), with z.exact equal to m/q, but the active M branch performs no B-sample accumulation."
+      },
+      {
+        "unit": "M2",
+        "checked": "The actor force uses rho, fixed k0(s)=1+0.5*model_s(s), delta, and score R/0.8^2, with the pre-update beta-minus-theta pull and pre-update offset pair."
+      },
+      {
+        "unit": "M3",
+        "checked": "Behavior D updates z.behavior and beta from the pre-update pi/mu and theta/beta pairs by 0.1, starts b_mu at 0.3, and uses tracking rather than a mixture."
+      },
+      {
+        "unit": "M4",
+        "checked": "The first state is floor(initial[0]*128), reward and successor are shared, and TD uses 0.995 with pre-update value, but sampling M advances only one draw per update rather than to the B-sample boundary."
+      },
+      {
+        "unit": "M5",
+        "checked": "The policy tables z.pi and z.behavior represent the two means; D samples mean z.behavior plus N(0,1), giving R=tau+xi with tau=m_mu-m_pi."
+      },
+      {
+        "unit": "M6",
+        "checked": "For D the code computes rho=exp(log_pi-log_mu)=1/0.8*exp(-R^2/(2*0.8^2)+(a-m_mu)^2/2), matching M6 with sigma_mu=1 and sigma_pi=0.8."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells produces 104 unique cells, carries cell-level overrides such as N, seeds, eta_y, eta_f, sigma_mu and macro mode, and enforces integer batch partitions and the J1000 evaluation horizon."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M4",
+        "file": "train_kernels.cu",
+        "excerpt": "one=forces(env,state,trace,solver,behavior,wc,wa,z,",
+        "contradiction": "In the active sampling==1 (M) branch, one force is evaluated from tape[n], state is replaced by one.next, and all parameters are updated immediately; there is no loop over the declared batch length and no division by B. For a reachable cell with batch_B=10 such as S4_BAT_04_B10, M1/M2 require averaging ten sequential draws under the same pre-batch pi, mu and exact multiplier, and M4 requires the next batch to start at the tenth successor, whereas the code updates after the first draw and reads tape[n] instead of the n*B+b block.",
+        "correction": "In sampling==1, iterate over the declared batch_B sequential transitions on the carried state while freezing z.pi, z.behavior and z.exact, accumulate the five-stream forces, divide the accumulators by batch_B, apply one synchronous parameter/offset update, and carry the final successor to the next batch."
+      }
+    ]
+  }
+}

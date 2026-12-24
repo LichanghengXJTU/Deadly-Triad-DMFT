@@ -1,0 +1,28 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "a07e97dd7b78dac03bd50984040075bfa6d8a57f08ce89729383827d82b1db8f",
+  "review": {
+    "config_id": "V0237",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Active order is w, theta_pi, theta_mu, eta with Grams phi, psi, psi, psi; bias offsets, mean-square/mean-norm distinction, carried s_cur, D tracking rather than a mixture, scaled split diagnostics, and R-1 checkpoints are consistent."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked active sector and role order, conditional-state Gaussian norm integration, joint policy-pair quadrature for exact occupancy, physical Vc checkpoint projection, D tracking, and both cross terms in phase merging and gap variance; the E1 return timing contradiction is reported below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "stationary * mass + (0.5 - stationary) * transient",
+        "contradiction": "The sparse and general branches start with transition @ rewards, so the first discounted reward is evaluated at the state after one transition. In the E1 affine law, f_{t+1} = a f_t + b with f_0 = 1/2, the first reward state therefore has coefficient f_1 = a/2 + b, not f_0 = 1/2. The quoted expression instead sums f_0 through f_{H-1}. For any gate yielding a != 1 and stationary != 1/2, for example a constant gate c != 1/2 and reward.du != 0, the fixed-H return differs from the transition-reward return by ((1-a)(1/2-stationary)*transient)*(reward.du), which is nonzero.",
+        "correction": "Use the post-transition coefficient: replace the transient summand by a * (0.5 - stationary) * transient, so the discounted du coefficient is stationary * mass + a * (0.5 - stationary) * transient. This equals using f_1 through f_H while retaining the same H-term constant stationary part."
+      }
+    ]
+  },
+  "retries": "35f64447b63cf89032403ef052a049f07988ea3bc33090e7ed7cc4241b2ff089"
+}

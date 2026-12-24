@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "38c72067386a62a8b8b9eadc2a9c5da3d4d9b40c7f52a22db17a05dab4167124",
+  "review": {
+    "config_id": "V0214",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active I-sampling behavior-D update over one and two draws, including L tracking of the old pi/mu pair, the learned eta multiplier and interest terms, B-batch total covariance, cross-sector blocks, and E3 boundary conditioning."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if zero_reward_only and qz_nodes is not None:",
+        "contradiction": "In this branch B1_nodes is filled only for y and eta, and Q1_bar only for the yy and ee blocks; the w and theta_pi means and the ww, w-theta_pi, theta_pi-theta_pi, w-eta, and theta_pi-eta blocks remain zero. Take a zero-reward transition with V_w(s)=1 and V_w(s')=0 and nonzero gamma; then Delta=-1 although r=0, so M1/M5 and Step10 require a nonzero E[rho Delta I_zero] critic contribution, contradicting the zero retained here.",
+        "correction": "In the zero-reward branch, condition the w and theta_pi terms on zero_mask just as for eta: divide their q-weighted masked expectations by qz and populate the corresponding masked q_ww, q_wa, q_aa, q_we, and q_ae blocks before batch covariance assembly."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "b_bar = B1_nodes.mean(dim=0)",
+        "contradiction": "In the zero-reward branch each branch value is divided by its own qz_nodes, but this mean and the accompanying mu, W, R_cb, and step_cov calculations average branches equally. With two draws, if two current branches have qz(X1)=0.1 and qz(X2)=0.9, keeping sigma'=0 requires every draw to have zero reward, so the conditional branch weights must be 0.01 and 0.81; the code instead averages them equally and retains the unconditioned old mu and W. Hence it sends a law different from E[Law(X_{n+1}) | sigma'=0] into the next batch.",
+        "correction": "For the all-zero batch event, weight every quadrature branch by qz_nodes**batch_B, normalize by the total weight, and form the old-X and conditional G/u/Q and R_cb moments under that weighted law before projecting the next Gaussian law."
+      }
+    ]
+  }
+}

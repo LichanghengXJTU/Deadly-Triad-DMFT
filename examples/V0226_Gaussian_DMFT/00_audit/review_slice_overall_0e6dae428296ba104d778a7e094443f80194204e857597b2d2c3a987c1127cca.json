@@ -1,0 +1,134 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "0e6dae428296ba104d778a7e094443f80194204e857597b2d2c3a987c1127cca",
+  "review": {
+    "config_id": "V0226",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the exact-critic force rho f*(s) Delta phi(s), with f*=d_pi/q and 1/(B sqrt N) scaling; the microscopic formula is consistent."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor force rho k0(s) Delta R psi(s)/(B sqrt M sigma_pi^2), the pre-update pull lambda(theta_mu-theta_pi), and offset tracking; the formula is consistent."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D's synchronous tracking of theta_mu and b_mu toward the pre-update theta_pi and b_pi, with b_pi0=0 and b_mu initialization; no algebraic defect found."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the TD residual and the M-law carry-over s_{n+1,1}=s_{n,B+1}; however, the active CUDA M branch updates after one draw rather than after the declared B transitions, as listed."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the two 1/sqrt(M)-scaled Gaussian means, tau=m_mu-m_pi, and R=a-m_pi=tau+sigma_mu xi; consistent."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the Gaussian importance ratio sigma_mu/sigma_pi times the linked exponent, including R-tau=a-m_mu; consistent."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked Markov carry-over, the distinction between the path marginal and frozen q, d_pi and f*, the tau/R/rho identities, synchronous forces, and the fixed-X0 path action."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the batch force factors, deterministic offset updates, Dirac constraints for Delta, tau, w, theta_pi and theta_mu, and the exact zero-source normalization."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Fourier constraints and signs, feature currents phi, phi-prime and psi, projection of theta_mu minus theta_pi, and the 2pi normalizations."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the Gaussian feature closure, ordered visit/successor pairs, Gram normalization and kernel limit, while retaining actual Grams away from the Gaussian kernel replacement."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the batch contractions, Q^(1) blocks and behavior-sector zero force; the displayed transposed occupancy formula violates the Step01/Step03 row-vector convention, as listed."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the alpha/beta contractions, B factors, symmetric-kernel mixed transpose reduction, and cancellation to S_GA under H=h, U=u and BQ=sum C_p^{beta beta}."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the conditional saddle reduction, the m<=n versus m>n causal split, variational moment conditions, and projection onto the block Gram quotient modulo its kernel."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the q_w/q_pi/q_mu signs, Gaussian covariance C_z=R V R^T, update matrices L and L_b, singular covariance handling, and the stated second-moment Gaussian closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the rho and rho^2 conditional moments, the h>0 and variance pole thresholds, tilted Gaussian means and covariances, the A2 force integral, and the Wick moment."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the projected charges, stationary occupancy and exact-multiplier derivatives, path-score Jacobian, covariance recursion, mixture centering, and Gram/Frobenius projection."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Traced the master conjunctions through the ten steps and tracked lemmas; apart from the listed Step05 transpose, the local algebraic identities match."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Traced the active M/J/TD/D exact-critic route: frozen batch fields, B-step continuation, 1/B averaging, nonzero offsets, sector order and failure timing agree with the equations."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked sector ordering, transition reward/successor conventions, deterministic handling, gap-covariance cross terms and return indexing; the E1 branch disagrees with the dense and sparse destination-state convention, as listed."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked cell expansion, checkpoint contractions, regime classification and nonfinite handling; the innate-pole selector, NaN maximum and out-of-cutoff checkpoint defects are listed."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M4",
+        "file": "train_kernels.cu",
+        "excerpt": "one=forces(env,state,trace,solver,behavior,wc,wa,z,",
+        "contradiction": "For a reachable cell with batch_B=10, M1/M2/M4 require ten sequential transitions under the frozen pre-batch pi, mu and exact multiplier, with the tenth successor carried into the next batch. The reported active sampling==1 branch evaluates tape[n] once, updates parameters immediately, does not divide by B, and does not advance to the B-sample boundary.",
+        "correction": "In the sampling==1 branch, iterate over the declared batch_B sequential transitions on the carried state while freezing the policy, behavior and exact multiplier, accumulate the forces, divide by batch_B, apply one synchronous update, and carry the final successor."
+      },
+      {
+        "unit": "Step05",
+        "file": "Step05_conclusion.tex",
+        "excerpt": "d_{\\pi_n,\\gamma}^\\top=(1-\\gamma)p_0^\\top(I-\\gamma P_{\\pi_n})^{-1}",
+        "contradiction": "Steps 01 and 03 define d as a row vector, so transposition requires d^T=(1-gamma)(I-gamma P^T)^-1 p0^T. Multiplying column p0^T by the untransposed resolvent on the right is nonconforming; reversing the product gives (0.9333,0.2667) instead of the required (0.9333,0.0667) for gamma=1/2, P=[[0.9,0.1],[0.4,0.6]], p0=(1,0).",
+        "correction": "Use d_{\\pi_n,\\gamma}^\\top=(1-\\gamma)(I-\\gamma P_{\\pi_n}^\\top)^{-1}p_0^\\top, or restore the equivalent row formula d_{\\pi_n,\\gamma}=(1-\\gamma)p_0(I-\\gamma P_{\\pi_n})^{-1}."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "stationary * mass + (0.5 - stationary) * transient",
+        "contradiction": "For uniform start in E1, the source coefficient is 0.5 whereas the dense and sparse paths first apply the transition and therefore use the first destination coefficient stationary+a(0.5-stationary). With horizon one and gate zero, a=0.75, the E1 expression assigns coefficient 0.5 to the du component while the transition paths assign 0.375, so alternate active return paths disagree.",
+        "correction": "Replace stationary * mass + (0.5 - stationary) * transient with stationary * mass + a * (0.5 - stationary) * transient, initializing the sum from the first destination distribution."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "With innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True and both cross-times None, regime classification returns INNATE_NARROW_MU_POLE while has_finite_window_or_pole returns False, excluding natively innately-poled cells from the pole aggregate.",
+        "correction": "Add or row[\"innate_gauss_pole\"] to the return condition of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "If the generator contains NaN, Python max returns NaN when NaN occurs first but returns a finite value when it occurs later; Inf is likewise propagated and later nulled. Thus a nonfinite trajectory can erase or preserve the finite maximum solely by its position in the curve.",
+        "correction": "Filter the generator to finite values, for example requiring the diagnostic to be non-None and math.isfinite before taking the maximum."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "Even when curve_cap_t is zero after an innate pole or a pre-first-batch cutoff, every shared checkpoint is passed to _checkpoint_metrics before the in-window test. A nonfinite checkpoint beyond the cutoff then reaches _matrix_norm, which raises FloatingPointError and aborts the grid instead of retaining the valid empty window and failure classification.",
+        "correction": "Exclude nonfinite checkpoints with t > curve_cap_t from mandatory checkpoint metrics, while preserving finite out-of-window checkpoints and the valid empty-window state."
+      }
+    ]
+  }
+}

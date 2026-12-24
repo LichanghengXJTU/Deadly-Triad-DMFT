@@ -2,54 +2,87 @@ From Coq Require Import Reals Lra Psatz.
 From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition step04_K_entry (K11 K12 K22 K33 K34 K44 : R) (a b : nat) : R :=
-  match a, b with
-  | 0%nat, 0%nat => K11
-  | 0%nat, 1%nat => K12
-  | 1%nat, 0%nat => K12
-  | 1%nat, 1%nat => K22
-  | 2%nat, 2%nat => K33
-  | 2%nat, 3%nat => K34
-  | 3%nat, 2%nat => K34
-  | 3%nat, 3%nat => K44
-  | _, _ => 0
-  end.
+Theorem step04_local_blocks :
+  forall D K_dim L_mat q N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM X Xhat,
+    (forall i j, (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
+    (forall i j, (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
+    ( - (1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2) =
+      - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q )
+    /\
+    ( S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM (fun _ => 0) X Xhat =
+      S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM (fun _ => 0) X Xhat ).
+Proof.
+  intros D K_dim L_mat q N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM X Xhat Hpp Hss.
+  split.
+  - apply eq08_gaussian_factor_quadratic_identity.
+  - apply eq10_post_feature_average_36_term_expansion.
+    + exact Hpp.
+    + exact Hss.
+Qed.
 
-Definition step04_sec (p : Param4) (a : nat) : Vec :=
-  match a with
-  | 0%nat => p4_w p
-  | 1%nat => p4_pi p
-  | 2%nat => p4_mu p
-  | 3%nat => p4_aux p
-  | _ => fun _ : nat => 0
-  end.
+(* For fixed real Step03 currents, p enumerates all visited state slots.
+   Standard normal factors contribute -t^2/2 to the log characteristic
+   function. K is the Gram of the normalized rows L for one role.
+   Shared state slots can have identical rows. *)
+Definition step04_cfLog (P W Rk : nat) (L J : Mat) : R :=
+  sumN W (fun i => - (1/2) *
+    sumN Rk (fun k => (sumN P (fun p => L p k * J p i))^2)).
+
+Definition step04_contract (P W : nat) (K J : Mat) : R :=
+  sumN P (fun p => sumN P (fun q => K p q * dot W (J p) (J q))).
+
+Lemma step04_role (P W Rk : nat) (L J : Mat) :
+  step04_cfLog P W Rk L J = - (1/2) * step04_contract P W (mat_mul_gram P Rk L) J.
+Proof.
+  unfold step04_cfLog.
+  transitivity (sumN W (fun i =>
+    - (1/2) * quad_form P (mat_mul_gram P Rk L) (fun p => J p i))).
+  - apply sumN_ext. intros i _.
+    exact (eq08_gaussian_factor_quadratic_identity P Rk L (fun p => J p i)).
+  - rewrite sumN_scale_l. f_equal.
+    unfold quad_form, step04_contract. rewrite sumN_comm.
+    apply sumN_ext. intros p _. rewrite sumN_comm.
+    apply sumN_ext. intros q _. unfold dot. rewrite <- sumN_scale_l.
+    apply sumN_ext. intros i _. ring.
+Qed.
+
+(* Deterministic columns 1 and x come first, followed by the already
+   normalized residual table. No state-delta replacement is made. *)
+Lemma step04_leading (P Rk p q : nat) (L : Mat) (x : Vec)
+    (one : forall s, L s 0%nat = 1) (coord : forall s, L s 1%nat = x s) :
+  mat_mul_gram P (S (S Rk)) L p q =
+    1 + x p * x q + sumN Rk (fun k => L p (S (S k)) * L q (S (S k))).
+Proof.
+  unfold mat_mul_gram. induction Rk as [|k ih].
+  - cbn [sumN]. rewrite !one, !coord. ring.
+  - change (sumN (S (S k)) (fun j => L p j * L q j) +
+             L p (S (S k)) * L q (S (S k)) =
+             1 + x p * x q + (sumN k (fun j => L p (S (S j)) * L q (S (S j))) +
+             L p (S (S k)) * L q (S (S k)))).
+    rewrite ih. ring.
+Qed.
 
 Theorem v0237_step04_gaussian_bilinear_expansion :
-  forall (N M D K_dim : nat) (L_mat : Mat) (q : Vec)
-         (p : Param4) (Jsec : nat -> Vec)
-         (K11 K12 K22 K33 K34 K44 : R),
-    ( - (1 / 2) * sumN K_dim
-          (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2)
-      = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q )
+  (forall (Pphi Ppsi N M A C : nat) (Lphi Lpsi Jphi Jpsi : Mat),
+    exp (step04_cfLog Pphi N A Lphi Jphi) * exp (step04_cfLog Ppsi M C Lpsi Jpsi) =
+    exp (- (1/2) * (step04_contract Pphi N (mat_mul_gram Pphi A Lphi) Jphi +
+                    step04_contract Ppsi M (mat_mul_gram Ppsi C Lpsi) Jpsi))) /\
+  (forall (P Rk p q : nat) (L : Mat) (x : Vec),
+    (forall s, L s 0%nat = 1) -> (forall s, L s 1%nat = x s) ->
+    mat_mul_gram P (S (S Rk)) L p q =
+      1 + x p * x q + sumN Rk (fun k => L p (S (S k)) * L q (S (S k)))) /\
+  (forall D K_dim L_mat q N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM X Xhat,
+    (forall i j, (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
+    (forall i j, (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
+    ( - (1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2) =
+      - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q )
     /\
-    ( sumN 4 (fun a => sumN 4 (fun b =>
-          step04_K_entry K11 K12 K22 K33 K34 K44 a b *
-          dot N (step04_sec p a) (Jsec a) *
-          dot N (step04_sec p b) (Jsec b)))
-      =
-      K11 * (dot N (p4_w p) (Jsec 0%nat)) ^ 2
-      + 2 * K12 * (dot N (p4_w p) (Jsec 0%nat))
-              * (dot N (p4_pi p) (Jsec 1%nat))
-      + K22 * (dot N (p4_pi p) (Jsec 1%nat)) ^ 2
-      + K33 * (dot N (p4_mu p) (Jsec 2%nat)) ^ 2
-      + 2 * K34 * (dot N (p4_mu p) (Jsec 2%nat))
-              * (dot N (p4_aux p) (Jsec 3%nat))
-      + K44 * (dot N (p4_aux p) (Jsec 3%nat)) ^ 2 ).
+    ( S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM (fun _ => 0) X Xhat =
+      S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM (fun _ => 0) X Xhat )).
 Proof.
-  intros.
-  repeat match goal with |- _ /\ _ => split end.
-  - apply eq08_gaussian_factor_quadratic_identity.
-  - unfold sumN, step04_K_entry, step04_sec.
-    simpl.
-    ring.
+  split.
+  - intros. rewrite <- exp_plus, !step04_role. f_equal. ring.
+  - split.
+    + exact step04_leading.
+    + exact (@step04_local_blocks).
 Qed.

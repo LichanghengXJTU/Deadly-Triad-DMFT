@@ -1,9 +1,8 @@
 phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun;
-weightJ = Exp[phaseJ];
-ZJ = weightJ;
-Z0 = ZJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
-AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]];
+phaseJ0 = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+Z0 = Exp[phaseJ0];
+AssertZero["step01_zero_source_norm", Z0 - 1];
 Ract = tau + sigmu*xi;
-compactLog = -Ract^2/(2*sigpi^2) + xi^2/2;
-expandedLog = -tau^2/(2*sigpi^2) - (sigmu/sigpi^2)*tau*xi + (1/2 - sigmu^2/(2*sigpi^2))*xi^2;
-AssertZero["step01_rho_exponent_split", Simplify[compactLog - expandedLog]];
+logrhoCompact = -Ract^2/(2*sigpi^2) + xi^2/2;
+logrhoExpanded = -(tau^2 + 2*sigmu*tau*xi)/(2*sigpi^2) + (sigpi^2 - sigmu^2)*xi^2/(2*sigpi^2);
+AssertZero["step01_rho_exponent_split", Expand[logrhoCompact - logrhoExpanded]];

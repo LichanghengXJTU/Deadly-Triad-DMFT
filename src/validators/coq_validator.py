@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from core.concurrency_guard import local_cpu_slot
+from core.concurrency_guard import compiler_slot
 
 NON_SCALAR_COQ_FOUNDATION_OPERATORS_RE = re.compile(
     r"\b(?:"
@@ -146,7 +146,11 @@ class CoqFormalValidator:
         Falsifiable semantic & active-sector binding audit between Stage-2 `conclusion_latex`
         / `RLConfigSpec` and the Coq 8.20 `.v` theorem module.
         """
-        _ = conclusion_latex
+        from validators.operator_alignment import audit_proposition, audit_text
+        issues = audit_text(spec, step_code, conclusion_latex) + audit_text(spec, step_code, coq_code, "coq")
+        issues.extend(audit_proposition(spec, step_code, required_theorem, coq_code, "coq"))
+        if issues:
+            return False, " | ".join(issues)
         clean = strip_coq_comments(coq_code)
         if required_theorem not in clean:
             return False, f"[{step_code}] Coq module missing required theorem `{required_theorem}`."
@@ -251,13 +255,25 @@ class CoqFormalValidator:
         Ensures `MasterChain_<Vxxxx>_DMFT.v` genuinely chains every step theorem (`Step01..Step10/11`)
         inside `Proof. ... Qed.` (not merely `Require Import` or `Check`!).
         """
-        clean = strip_coq_comments(master_code)
-        m = re.search(r"\bProof\b([\s\S]*?)\bQed\.", clean)
-        if not m:
+        clean = re.sub(r'"(?:[^"]|"")*"', " ", master_code)
+        while "(*" in clean:
+            clean, count = re.subn(r"\(\*(?:(?!\(\*|\*\)).)*\*\)", " ", clean, flags=re.S)
+            if not count:
+                return False, f"[MasterChain_{config_id}] Unclosed Coq comment."
+        # The projection lemmas precede the certificate. A reference inside a
+        # helper, a Check, or the certificate statement is not a proof use.
+        cid = re.escape(config_id.lower()) if config_id else r"v[0-9]+"
+        master = re.search(rf"\bTheorem\s+{cid}_complete_dmft_derivation_certified(?![\w'])", clean)
+        if not master:
+            return False, f"[MasterChain_{config_id}] Missing named master theorem."
+        block = re.split(r"\b(?:Theorem|Lemma|Fact|Corollary|Proposition|Definition|Remark)\s+",
+                         clean[master.end():], maxsplit=1)[0]
+        m = re.search(r"\.\s*Proof\b([\s\S]*?)\bQed\s*\.", block)
+        if not m or re.search(r"\b(?:Abort|Defined|Admitted)\s*\.", m.group(1)):
             return False, f"[MasterChain_{config_id}] Missing `Proof. ... Qed.` block in Coq MasterChain."
         proof_body = m.group(1)
         missing = [
-            thm for thm in required_step_theorems if re.search(rf"\b{re.escape(thm)}\b", proof_body) is None
+            thm for thm in required_step_theorems if re.search(rf"(?<![\w']){re.escape(thm)}(?![\w'])", proof_body) is None
         ]
         if missing:
             return (
@@ -284,7 +300,7 @@ class CoqFormalValidator:
                 "-Q", str(tmp_path), ns_name,
                 str(v_file),
             ]
-            with local_cpu_slot():
+            with compiler_slot():
                 proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
             if proc.returncode != 0:
@@ -337,7 +353,7 @@ class CoqFormalValidator:
                 "-Q", str(output_coq_dir), ns_name,
                 str(v_path),
             ]
-            with local_cpu_slot():
+            with compiler_slot():
                 proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
             if proc.returncode != 0:
@@ -353,7 +369,7 @@ class CoqFormalValidator:
             "-silent", "-o",
             *chk_targets,
         ]
-        with local_cpu_slot():
+        with compiler_slot():
             chk_proc = subprocess.run(chk_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
         chk_out = ((chk_proc.stdout or "") + "\n" + (chk_proc.stderr or "")).strip()
         if chk_proc.returncode != 0:

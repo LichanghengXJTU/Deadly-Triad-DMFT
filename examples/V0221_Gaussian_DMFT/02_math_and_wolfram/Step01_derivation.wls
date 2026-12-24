@@ -1,9 +1,9 @@
 DeclarePositive["sigpi", "sigmu"];
 phaseJ = Jw*wn + Jpi*thpin + Jmu*thmun;
-phaseZero = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
-Z0 = Exp[phaseZero];
-AssertZero["step01_zero_source_norm", Together[Z0 - 1]];
+phase0 = phaseJ /. {Jw -> 0, Jpi -> 0, Jmu -> 0};
+Z0 = Exp[phase0];
+AssertZero["step01_zero_source_norm", Simplify[Z0 - 1]];
 Ract = tau + sigmu*xi;
-compactGaussianLogRho = -Ract^2/(2*sigpi^2) + xi^2/2;
-expandedQuadraticLogRho = -tau^2/(2*sigpi^2) - tau*sigmu*xi/sigpi^2 - sigmu^2*xi^2/(2*sigpi^2) + xi^2/2;
-AssertZero["step01_rho_exponent_split", Simplify[compactGaussianLogRho - expandedQuadraticLogRho]];
+compactlog = -Ract^2/(2*sigpi^2) + xi^2/2;
+expandedlog = -tau^2/(2*sigpi^2) - (sigmu/sigpi^2)*tau*xi + (1/2)*(1 - sigmu^2/sigpi^2)*xi^2;
+AssertZero["step01_rho_exponent_split", Simplify[compactlog - expandedlog]];

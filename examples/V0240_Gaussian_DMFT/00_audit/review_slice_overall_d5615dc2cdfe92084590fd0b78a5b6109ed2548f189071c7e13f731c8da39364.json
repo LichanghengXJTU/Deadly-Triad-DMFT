@@ -1,0 +1,134 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "d5615dc2cdfe92084590fd0b78a5b6109ed2548f189071c7e13f731c8da39364",
+  "review": {
+    "config_id": "V0240",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the TD critic force rho*Delta*phi(s)/sqrt(N), batch averaging with eta_w, source-state support, and synchronous old-state update."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the actor theta force, rho*Delta*R/sigma_pi^2 projection, and old-pair proximal pull; the b_pi map omits the score contribution implied by M5."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked zero initial theta vectors, initial behavior bias 0.3, and one simultaneous tracking update for theta_mu and b_mu using old values."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked Delta=r+gamma*w^T*phi(s')/sqrt(N)-w^T*phi(s)/sqrt(N), action-conditioned successor chaining, and fresh uniform batch starts."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked m_pi=b_pi+theta_pi^T*psi/sqrt(M), m_mu=b_mu+theta_mu^T*psi/sqrt(M), tau=m_mu-m_pi, and R=a-m_pi, so the b_pi action score is R/sigma_pi^2."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked that rho equals pi/mu with prefactor sigma_mu/sigma_pi and exponent -(a-m_pi)^2/(2*sigma_pi^2)+(a-m_mu)^2/(2*sigma_mu^2)=...+(R-tau)^2/(2*sigma_mu^2)."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked zero-source normalization, Gaussian behavior draws, the rho exponent split, path and bridge laws, stationary behavior chain, and end-of-batch tracking timing."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked c_w and c_pi against the force sums, Fourier-delta constraints, local tau identity, coupling signs, and use of the pre-update pair."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Delta and tau residual decomposition, J_phi, J_phi-prime and J_psi supports and signs, force coefficients, and the N+2M+2B Fourier count."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked that multiplying by d_phi=d_psi=-i gives real state sums A_z and that Gaussian Gram contraction gives S_GA=-1/2 sum K_z A_z^T A_z including both source and successor visits."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked that the alpha and beta coefficients reconstruct the projected currents, Qtraj=(1/B)sum C_p^{beta beta}, the B factor on the D contraction, and the distinct Q^(1), Q^(B), and trajectory quantities."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the symmetric-Gram identity producing 2 C^{beta alpha}, the B-normalized dual constraints, and reduction of pair, AC, and trajectory terms to Step05 S_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the role-wise saddle variations and B factors, causal m<=n and m>n zero conditions, zero-source dual vanishings, and the Gram block kernel quotient."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked L and G, local Gaussian mean and covariance of (Delta,tau) with both w cross-covariances and both actor covariance blocks, determinant completion, conditional centering, and the HST Fourier covariance closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked conditional E[rho|tau]=1 and E[rho*R|tau]=0, the h=2*sigma_mu^2-sigma_pi^2 second moment and domain, tilting moments, Wick fourth moment, and divergence thresholds."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the charge update, stationary q sensitivity, log-rho derivative, J row constraints, covariance algebra with D and Sigma_step, and the trace form of ||U_a^T P_ab U_b||_F^2."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the reported master-chain use of the old policy pair, zero behavior-force draw, deterministic tracking, fresh T resets, both covariance cross terms, and indexed Gram equalities within scope."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported active D/T/TD sector order, M1/M3/M4/M5/M6 timing, force normalization, reseeding, and checkpoint scaling; the actor augmented-bias projection discrepancy is recorded under M2."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported Gaussian quadrature, fresh-start tracked rollouts, deterministic behavior tracking, both policy covariance cross blocks, alpha offsets, physical field covariance, and failure handling."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the suite construction, divisibility and sigma_pi=1.38/1.45/1.60 bracketing of sqrt(2); reproduced the listed grid-runner overflow, window-ordering, pole-selection, order-ratio, and nonfinite-maximum issues."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 defines m_pi=b_pi+theta_pi^T psi/sqrt(M), so d log pi/d b_pi = R/sigma_pi^2. A reachable n=0 sample with rho*Delta*R nonzero makes the active actor projection add eta_pi*rho*Delta*R/sigma_pi^2 to the augmented bias coordinate, but the displayed b_pi map adds only the proximal tracking term.",
+        "correction": "Use b_{pi,n+1}=b_{pi,n}+(eta_pi/B) sum_{b=1}^B rho_{n,b} Delta_{n,b} R_{n,b}/sigma_pi^2 + eta_pi lambda(b_{mu,n}-b_{pi,n}), retaining the old-pair tracking term."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For finite c=1e200 e0 and valid Gram K=I+J (J all ones), the intended norm sqrt(c^T K c) is about 1.414e200 and finite. Subtracting the scalar 1.0 broadcasts over all entries, so the expression forms c^T(K-J)c=1e400, which is FP64 infinity, and the finiteness check then raises instead of returning the finite norm.",
+        "correction": "Scale c before the quadratic as in _matrix_norm: form scale*sqrt(c_scaled^T(K-J)c_scaled), form the remaining constant with the same scale and the offset, and combine the two nonnegative terms with math.hypot instead of forming a squared norm directly."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=15, curve_cap_t is 10, while shared checkpoint n=2 sits at t=20. If that beyond-cutoff checkpoint contains a nonfinite charge or covariance, this call runs before in_window is recorded as false, so _matrix_norm or _state_norm raises and a NUMERICAL_FAILURE cell aborts rather than being summarized.",
+        "correction": "Determine in_window before invoking _checkpoint_metrics and record nonfinite out-of-cutoff checkpoints as unavailable or out-of-window, while still evaluating finite post-cutoff checkpoints needed for full-horizon pole diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and no dynamic or macro crossing receives reason 'innate_pole' and class INNATE_NARROW_MU_POLE, yet this predicate returns False because no finite horizon or crossing exists, excluding it from the theoretical-pole/supercritical subset.",
+        "correction": "Include the innate-pole flag in the predicate, for example by ORing row['innate_gauss_pole'] with the finite-horizon/crossing test."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If both arms have w_norm and theta_norm equal to None for every n>0 while curve_cap_t>0, curve_l2_rel_err_pct accepts both-None entries as missing and appends no valid pair, but the row still reports valid_window_norm_order_ratio=1.0 merely because curve_cap_t is positive. A perfect order ratio is thus produced from zero observations.",
+        "correction": "Track whether at least one finite norm pair was evaluated; emit None when none exists and reserve the numeric ratio for observed pairs."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "If the first non-None split discrepancy is NaN, Python max retains that NaN because later finite values do not compare greater; infinity is also accepted. Filtering only None therefore makes max_mc_half_split_cov_pct order-dependent and nonfinite instead of a finite maximum or explicit failure marker.",
+        "correction": "Filter the generator with math.isfinite, with an appropriate empty default, or explicitly record nonfinite split diagnostics rather than passing them to max."
+      }
+    ]
+  }
+}

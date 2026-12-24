@@ -1,0 +1,99 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "e7a4f41ff2b358d265802c6846ee802f7aeb0ec6767c5d0811e42ddc249181d0",
+  "review": {
+    "config_id": "V0242",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The TD critic uses Δ=r+γw^Tφ'/sqrt(N)−w^Tφ/sqrt(N), unit critic multiplier, and the η_w/(B sqrt(N)) batch factor for ρΔφ."
+      },
+      {
+        "unit": "M2",
+        "checked": "The θπ update has the exact f* actor factor and symmetric λ-pull; the constant feature of ψ/sqrt(M) already carries the bias score, while bπ is a separately tracked offset, so coupling-only bπ recursion is consistent."
+      },
+      {
+        "unit": "M3",
+        "checked": "The behavior sector uses ημ tracking toward the old target pair, bμ,0=δm=0.3 and bπ,0=0, with zero behavior force and the pure D Gaussian rule."
+      },
+      {
+        "unit": "M4",
+        "checked": "Each B-step T batch starts from p0, uses the same successor and reward in its TD residual, and does not carry the terminal successor into the next batch."
+      },
+      {
+        "unit": "M5",
+        "checked": "The means bπ+θπ^Tψ/sqrt(M) and bμ+θμ^Tψ/sqrt(M), τ=mμ−mπ, and R=τ+σμξ match the active D Gaussian action rather than the inactive mixture."
+      },
+      {
+        "unit": "M6",
+        "checked": "The likelihood ratio has prefactor σμ/σπ and exponents −R²/(2σπ²)+(R−τ)²/(2σμ²); with σπ=.8 and σμ=1 the prefactor is 1.25."
+      },
+      {
+        "unit": "Step01",
+        "checked": "The N+2M state/response count, fixed initial state, discounted visitation f*, occupancy q, T path law, Fourier measure, and Z[0]=1 normalization are consistent."
+      },
+      {
+        "unit": "Step02",
+        "checked": "The c_w and cπ scalings, unit k_c, exact f*, zero behavior force, τ/Δ and update constraints, fresh batch starts, and bridge normalization all match the old-pair updates."
+      },
+      {
+        "unit": "Step03",
+        "checked": "The N+2M+2B Fourier variables and the φ, φ′ and ψ currents have the correct signs for τ and Δ, including the factor γ on the successor feature current."
+      },
+      {
+        "unit": "Step04",
+        "checked": "The feature Gram 1+x_s x_t+u·u/(N−2), role-specific Gram limits, aggregation over repeated state visits, negative-half Gaussian contraction, and B+1−b bridge exponent agree."
+      },
+      {
+        "unit": "Step05",
+        "checked": "The α/β expansion, H/U/D Gram matrices, B-averaged path tensor Q, symmetric cross-force pairing, and local Q^(1) terms reproduce the S_GA expansion with the displayed signs."
+      },
+      {
+        "unit": "Step06",
+        "checked": "The two-visit coefficients, B factor in BQ, mixed C ordering, and on-shell identity H:Cαα+2U:Cβα+D:Cββ=sum K A·A, including the pair/accounting/trajectory cancellation, check algebraically."
+      },
+      {
+        "unit": "Step07",
+        "checked": "The causal zeros for m≤n and m>n, the saddle factors BΛ_H=C_tot(αα), BΛ_U=C_tot(βα) and Λ_Q=D, and the lossless 3S Gram projection are internally consistent."
+      },
+      {
+        "unit": "Step08",
+        "checked": "The fixed-edge Gaussian (Δ,τ) law, conditional force covariance D_HST, T-mixture law of total covariance, zero θμ noise with cross-covariance through L, and response-phase placement are consistent; the Gaussian law is used only as a matching-moment closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "The ρ and ρ² action moments, h=2σμ²−σπ², tilted-Gaussian mean and covariance, bivariate Δ²τ² moment, divergence conditions, and the two Gaussian completions have the correct factors and measures."
+      },
+      {
+        "unit": "Step10",
+        "checked": "The stationary-q and occupancy quotient derivatives, force Jacobian J, N-scaled covariance recurrence with D cancellation, synchronized L, and the rectangular Gram projection trace identity agree."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The reported chain composes Step01 through Step10 and the tracked batch/covariance results in order; T resets, old-pair L, cross-centered covariance, and final Gram projection introduce no reproduced contradiction."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Within the supplied V0242 T/TD/D/unit/exact specification, active sectors w, θπ, θμ, old-pair tracking, occupancy weighting, exact Gaussian ratios, and synchronous averaging agree; no mismatch is inferred from absent source excerpts."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The active Gaussian macro step uses old-pair q and exact f*, round-start η/B force averaging, one synchronization each step, T reset, both π–μ covariance cross blocks, and within-batch plus carry-force covariance terms."
+      },
+      {
+        "unit": "grid",
+        "checked": "The transition-window cutoffs, finite-value scaling, zero-denominator handling, and summary stratifications follow the stated rules, but a nonfinite checkpoint beyond the valid cutoff is evaluated too early as detailed in the finding."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "_checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "Set batch_B=B and numerical_overflow_t=B. Then ceil(B/B)-1=0, so checkpoint n=1 at t=B is outside the valid comparison window. If that checkpoint contains a nonfinite covariance, the displayed _checkpoint_metrics call runs before the in_window test and _matrix_norm raises FloatingPointError(\"Invalid covariance\"), aborting the cell instead of returning an empty valid window and the NUMERICAL_FAILURE classification.",
+        "correction": "Test in_window before invoking strict checkpoint metrics. For t beyond curve_cap_t, treat nonfinite or overflowing checkpoint values as unavailable rather than raising, while retaining strict evaluation for in-window checkpoints and evaluable full-horizon diagnostics."
+      }
+    ]
+  }
+}

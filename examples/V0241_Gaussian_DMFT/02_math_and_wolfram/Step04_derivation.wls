@@ -1,12 +1,9 @@
 DeclarePositive["Kvar"];
-lhsMGF = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
-rhsMGF = Exp[(1/2)*Kvar*Jcurr^2];
-AssertZero["step04_gaussian_fourier_mgf", Simplify[lhsMGF - rhsMGF]];
-J1 = J1Val;
-J2 = J2Val;
-J3 = J3Val;
+gfourier = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) + I*Jcurr*g], {g, -Infinity, Infinity}];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[gfourier - Exp[-Kvar*Jcurr^2/2]]];
 Jvec = {{J1}, {J2}, {J3}};
-Kmatrix = {{K11, K12, K13}, {K12, K22, K23}, {K13, K23, K33}};
-Scompact = -(1/2)*Dot[Transpose[Jvec], Kmatrix, Jvec][[1, 1]];
-Sexplicit = -(1/2)*J1^2*K11 - J1*J2*K12 - J1*J3*K13 - (1/2)*J2^2*K22 - J2*J3*K23 - (1/2)*J3^2*K33;
+Grammat = {{g11, g12, g13}, {g12, g22, g23}, {g13, g23, g33}};
+Qgram = Dot[Transpose[Jvec], Grammat, Jvec];
+Scompact = -(1/2)*Qgram[[1, 1]];
+Sexplicit = -(1/2)*(J1^2*g11 + J2^2*g22 + J3^2*g33 + 2*J1*J2*g12 + 2*J1*J3*g13 + 2*J2*J3*g23);
 AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

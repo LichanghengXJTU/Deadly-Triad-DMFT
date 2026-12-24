@@ -10,11 +10,11 @@
 
 project:
   name: "Deadly Triad - DMFT"
-  version: "3.3.0"
+  version: "3.4.0"
   workspace_root: "."
   data_root: "data"
   classification_tsv: "data/linear_v_1584_configurations.tsv"
-  cluster_state_dir: ".cluster_state"
+  cluster_state_dir: "${DMFT_CLUSTER_STATE_DIR:-.cluster_state}"
 
 llm_api:
   base_url: "${DMFT_LLM_BASE_URL:-https://api.deepseek.com}"
@@ -24,13 +24,22 @@ llm_api:
   fast_auxiliary_model: "${DMFT_AUX_MODEL:-deepseek-flash}"
   thinking_mode: "enabled"
   reasoning_effort: "max"
-  max_tokens: 65536
+  max_tokens: 131072
   temperature: 0.0
-  timeout_seconds: 360
+  timeout_seconds: 1200
   max_repair_retries: 4
   allow_locked_fallback: false
   max_parallel_independent_agents: 6
   enforce_zero_history_isolation: true
+
+# OPENAI_API_KEY overrides supervisor.api_key in the private local YAML.
+supervisor:
+  background: true  # poll one submitted request by ID if the connection drops
+  model: "gpt-6.3-astra"
+  reasoning_effort: "max"
+  review_mode: independent_slices  # one joint review after local and DeepSeek checks
+  parallel_reviewers: 4  # independent DeepSeek Flash contexts
+  timeout_seconds: 3600
 
 toolchains:
   python_bin: "auto"
@@ -43,6 +52,9 @@ toolchains:
   coq_foundations_dir: "formal_foundations/coq_foundations"
   lean_workspace_dir: "formal_foundations/lean_workspace"
 
+remote_gpu_pool:
+  single_worker_per_gpu: true
+
 remote_gpu_server:
   host: "<SERVERNAME>"
   port: "${DMFT_SSH_PORT:-22}"
@@ -54,7 +66,7 @@ remote_gpu_server:
   keepalive_interval_sec: 10
   keepalive_count_max: 2880
   execution_timeout_sec: 28800
-  async_micro_mc_after_stage1: true
+  async_micro_mc_after_stage1: false
   remote_cell_workers: 1
   remote_torch_threads: 6
   ssh_handshake_spacing_sec: 1.25

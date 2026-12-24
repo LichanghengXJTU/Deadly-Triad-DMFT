@@ -1,0 +1,51 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "fab693c7ee41601fec5b9f86534336566c3495c86cfb1892f22cd0c2f525fd10",
+  "review": {
+    "config_id": "V0240",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated checkpoint metrics, batch-aligned window cutoffs, and plot/summary selections, including empty and checkpoint-edge windows, large finite and nonfinite values, missing data, denominators, update-versus-transition units, and split diagnostics."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "With a finite charge such as c = 10^200 e_0 and a valid Gram K = I + J, where J is all ones, the intended state norm is sqrt(10^400 + 10^400) ~= 1.414e200 and is finite. The active expression first forms c @ (K-J) @ c = 10^400, which is FP64 infinity, and the following finiteness check raises FloatingPointError.",
+        "correction": "Rescale c before the quadratic as _matrix_norm does: compute the residual term as scale times sqrt(c_scaled^T (K-J) c_scaled), form the constant term as scale times sum(c_scaled) plus the offset, and combine them with math.hypot instead of forming the squared norm directly."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "For batch_B=10, numerical_overflow_t=15 makes _comparison_window return curve_cap_t=10, but if the shared checkpoint n=2 at t=20 contains a nonfinite charge or covariance, this loop calls _checkpoint_metrics before recording in_window=False. _matrix_norm or _state_norm then raises, so a NUMERICAL_FAILURE cell aborts instead of being summarized.",
+        "correction": "Determine in_window before computing the checkpoint metric and record nonfinite checkpoints beyond the active numerical-failure cutoff as unavailable or out-of-window; continue computing finite post-cutoff checkpoints needed for theoretical-pole full-horizon diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and no dynamic or macro crossing is forced to a zero window by _comparison_window with reason 'innate_pole' and is classified INNATE_NARROW_MU_POLE, yet this predicate returns False. It is therefore omitted from the theoretical-pole/supercritical summary subset.",
+        "correction": "Include the innate pole in the predicate, for example by adding an OR on row's innate_gauss_pole flag before returning."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If both arms have w_norm and theta_norm equal to None at every n>0 while curve_cap_t>0, curve_l2_rel_err_pct accepts both-None entries as missing and no valid pair is appended, but the row still reports valid_window_norm_order_ratio=1.0 because only curve_cap_t is tested. This fabricates a perfect order ratio from no observations.",
+        "correction": "Track whether at least one finite norm pair was evaluated and emit None when none exists, reserving the numeric ratio for observed pairs."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "If the first non-None half_split_cov_discrepancy_pct is NaN, Python max retains NaN because later finite values do not compare greater than NaN; infinity is also accepted. The generator filters only None, so max_mc_half_split_cov_pct can become order-dependent nonfinite rather than a finite maximum or an explicit failure marker.",
+        "correction": "Filter the generator with math.isfinite, as the other maximum helpers do, or explicitly record a nonfinite split diagnostic instead of passing it to max."
+      }
+    ]
+  }
+}

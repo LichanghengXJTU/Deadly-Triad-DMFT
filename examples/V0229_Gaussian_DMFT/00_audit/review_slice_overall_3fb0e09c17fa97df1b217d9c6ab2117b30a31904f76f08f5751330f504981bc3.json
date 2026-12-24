@@ -1,0 +1,124 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "3fb0e09c17fa97df1b217d9c6ab2117b30a31904f76f08f5751330f504981bc3",
+  "review": {
+    "config_id": "V0229",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the exact discounted-occupancy multiplier f*(s)=d(s)/q(s), the TD residual and epsilon_w/(B sqrt(N)) critic scaling, and the stationary behavior denominator; consistent with the active exact-kc route."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the Gaussian feature score R psi/(sqrt(M) sigma_pi^2), the synchronous lambda pull on theta_pi, and the deterministic bias synchronization; b_pi is outside the stochastic state vector, so adding an actor-score term to it is not required by the stated operator."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D as pure tracking of the old theta_pi and b_pi values at rate 0.10, with no direct reward force and no mixture behavior law."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked f_eta=1+eta^T psi/sqrt(M), the successor interest, gamma-rho current multiplier and successor subtraction, and the eta update; the external constant 1 is fixed by the stated derivation."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked that one transition supplies the shared successor and realized reward, the residual is r+gamma w^T phi(s')/sqrt(N)-w^T phi(s)/sqrt(N), and M carries s_{n,B+1} to the next batch."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the pre-update target and behavior means, tau=m_mu-m_pi, R=a-m_pi, R-tau=a-m_mu, and sampling from the pure behavior Gaussian."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked a=m_mu+sigma_mu xi and the Gaussian likelihood ratio rho=(sigma_mu/sigma_pi) exp[-R^2/(2 sigma_pi^2)+(a-m_mu)^2/(2 sigma_mu^2)]."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the rho exponent split, zero-source path normalization, joint action-path versus state-marginal treatment, free bridge coordinates, N+3M-dimensional Fourier measure, and terminal source and state carry."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the local Delta, tau and current/successor f_eta constraints, the four F factors and c scalings, synchronous target/behavior maps, and one (2 pi) factor for every Fourier coordinate."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Lambda_pi_mu matrix, theta_pi/theta_mu signs, all phi and psi current/successor source terms, the four local Fourier indices, and the update-current correspondence."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the d=-i current conversion, accumulation of repeated current and successor states before averaging, the centered Gaussian characteristic action, and retention of the finite role-specific Gram."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked all alpha and beta signs and supports, the H, U and D contractions, the 1/B normalization of Q, and retention of separate beta-alpha blocks before summation."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the Lambda_H, Lambda_U and Lambda_Q cancellation algebra; after summing both path orders and imposing H=h and U=u, the Step04 quadratic action is recovered."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the saddle derivatives, pure-response zeros, temporal supports U=0 for m<=n and force-response zero for m>n, complementary Lambda support, and the kernel-rank projection."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the Delta and tau regression signs, covariance C=A Sigma A^T, centered conditional Langevin map, double-sum batch covariance, and synchronous L propagation within the Gaussian closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked h=2 sigma_mu^2-sigma_pi^2, the moments of rho and rho^2, the tilted Gaussian moments, the A2 convolution law, statewise convergence v_s<h/2, and the Gaussian normalization identities."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the projected charge updates, q_mu, d_pi and interest derivatives, score-weighted Jacobian J, cross-covariance D, Sigma cancellation, and the projected Gram-Frobenius identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the active M/D/J/TD chain with exact kc and learned ka, final-state carry, synchronous maps, fixed eta baseline, and both policy-difference covariance cross blocks against Step01 through Step10."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the reported active sector order, old-pair synchronous reads, 1/B scatter averaging, exact and learned multiplier usage, and final-successor carry; no reproducible mismatch appears in the supplied material."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the reported projected mean and covariance propagation, deterministic D tracking, endpoint conditioning, within-batch dependence, and both policy-gap cross terms against the stated equations."
+      },
+      {
+        "unit": "grid",
+        "checked": "Recalculated the reported return-default, missing-window-norm, innate-pole selection and out-of-window checkpoint logic; four reachable defects remain and are recorded below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "For a paired row containing finite return_pi and return_mu values but no return_evaluated key, this false default excludes returns from paired_returns while the curve-error and contrast consumers treat the missing key as true. Consequently valid_return_count can be zero and all final_return_* values can be None even though return_pi_curve_l2_err_pct is finite and the cell is counted under no_return_in_window.",
+        "correction": "Change the paired_returns default to row.get(\"return_evaluated\", True), matching the other active return consumers."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "When curve_cap_t>0 but every paired w_norm and theta_norm value in the window is missing, valid_pairs is empty and norm_order_ratio retains its 1.0 initializer. The displayed expression still writes 1.0, which is indistinguishable from exact norm-order agreement and can enter the aggregate maximum, while the curve L2 error returns None for the same missing data.",
+        "correction": "Initialize norm_order_ratio to None, set 1.0 only inside a nonempty valid_pairs branch, and write the row value only when curve_cap_t>0 and norm_order_ratio is not None."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "A row with innate_gauss_pole=true, theoretical_T_max=None, c2_satisfied_at_origin=true and both cross times None is truncated to window end 0 by _comparison_window and classified as INNATE_NARROW_MU_POLE, but has_finite_window_or_pole has no true disjunct and returns false. The cell is therefore omitted from the finite-window or pole aggregate selection.",
+        "correction": "Add the innate-pole branch to the disjunction, for example 'or row[innate_gauss_pole]' using the row key as defined."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "The diagnostics loop calls _checkpoint_metrics before applying in_window. With batch_B=10 and numerical_overflow_t=10, the valid window ends at 0, yet shared checkpoint n=1 at t=10 is still evaluated. If that excluded checkpoint contains a nonfinite cbar, Vc, ubar or Vu, _matrix_norm or _state_norm raises and aborts the already determined NUMERICAL_FAILURE row instead of reporting it.",
+        "correction": "Evaluate _checkpoint_metrics only for retained checkpoints with t<=curve_cap_t; for excluded checkpoints preserve only finite optional full-horizon diagnostics and record None instead of normalizing nonfinite arrays."
+      }
+    ]
+  }
+}

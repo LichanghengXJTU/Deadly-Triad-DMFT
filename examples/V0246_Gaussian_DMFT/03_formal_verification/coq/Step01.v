@@ -10,18 +10,24 @@ Theorem v0246_step01_fgf_and_rho_identity :
          (S_cnt : nat) (p_cur : nat -> R) (P_mu : nat -> nat -> R),
     0 < sig_pi ->
     0 < sig_mu ->
+    E_val Omega E (fun _ => 1) = 1 ->
     (forall s, (s < S_cnt)%nat -> sumN S_cnt (fun sp => P_mu s sp) = 1) ->
-    FGF_Z E L N M X_traj zero_sources = mkC 1 0 /\
-    rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
-      rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi /\
-    sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
-      sumN S_cnt p_cur.
+    (FGF_Z E L N M X_traj zero_sources = mkC 1 0) /\
+    (rho_from_densities m_pi m_mu sig_pi sig_mu (m_mu + sig_mu * xi) =
+       rho_expanded_tau_xi sig_pi sig_mu (m_mu - m_pi) xi) /\
+    (sumN S_cnt (fun sp => sumN S_cnt (fun s => p_cur s * P_mu s sp)) =
+       sumN S_cnt p_cur).
 Proof.
-  intros Omega E L N M X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu Hsig_pi Hsig_mu Hrow.
-  repeat match goal with |- _ /\ _ => split end.
-  - apply eq05_fgf_zero_source_normalization.
-  - destruct (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi Hsig_pi Hsig_mu) as [Hrho Hrho'].
-    exact (eq_trans Hrho Hrho').
-  - apply v0032_eq00_markov_marginal_mass_conservation.
-    exact Hrow.
+  intros Omega E L N M X_traj m_pi m_mu sig_pi sig_mu xi S_cnt p_cur P_mu
+         Hsig_pi Hsig_mu Hnorm_path Hrow_stoch.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - exact (eq05_fgf_zero_source_normalization E L N M X_traj).
+  - destruct (eq02_v0001_gaussian_importance_ratio m_pi m_mu sig_pi sig_mu xi
+                Hsig_pi Hsig_mu) as [Hrat_compact Hcompact_exp].
+    rewrite Hrat_compact, Hcompact_exp.
+    reflexivity.
+  - exact (v0032_eq00_markov_marginal_mass_conservation S_cnt p_cur P_mu
+             Hrow_stoch).
 Qed.

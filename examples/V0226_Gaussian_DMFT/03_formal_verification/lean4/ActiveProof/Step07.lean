@@ -1,144 +1,113 @@
 import DMFTFoundations
-noncomputable section
+
 namespace V0226Cert
 open DMFTFoundations
 
-def Step07_MatVec (S : ℕ) (K : Mat) (c : Vec) : Vec :=
-  fun s => sumN S (fun t => K s t * c t)
+theorem Step07_path_pair (A I : ℕ) (tA tI : ℕ → ℕ) (LU U : Mat)
+    (hu : ∀ a i, tI i ≤ tA a → U a i = 0)
+    (hl : ∀ a i, tA a < tI i → LU a i = 0) :
+    sumN A (fun a => sumN I (fun i => LU a i * U a i)) = 0 := by
+  apply Eq.trans _ (sumN_zero A)
+  apply sumN_ext
+  intro a _
+  apply Eq.trans _ (sumN_zero I)
+  apply sumN_ext
+  intro i _
+  rcases le_or_gt (tI i) (tA a) with h|h
+  · rw [hu a i h, mul_zero]
+  · rw [hl a i h, zero_mul]
 
-def Step07_GateauxStationarity
-    (B_r Hc Hh Uc Uh Qc Qh : ℝ) : Prop :=
-  ∀ dH dU dQ : ℝ,
-    (B_r / 2) * (Hc - Hh) * dH +
-    B_r * (Uc - Uh) * dU +
-    (B_r / 2) * (Qc - Qh) * dQ = 0
+theorem Step07_gram (D S_cnt s : ℕ) (Z : Mat) (c : Vec) (b r : ℝ) :
+    b + r * sumN D (fun j => Z s j *
+       (r * sumN S_cnt (fun u => Z u j * c u))) =
+     b + sumN S_cnt (fun u => gram_from_Phi D (r * r) Z s u * c u) := by
+  apply congrArg (fun x : ℝ => b + x)
+  unfold gram_from_Phi
+  rw [← sumN_scale_l]
+  trans sumN D (fun j => sumN S_cnt (fun u => r * (Z s j * (r * (Z u j * c u)))))
+  · apply sumN_ext
+    intro j _
+    rw [sumN_scale_l, sumN_scale_l, sumN_scale_l]
+  rw [sumN_comm]
+  apply sumN_ext
+  intro u _
+  rw [← sumN_scale_l, ← sumN_scale_r]
+  apply sumN_ext
+  intro j _
+  ring
 
-def Step07_KernelSpanReduction
-    (S N M : ℕ) (inv_N inv_M b_pi b_mu : ℝ)
-    (Phi Psi : Mat) (cwv cpiv cmuv : Vec) : Prop :=
-  (∀ s : ℕ,
-    Step07_MatVec S (gram_from_Phi N inv_N Phi) cwv s =
-      inv_N * sumN N (fun j => Phi s j * sumN S (fun t => Phi t j * cwv t))) ∧
-  (∀ s : ℕ,
-    b_pi + Step07_MatVec S (gram_from_Phi M inv_M Psi) cpiv s =
-      b_pi + inv_M * sumN M (fun j => Psi s j * sumN S (fun t => Psi t j * cpiv t))) ∧
-  (∀ s : ℕ,
-    b_mu + Step07_MatVec S (gram_from_Phi M inv_M Psi) cmuv s =
-      b_mu + inv_M * sumN M (fun j => Psi s j * sumN S (fun t => Psi t j * cmuv t)))
-
+-- Step06 entrywise variations and response support. The support and pure-response hypotheses are explicit.
+-- Time labels include all sectors. The projection uses accumulated coefficients, including each policy offset.
 theorem v0226_step07_causal_saddle_reduction
-    (N M S : ℕ) (KB : KernelBlocks)
-    (B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu : ℝ)
-    (Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm : ℝ)
-    (Hcoll Hhat Ucoll Uhat Qcoll Qhat : ℝ)
-    (LUwd LUwt LUpd LUpt LUmd LUmt : ℝ)
-    (w_R : Vec) (X Xhat : Param3)
-    (inv_N inv_M b_pi b_mu : ℝ) (Phi Psi : Mat)
-    (cw_vec cpi_vec cmu_vec : Vec)
-    (hB : B_r ≠ 0)
-    (hstat : Step07_GateauxStationarity B_r Hcoll Hhat Ucoll Uhat Qcoll Qhat) :
-    (Hcoll = Hhat ∧ Ucoll = Uhat ∧ Qcoll = Qhat) ∧
-    S_traj_single_exponent cw cpi cmu yD ytau Fw Fpi Fmu
-      (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
-      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
-        -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * ytau * Hdt + ytau ^ 2 * Htt) ∧
-    S_collective_pair B_r
-      (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
-      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) = 0 ∧
-    S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat
-      (zero_U_OP Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm)
-      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt LUmd LUmt) =
-        -B_r * (LUwd * r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w +
-                LUwt * r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu +
-                LUpd * r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi +
-                LUpt * r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi +
-                LUmd * r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu +
-                LUmt * r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu) -
-          (1 / 2) * (kw ^ 2 * Qww * blin N N KB.mat_pp Xhat.p_w Xhat.p_w +
-                     kpi ^ 2 * Qpp * blin M M KB.mat_ss Xhat.p_pi Xhat.p_pi +
-                     kmu ^ 2 * Qmm * blin M M KB.mat_ss Xhat.p_mu Xhat.p_mu +
-                     2 * kw * kpi * Qwp * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_pi +
-                     2 * kw * kmu * Qwm * blin N M KB.mat_ppsi Xhat.p_w Xhat.p_mu +
-                     2 * kpi * kmu * Qpm * blin M M KB.mat_ss Xhat.p_pi Xhat.p_mu) ∧
-    Step07_KernelSpanReduction S N M inv_N inv_M b_pi b_mu Phi Psi cw_vec cpi_vec cmu_vec := by
-  have hsaddle : Hcoll = Hhat ∧ Ucoll = Uhat ∧ Qcoll = Qhat := by
-    have hHraw : (B_r / 2) * (Hcoll - Hhat) = 0 := by
-      have h := hstat 1 0 0
-      simpa using h
-    have hUraw : B_r * (Ucoll - Uhat) = 0 := by
-      have h := hstat 0 1 0
-      simpa using h
-    have hQraw : (B_r / 2) * (Qcoll - Qhat) = 0 := by
-      have h := hstat 0 0 1
-      simpa using h
-    have hBhalf : B_r / 2 ≠ 0 := by
-      intro hz
-      apply hB
-      linarith
-    refine ⟨?_, ?_, ?_⟩
-    · have hz : Hcoll - Hhat = 0 := (mul_eq_zero.mp hHraw).resolve_left hBhalf
-      linarith
-    · have hz : Ucoll - Uhat = 0 := (mul_eq_zero.mp hUraw).resolve_left hB
-      linarith
-    · have hz : Qcoll - Qhat = 0 := (mul_eq_zero.mp hQraw).resolve_left hBhalf
-      linarith
-  have h16 := eq16_causal_saddle_traj_and_susceptibility_reduction
-    N M KB B_r inv_sN inv_sM gamma kw kpi kmu cw cpi cmu yD ytau Fw Fpi Fmu
-    Hdd Hdt Htt Qww Qpp Qmm Qwp Qwm Qpm
-    LUwd LUwt LUpd LUpt LUmd LUmt w_R X Xhat
-  dsimp only at h16
-  rcases h16 with ⟨hTraj, hPair, hAC⟩
-  have kernel_matvec :
-      ∀ (D : ℕ) (invD : ℝ) (A : Mat) (v : Vec) (s : ℕ),
-        Step07_MatVec S (gram_from_Phi D invD A) v s =
-          invD * sumN D (fun j => A s j * sumN S (fun t => A t j * v t)) := by
-    intro D invD A v s
-    unfold Step07_MatVec
-    have hswap :
-        sumN S (fun t => sumN D (fun j => A s j * A t j) * v t) =
-          sumN D (fun j => sumN S (fun t => (A s j * A t j) * v t)) := by
-      calc
-        sumN S (fun t => sumN D (fun j => A s j * A t j) * v t)
-            = sumN S (fun t => sumN D (fun j => (A s j * A t j) * v t)) := by
-              apply sumN_ext
-              intro t ht
-              rw [← sumN_scale_r D (v t) (fun j => A s j * A t j)]
-        _ = sumN D (fun j => sumN S (fun t => (A s j * A t j) * v t)) := by
-              exact sumN_comm S D (fun t j => (A s j * A t j) * v t)
-    have hfactor :
-        sumN D (fun j => sumN S (fun t => (A s j * A t j) * v t)) =
-          sumN D (fun j => A s j * sumN S (fun t => A t j * v t)) := by
-      apply sumN_ext
-      intro j hj
-      calc
-        sumN S (fun t => (A s j * A t j) * v t)
-            = sumN S (fun t => A s j * (A t j * v t)) := by
-              apply sumN_ext
-              intro t ht
-              ring
-        _ = A s j * sumN S (fun t => A t j * v t) := by
-              exact sumN_scale_l S (A s j) (fun t => A t j * v t)
-    calc
-      sumN S (fun t => gram_from_Phi D invD A s t * v t)
-          = sumN S (fun t => invD * (sumN D (fun j => A s j * A t j) * v t)) := by
-            apply sumN_ext
-            intro t ht
-            dsimp [gram_from_Phi]
-            ring
-      _ = invD * sumN S (fun t => sumN D (fun j => A s j * A t j) * v t) := by
-            exact sumN_scale_l S invD (fun t => sumN D (fun j => A s j * A t j) * v t)
-      _ = invD * sumN D (fun j => sumN S (fun t => (A s j * A t j) * v t)) := by
-            rw [hswap]
-      _ = invD * sumN D (fun j => A s j * sumN S (fun t => A t j * v t)) := by
-            rw [hfactor]
-  have hKernel :
-      Step07_KernelSpanReduction S N M inv_N inv_M b_pi b_mu Phi Psi cw_vec cpi_vec cmu_vec := by
-    refine ⟨?_, ?_, ?_⟩
-    · exact kernel_matvec N inv_N Phi cw_vec
-    · intro s
-      rw [kernel_matvec M inv_M Psi cpi_vec s]
-    · intro s
-      rw [kernel_matvec M inv_M Psi cmu_vec s]
-  exact ⟨hsaddle, hTraj, hPair, hAC, hKernel⟩
+    (A I : ℕ)
+    (tA tI : ℕ → ℕ)
+    (LU U : Mat)
+    (Hpath Qpath LHpath LQpath : Mat)
+    (N M S_cnt s : ℕ)
+    (Phi Psi : Mat)
+    (cW cPi cMu : Vec)
+    (bPi bMu B : ℝ)
+    (hObs uObs dObs Caa Cba Cbb : ℝ)
+    (h0 u0 q0 lh lu lq dh du dq dlh dlu dlq t : ℝ)
+    (yD yTau cw cpi Fw Fpi Hdd Hdt Htt Qww Qpp Qwp LUwd LUwt LUpd LUpt : ℝ)
+    (hu : ∀ a i, tI i ≤ tA a → U a i = 0)
+    (hl : ∀ a i, tA a < tI i → LU a i = 0)
+    (hh : ∀ i j, LHpath i j = 0)
+    (hq : ∀ a b, LQpath a b = 0) :
+    ((B * (lh * (h0+t*dh) / 2 + lu * (u0+t*du) + lq * (q0+t*dq) / 2)
+     - B * (lh * hObs / 2 + lu * uObs + (q0+t*dq) * dObs / 2)
+     - ((h0+t*dh) * Caa / 2 + (u0+t*du) * Cba + lq * Cbb / 2)) -
+    (B * (lh * h0 / 2 + lu * u0 + lq * q0 / 2)
+     - B * (lh * hObs / 2 + lu * uObs + q0 * dObs / 2)
+     - (h0 * Caa / 2 + u0 * Cba + lq * Cbb / 2)) =
+    t * (dh * (B * lh - Caa) / 2 + du * (B * lu - Cba) + dq * B * (lq - dObs) / 2)) ∧
+    ((B * ((lh+t*dlh) * h0 / 2 + (lu+t*dlu) * u0 + (lq+t*dlq) * q0 / 2)
+     - B * ((lh+t*dlh) * hObs / 2 + (lu+t*dlu) * uObs + q0 * dObs / 2)
+     - (h0 * Caa / 2 + u0 * Cba + (lq+t*dlq) * Cbb / 2)) -
+    (B * (lh * h0 / 2 + lu * u0 + lq * q0 / 2)
+     - B * (lh * hObs / 2 + lu * uObs + q0 * dObs / 2)
+     - (h0 * Caa / 2 + u0 * Cba + lq * Cbb / 2)) =
+    t * (dlh * B * (h0 - hObs) / 2 + dlu * B * (u0 - uObs) + dlq * (B * q0 - Cbb) / 2)) ∧
+    (sumN A (fun a => sumN I (fun i => LU a i * U a i)) = 0) ∧
+    (B * (sumN I (fun i => sumN I (fun j => LHpath i j * Hpath i j)) / 2 +
+      sumN A (fun a => sumN I (fun i => LU a i * U a i)) +
+      sumN A (fun a => sumN A (fun b => LQpath a b * Qpath a b)) / 2) = 0) ∧
+    (0 + (1 / Real.sqrt (N : ℝ)) * sumN N (fun j => Phi s j *
+       ((1 / Real.sqrt (N : ℝ)) * sumN S_cnt (fun u => Phi u j * cW u))) =
+     0 + sumN S_cnt (fun u => gram_from_Phi N ((1 / Real.sqrt (N : ℝ)) * (1 / Real.sqrt (N : ℝ))) Phi s u * cW u)) ∧
+    (bPi + (1 / Real.sqrt (M : ℝ)) * sumN M (fun j => Psi s j *
+       ((1 / Real.sqrt (M : ℝ)) * sumN S_cnt (fun u => Psi u j * cPi u))) =
+     bPi + sumN S_cnt (fun u => gram_from_Phi M ((1 / Real.sqrt (M : ℝ)) * (1 / Real.sqrt (M : ℝ))) Psi s u * cPi u)) ∧
+    (bMu + (1 / Real.sqrt (M : ℝ)) * sumN M (fun j => Psi s j *
+       ((1 / Real.sqrt (M : ℝ)) * sumN S_cnt (fun u => Psi u j * cMu u))) =
+     bMu + sumN S_cnt (fun u => gram_from_Phi M ((1 / Real.sqrt (M : ℝ)) * (1 / Real.sqrt (M : ℝ))) Psi s u * cMu u)) ∧
+    (S_collective_pair B (zero_U_OP Hdd Hdt Htt Qww Qpp 0 Qwp 0 0)
+      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt 0 0) = 0) ∧
+    (S_traj_single_exponent cw cpi 0 yD yTau Fw Fpi 0
+      (zero_U_OP Hdd Hdt Htt Qww Qpp 0 Qwp 0 0)
+      (zero_LQ_LH_Conj LUwd LUwt LUpd LUpt 0 0) =
+      -(1 / 2) * (yD ^ 2 * Hdd + 2 * yD * yTau * Hdt + yTau ^ 2 * Htt)) := by
+  have hp := Step07_path_pair A I tA tI LU U hu hl
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · exact hp
+  constructor
+  · rw [hp]
+    simp only [hh, hq, zero_mul, sumN_zero]
+    ring
+  constructor
+  · apply Step07_gram
+  constructor
+  · apply Step07_gram
+  constructor
+  · apply Step07_gram
+  constructor
+  · dsimp only [S_collective_pair, zero_U_OP, zero_LQ_LH_Conj]
+    ring
+  · dsimp only [S_traj_single_exponent, zero_U_OP, zero_LQ_LH_Conj]
+    ring
 
 end V0226Cert

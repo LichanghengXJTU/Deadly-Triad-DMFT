@@ -1,0 +1,149 @@
+{
+  "Step01": {
+    "assertions": [
+      "ngq_step01_markov_mass_conservation",
+      "ngq_step01_fgf_zero_norm"
+    ],
+    "coq": "v0238_ngq_step01_markov_trace_fgf",
+    "derivation": "The continuing path law starts with p0 and uses one conditional Gaussian action and successor transition per slot. It carries the endpoint and trace across batches. Compute the learned critic, trace-weighted actor and learned-field updates on this same path with the pre-update policy pair. The source expectation integrates the full state-action path with this law. At zero source each normalized conditional step contributes unit mass. The stationary behavior law serves the interest field.",
+    "lean": "v0238_ngq_step01_markov_trace_fgf",
+    "independent_checks": {
+      "path": "Checked the joint Markov path law against one-step marginalized mass, retaining the terminal state and fixed initial p0; verified zero-source normalization and the Gaussian importance-ratio algebra against both Coq and Lean declarations.",
+      "overall": "Reconstructed the joint Markov path law, Z normalization, moving P/q/i, interest, F recursion and carry, and synchronous tracking matrix."
+    }
+  },
+  "Step02": {
+    "assertions": [
+      "ngq_step02_trace_force_factorization",
+      "ngq_step02_kesten_recursion_step"
+    ],
+    "coq": "v0238_ngq_step02_dirac_and_kesten_step",
+    "derivation": "Starting from Step 1's normalized continuing path law and source functional Z, insert one Dirac resolution for every outer-step vector update (w, theta_pi, theta_mu, b, eta) and every batch scalar constraint (tau, Delta, F). Factor the critic and actor forces through the scalar modulations k_c=f_eta,n(s) and k_a=F_n,b acting on the unmodulated base forces, retaining 1/sigma_pi^2 in the actor base force. Keep the behavior update deterministic with zero per-sample force and the pre-update pair shared over batch n, then expand the Kesten second moment of the carried F recursion. The joint path integral has a single real source weight on positive times. All constraints are inside that integral with their corresponding differentials, and the initial trace is fixed.",
+    "lean": "v0238_ngq_step02_dirac_and_kesten_step",
+    "independent_checks": {
+      "path": "Checked that Dirac constraints cover w, theta_pi, theta_mu, the two bias components and eta, plus tau, Delta and F; verified force factorization, the bias-tracking matrix, zero behavior force, and the Kesten square expansion against WLS and both proofs.",
+      "overall": "Verified Dirac constraints for w, pi, mu, both biases, eta, tau, Delta and F, together with force factorization and the F-square expansion."
+    }
+  },
+  "Step03": {
+    "assertions": [
+      "ngq_step03_fourier_trace_split"
+    ],
+    "coq": "v0238_ngq_step03_fourier_trace_split",
+    "derivation": "Fourier-resolve the Step02 update and local constraints once, with the source separate. Condition on the pre-update fields and the sampled marks, including reward, R and rho. The split is linear only in the explicit feature projections at these fixed coefficients. Keep both offset responses in the kinetic part. Use separate local copies of the current and successor learned values on each draw. The learned update uses the successor feature. The trace draws interest from the successor. The final trace and state pass to the next batch. Retain the original conditional edge law in the path integral. If the policy changes, recompute the sampled law and its dependent coefficients.",
+    "lean": "v0238_ngq_step03_fourier_trace_split",
+    "independent_checks": {
+      "path": "Checked the f and f-prime Fourier constraints, one 2pi factor per scalar response, kinetic-feature residual split, all current signs and scalings, and terminal trace indexing against WLS and the Coq and Lean declarations.",
+      "overall": "Verified the f and f' Fourier split, all phi/psi current signs and sqrt scalings, and the tau, Delta, F and eta residuals."
+    }
+  },
+  "Step04": {
+    "assertions": [
+      "step04_gaussian_fourier_mgf",
+      "ngq_step04_trace_modulated_36terms"
+    ],
+    "coq": "v0238_ngq_step04_trace_36_term_expansion",
+    "derivation": "Retain the original real source and i times the kinetic phase. At fixed f, f-prime and F paths the four currents are real. The critic has three channels and the policy has six. Their separate actual Grams govern all ordered contractions. The common kernel is restricted to the G and K limit.",
+    "lean": "v0238_ngq_step04_trace_36_term_expansion",
+    "independent_checks": {
+      "collective_Step04": "Checked the Step03 currents at s and s′, their signs, B and square-root scalings, the ordered 3×3 and 6×6 G/K contractions, the s_n/s′_{n+1} support, the restricted K* substitution, and the WLS, Coq and Lean declarations; all reproduce the Step04 formulas without contradiction.",
+      "overall": "Checked the ordered phi and psi G/K contractions, current support at s and s', the restricted K* limit, and the 3x3 and 6x6 term counts."
+    }
+  },
+  "Step05": {
+    "assertions": [
+      "ngq_step05_trace_Q_order_params"
+    ],
+    "coq": "v0238_ngq_step05_trace_Q_parameters",
+    "derivation": "Starting from the certified Step04 Gaussian exponent, each Fourier current is decomposed into unhatted sector vectors and their Fourier-dual partners for both feature roles phi and psi. Contracting the full path kernel defines H, U, D, the ordered matrices C_p^{uv,z}, and the path force block Q^{traj,z}; this groups S_GA into H-alpha-alpha, U-beta-alpha and B*Q^{traj}:D terms. Extracting the same-sample forces then gives Q_{ww,n}, Q_{pipi,n}, Q_{wpi,n} with k_c squared, k_a squared and k_c*k_a respectively, plus the fourth-sector eta blocks Q_{etaeta,n}, Q_{weta,n} and Q_{pieta,n}. Q^{traj} is kept distinct from Q^{(1)} and the full-batch Q^{(full)}. Dynamic P_mu, q_mu, i_n, the emphatic trace recursion and carry, the learned eta update, the pre-update behavior-D tracking map and Gaussian importance ratio are all retained.",
+    "lean": "v0238_ngq_step05_trace_Q_parameters",
+    "independent_checks": {
+      "collective_Step05": "Step05 reproduces the Step03/04 currents through the alpha/beta coefficients, preserving slot signs and B, sqrt(N), sqrt(M) factors; H, U, D, ordered C_p and Q_traj keep visit, slot and batch scaling; the scalar Q identities, WLS residual, and Coq/Lean declarations support the claimed expansion and local blocks under the stated symmetry and positivity premises.",
+      "overall": "Checked the alpha/beta current reconstruction, H/U/D/C/Q contractions, visit and batch scalings, and the warning not to symmetrize individual cross blocks."
+    }
+  },
+  "Step06": {
+    "assertions": [
+      "ngq_step06_weighted_three_part_split"
+    ],
+    "coq": "v0238_ngq_step06_weighted_macro_split",
+    "derivation": "Starting from the Step05 full-path current blocks, the Step04 Gaussian quadratic action is regrouped over both feature roles z=phi,psi. Path contractions C_p^{uu,z} define the positive pair sector through the conjugates Lambda_H,Lambda_U,Lambda_Q paired with H/2,U,Q/2 and multiplied by B. The auxiliary-counterterm sector subtracts B Lambda_H:h/2, B Lambda_U:u, and B Q:D/2, while each trajectory sector subtracts H and Lambda_Q contractions with the ordered path blocks C_p^{alpha alpha}, C_p^{beta alpha}, C_p^{beta beta}. On the defining constraints H=h, U=u and BQ=sum_p C_p^{beta beta}, all multiplier terms cancel. After summing over p,p' and using symmetry of K_z, the two mixed current contractions combine into twice U:C_p^{beta alpha}, recovering exactly one half of the negative full Step04 current quadratic form. The real source Phi_J and the imaginary kinetic phase remain separate.",
+    "lean": "v0238_ngq_step06_weighted_macro_split",
+    "independent_checks": {
+      "collective_Step06": "Reconstructed the ordered alpha/beta and transposed mixed contractions, verified the BQ=sum_p C_p^{beta beta,z} cancellation in the weighted three-part split, and matched the zero WLS residual and the identical Coq/Lean scalar theorem under H=h, U=u, and BQ=sum D.",
+      "overall": "Checked the ordered pair/AC/trajectory cancellation on H=h, U=u, BQ=sum C_beta and equality with the Gaussian-averaged term."
+    }
+  },
+  "Step07": {
+    "assertions": [
+      "ngq_step07_kernel_span_projection",
+      "step07_causal_response_support"
+    ],
+    "coq": "v0238_ngq_step07_kernel_span_projection",
+    "derivation": "The M path uses learned critic and trace actor emphasis. Vary the Step06 blocks before imposing the constraints. Starred products denote saddle averages. At zero observable source, the shifted conditional laws still integrate to one in reverse time order. Separate shifts insert the update and local field responses in the Fourier representation. The displayed identities use this normalization and the order of the updates. The Coq and Lean pairing theorem is conditional on the resulting pure-response zeros and the two support restrictions. It proves the contraction vanishes for any time labels. The symbolic support check uses two times. Values on the other entries can also vanish. The forward Gram identity reproduces the fields from 4S accumulated coefficients, with policy offsets retained separately. Coefficients differing by a Gram-null vector represent the same parameters. The block rank follows from the direct sum.",
+    "lean": "v0238_ngq_step07_kernel_span_projection",
+    "independent_checks": {
+      "collective_Step07": "Checked the characteristic-function response identities, complementary causality support at m<=n and m>n including m=n+1, the H/U/Q contractions, the c-to-field Gram reconstruction and kernel equivalence, and the matching WLS, Coq, and Lean declarations.",
+      "overall": "Checked response moments, the m<=n and m>n causality split, kernel equivalence, and reconstruction of fields from charges modulo the kernel."
+    }
+  },
+  "Step08": {
+    "assertions": [
+      "ngq_step08_conditional_hst",
+      "ngq_step08_functional_pushforward_mass"
+    ],
+    "coq": "v0238_ngq_step08_functional_measure_pushforward",
+    "derivation": "Step07 left the batch boundary state as chi_n=(s_{n,1},z_n), where z_n contains the four projected charge fields and the incoming emphatic trace. Sampling M carries s_{n,B+1} and F_{n,B+1} into batch n+1, so the B-visit kernel advances the population law by nu_{n+1}=T_B^* nu_n. With one sampled path per particle, applying that kernel to the current empirical measure gives the conditional expectation of the next empirical measure. The transport weights remain 1/Q. The two-component auxiliary field u=(u_D,u_tau) has a conditional Gaussian HST law determined by the two-by-two symmetric positive-semidefinite matrix H_n(s), before reweighting by transitions; only u is Gaussian, while the sampled state, shared action and nonlinear reward remain pointwise in the force. The pi/mu charges and offsets are propagated synchronously through the coupling block M, with zero direct behavior force; centering the batch force G_n and propagating covariance through X'=LX+G retains the behavior cross covariance and uses a square-root factor for singular covariances. Partitioning the propagated particles by their successor state conserves the total mass and exactly reproduces the empirical first and second charge moments.",
+    "lean": "v0238_ngq_step08_functional_measure_pushforward",
+    "independent_checks": {
+      "moments_Step08": "Re-derived the 2x2 HST inverse and completion-square equalities with unequal diagonal entries and nonzero cross term, verified the WLS residual and matching Coq/Lean propositions, checked mass and first/second-moment pushforward, and confirmed X'=LX+G retains both state-force cross terms, the zero behavior-force simplification, M and F carryover, and uniform Q-particle transport.",
+      "overall": "Checked the 2x2 HST inverse and completion square, singular square-root case, covariance cross terms, zero behavior force, and state/trace moment pushforward."
+    }
+  },
+  "Step09": {
+    "assertions": [
+      "ngq_step09_general_log_rho_square",
+      "ngq_step09_canonical_9_32_identity",
+      "step09_tilt_action_mean",
+      "step09_tilt_action_phase",
+      "step09_action_density_mass",
+      "step09_action_tail_coefficient"
+    ],
+    "coq": "v0238_ngq_step09_compact_measure_pole_elimination",
+    "derivation": "Apply the normal density identity at each fixed node. Keep the finite weighted sum distinct from an action integral. The formal factors use positive roots of the precision numerators and retain each scale in front of the normalized density. They also compute the leading coefficient of the exponent on the complementary branch. Standard Gaussian normalization and divergence on a half-line with a positive lower bound are the analytic integration rules. WLS checks the individual coefficients and phases.",
+    "lean": "v0238_ngq_step09_compact_measure_pole_elimination",
+    "independent_checks": {
+      "moments_Step09": "Checked Step09's log-ratio completions, the d and h positivity/divergence domains, the weighted bounds, all six WLS residuals, and the matching Coq and Lean theorem declarations; no contradiction is reproduced.",
+      "overall": "Checked the log-ratio completions, d and h domains, weighted bounds, second-moment Gaussian identity, and divergence condition."
+    }
+  },
+  "Step10": {
+    "assertions": [
+      "ngq_step10_frechet_mean_evolution",
+      "ngq_step10_frechet_cov_evolution",
+      "inc_terminal_trace_cross"
+    ],
+    "coq": "v0238_ngq_step10_frechet_covariance_evolution",
+    "derivation": "Center the joint increment of learned weights and the terminal trace under the original mark law, then carry the successor state. Sampling M uses critic learned and actor trace. Apply the finite-node law to the entire batch at fixed weights. Center the full charge and observed trace increment together and expand both mixed terms before reweighting.",
+    "lean": "v0238_ngq_step10_frechet_covariance_evolution",
+    "independent_checks": {
+      "moments_Step10": "Reconstructed the active NGQ batch map with distinct feature scalings, L and G, the full observed-trace increment, both z-increment covariance cross terms, terminal-trace carry, and pushforward moments; these agree with the displayed transform, WLS residuals, and Coq and Lean declarations.",
+      "overall": "Checked c^+=Lc+G, distinct feature scalings, both charge/increment covariance cross terms, observation carry, and pushforward of first and second moments."
+    }
+  },
+  "Step11": {
+    "assertions": [
+      "ngq_step11_cramer_weight_norm",
+      "ngq_step11_rect_gram_frobenius_isometry",
+      "next_observation_weight",
+      "bessel_observation"
+    ],
+    "coq": "v0238_ngq_step11_cramer_quenched_and_gram_isometry",
+    "derivation": "Retain the learned critic-weight block and trace in the joint mark. Apply the finite-node quantile functional to the terminal trace and physical critic norm before the next Markov batch. Sampling M uses critic learned and actor trace. Apply the two quantiles to the observed critic and terminal trace, retaining the original transition vectors. Recompute the mean and Bessel correction with the new weights. The weighted charge covariance V_c is projected into parameter and field coordinates. P is the covariance of the centered charges multiplied by sqrt(N), so V_c = P/N in the physical comparison.",
+    "lean": "v0238_ngq_step11_cramer_quenched_and_gram_isometry",
+    "independent_checks": {
+      "moments_Step11": "Checked the live Step11 quantile weights and zero-threshold limit, distinct Q/R indexing, unchanged uniform transport, weighted macro difference, Bessel-corrected covariance, V_c=P/N scaling, critic Gram norm, physical projections, and Frobenius Gram identity; the WLS residuals and Coq/Lean declarations match these formulas.",
+      "overall": "Checked quantile weights, the T_max branches, weighted Bessel covariance, V_c=P/N, Gram-norm covariance, and the Frobenius projection identity."
+    }
+  }
+}

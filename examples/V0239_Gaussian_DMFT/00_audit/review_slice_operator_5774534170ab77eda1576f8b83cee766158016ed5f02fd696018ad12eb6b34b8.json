@@ -1,0 +1,58 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "5774534170ab77eda1576f8b83cee766158016ed5f02fd696018ad12eb6b34b8",
+  "review": {
+    "config_id": "V0239",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "V0239 selects J/TD/D/M/learned/learned (obj_b=0, solver=0, behavior=3, sampling=1, wc=wa=4); the one-sample critic force has the positive f(s) rho Delta phi(s) sign with f(s)=z.f[s] and no target-network term."
+      },
+      {
+        "unit": "M2",
+        "checked": "The vector actor term uses the Gaussian action score R/sigma_pi^2, the shared pre-update multiplier and the old beta-theta pull, but the scalar-offset score omission is reported."
+      },
+      {
+        "unit": "M3",
+        "checked": "For behavior D the policy is pure mean tracking with rate 0.10 and initial offset 0.3; the 0.75/0.25 component mixture is confined to behavior==1."
+      },
+      {
+        "unit": "M4",
+        "checked": "The eta force uses successor interest plus gamma*rho*f(s)-f(s') times psi(s') with pre-update f, and q supplies the frozen state interest, but the multiplier baseline/intercept mismatch is reported."
+      },
+      {
+        "unit": "M5",
+        "checked": "The residual is reward+gamma*value(to)-value(s) using the single shared successor and reward, and M mode carries state=to; the first midpoint state is drawn uniformly from initial[0]*128 and the micro boundary handoff equals the last successor."
+      },
+      {
+        "unit": "M6",
+        "checked": "D-mode behavior is N(m_mu,1) with no mixture; R=a-m_pi and tau=m_mu-m_pi give the behavior residual R-tau and reproduce the offset initializations b_pi=0 and b_mu=0.3."
+      },
+      {
+        "unit": "M7",
+        "checked": "The active D importance ratio is (1/0.8)*exp(-R^2/(2*0.8^2)+(R-tau)^2/2), matching log_pi-log_mu and not a mixture density."
+      },
+      {
+        "unit": "grid",
+        "checked": "The expansion yields 104 unique cells and propagates the S6 eta_y/eta_f overrides and the S7 feature_dim_N, macro_kernel_mode and micro_table_seed overrides, with all batch sizes dividing T=1000 and all referenced contrast cell IDs present."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M6 defines m_{\\pi}=b_{\\pi}+theta_{\\pi}^T psi/sqrt(M), so for a scalar offset the Gaussian score derivative is R/sigma_pi^2, not zero. Taking B=1, lambda=0 and a sample with rho*f*Delta*R nonzero, the listed b_pi equation leaves b_pi unchanged while the vector theta moves; this contradicts a Gaussian-score actor update of the policy mean and the active CUDA actor update at the kernel's zero/bias coordinate.",
+        "correction": "Add the unnormalized scalar score term to b_pi: b_pi^+ = b_pi + (eta_pi/B) sum_b f_{eta,n}(s_{n,b}) rho_{n,b} Delta_{n,b} R_{n,b}/sigma_pi^2 + eta_pi lambda(b_mu-b_pi)."
+      },
+      {
+        "unit": "M4",
+        "file": "micro.tex",
+        "excerpt": "f_{\\eta,n}(s)=1+\\eta_n^\\top\\psi(s)",
+        "contradiction": "The additive constant 1 is frozen in this definition and the eta update contains no scalar-intercept coordinate. The multiplier evaluation rule instead uses current psi^T eta, and CUDA initializes eta[0]=1 while updating eta for every j<DIM, so the coordinate representing the initial baseline changes after any nonzero weight sample; the micro equation leaves the baseline fixed, so the two f values differ uniformly after that update.",
+        "correction": "Make the intercept trainable: f_{eta}(s)=eta_0+eta^T psi(s)/sqrt(M), initialize eta_0=1, and update eta_0 by (eta_f/B) sum_b [i(s')+gamma*rho*f(s)-f(s')] with no 1/sqrt(M) factor."
+      }
+    ]
+  }
+}

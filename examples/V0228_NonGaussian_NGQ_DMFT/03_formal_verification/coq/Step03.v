@@ -1,103 +1,77 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier
+  Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST
+  Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Lemma step03_dot_sub :
-  forall (N : nat) (u v w : Vec),
-    dot N u (fun j => v j - w j) = dot N u v - dot N u w.
-Proof.
-  intros N u v w.
-  unfold dot.
-  rewrite <- sumN_minus.
-  apply sumN_ext.
-  intros j Hj.
-  ring.
-Qed.
+Lemma Step03_join : forall (l k f x y z:R),
+  l=k+f -> x=y+z -> l+x=(k+y)+(f+z).
+Proof. intros l k f x y z a b. rewrite a,b. ring. Qed.
 
-Definition step03_kinetic_step
-    (N : nat) (Xnext Xcur Xhat : Param3) (Tpi Tmu : Vec) : R :=
-  dot N (p_w Xhat) (fun j => p_w Xnext j - p_w Xcur j) +
-  dot N (p_pi Xhat) (fun j => p_pi Xnext j - Tpi j) +
-  dot N (p_mu Xhat) (fun j => p_mu Xnext j - Tmu j).
+Lemma Step03_addKin : forall (l k f x y:R),
+  l=k+f -> x=y -> l+x=(k+y)+f.
+Proof. intros l k f x y a b. rewrite a,b. ring. Qed.
 
-Definition step03_feature_step
-    (N : nat) (Xhat : Param3) (Jw Jpi Jmu : Vec) : R :=
-  dot N (p_w Xhat) Jw +
-  dot N (p_pi Xhat) Jpi +
-  dot N (p_mu Xhat) Jmu.
+Lemma Step03_splitSum : forall (d:nat) (x y z:Vec),
+  (forall i, (i < d)%nat -> x i = y i + z i) -> sumN d x = sumN d y + sumN d z.
+Proof. intros d x y z h. rewrite <- sumN_plus. apply sumN_ext. exact h. Qed.
 
-Definition step03_expanded_step
-    (N : nat) (Xnext Xcur Xhat : Param3)
-    (Tpi Tmu : Vec) (Jw Jpi Jmu : Vec) : R :=
-  dot N (p_w Xhat) (fun j => p_w Xnext j - p_w Xcur j) +
-  dot N (p_pi Xhat) (p_pi Xnext) +
-  dot N (p_mu Xhat) (p_mu Xnext) -
-  dot N (p_pi Xhat) Tpi -
-  dot N (p_mu Xhat) Tmu +
-  step03_feature_step N Xhat Jw Jpi Jmu.
-
+(* V0228 / D / M, critic exact, actor trace. Indices n and b start at zero. *)
+(* Take the coefficient of the common Fourier factor. External sources including the terminal term are separate. *)
 Theorem v0228_ngq_step03_fourier_trace_split :
-  forall (L N : nat)
-         (Xnext Xcur Xhat : nat -> Param3)
-         (Tpi Tmu : nat -> Vec)
-         (Jw Jpi Jmu : nat -> Vec),
-    sumN L
-      (fun n =>
-         step03_expanded_step N
-           (Xnext n) (Xcur n) (Xhat n)
-           (Tpi n) (Tmu n)
-           (Jw n) (Jpi n) (Jmu n)) =
-    sumN L
-      (fun n =>
-         step03_kinetic_step N
-           (Xnext n) (Xcur n) (Xhat n)
-           (Tpi n) (Tmu n)) +
-    sumN L
-      (fun n =>
-         step03_feature_step N
-           (Xhat n)
-           (Jw n) (Jpi n) (Jmu n)).
+  forall (L N M B : nat)
+    (gamma sigPi etaW etaPi etaMu lam : R)
+    (X Xhat : nat -> Param3)
+    (phi psi : nat -> nat -> Vec)
+    (cur nxt : nat -> nat -> nat)
+    (bPi bMu : Vec)
+    (sampleReward deltaVal tauVal rho rAct delHat tauHat : Mat)
+    (dPiGamma qMu : Mat)
+    (interest : Mat)
+    (traceIn Fhat : Mat),
+    let cw := etaW / ((INR B) * sqrt (INR N)) in
+    let cpi := etaPi / ((INR B) * sqrt (INR M)) in
+    let traceF := fun (n b : nat) => match b with O => (match n with O => interest n (cur n O) | S m => traceIn m B end) | S _ => traceIn n b end in
+    let aux := fun (n : nat) => (
+      mkAuxB (deltaVal n)
+      (tauVal n)
+      (delHat n)
+      (tauHat n)
+      (fun b => (dPiGamma n (cur n b) / qMu n (cur n b)) * rho n b * deltaVal n b)
+      (fun b => traceF n b * rho n b * deltaVal n b * rAct n b / (sigPi ^ 2))
+      (fun _ => 0)) in
+    (sumN L (fun n => S_fourier_step_LHS N M B gamma 0 cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (X (S n)) (Xhat n) (zero_sources n) (aux n) (cur n) (nxt n))
+    + sumN L (fun n => sumN M (fun j =>
+        -((p_pi (Xhat n)) j * (etaPi * lam * ((p_mu (X n)) j - (p_pi (X n)) j)))
+        - (p_mu (Xhat n)) j * (etaMu * ((p_pi (X n)) j - (p_mu (X n)) j))))
+    + sumN L (fun n => sumN B (fun b =>
+        -(delHat n b * sampleReward n b) - tauHat n b * (bMu n - bPi n)))
+    + sumN L (fun n => sumN B (fun b =>
+        Fhat n b * (traceF n (S b) - interest n (nxt n b) - gamma * rho n b * traceF n b)))) =
+    (sumN L (fun n => S_kin_src_aux_step N M B 0 (X n) (X (S n)) (Xhat n) (zero_sources n) (aux n))
+    + sumN L (fun n => sumN M (fun j =>
+        etaPi * lam * (p_pi (Xhat n)) j * ((p_pi (X n)) j - (p_mu (X n)) j)
+        + etaMu * (p_mu (Xhat n)) j * ((p_mu (X n)) j - (p_pi (X n)) j)))
+    + sumN L (fun n => sumN B (fun b =>
+        tauHat n b * bPi n - tauHat n b * bMu n - sampleReward n b * delHat n b))
+    + sumN L (fun n => sumN B (fun b =>
+        Fhat n b * traceF n (S b) - Fhat n b * (interest n (nxt n b) + gamma * rho n b * traceF n b)))) +
+    (sumN L (fun n => S_feature_linear_step N M B gamma cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (Xhat n) (aux n) (cur n) (nxt n))).
 Proof.
-  intros L N Xnext Xcur Xhat Tpi Tmu Jw Jpi Jmu.
-  assert (Hstep :
-    forall n,
-      step03_expanded_step N
-        (Xnext n) (Xcur n) (Xhat n)
-        (Tpi n) (Tmu n)
-        (Jw n) (Jpi n) (Jmu n) =
-      step03_kinetic_step N
-        (Xnext n) (Xcur n) (Xhat n)
-        (Tpi n) (Tmu n) +
-      step03_feature_step N
-        (Xhat n)
-        (Jw n) (Jpi n) (Jmu n)).
-  { intros n.
-    assert (Hpi :
-      dot N (p_pi (Xhat n)) (p_pi (Xnext n)) -
-      dot N (p_pi (Xhat n)) (Tpi n) =
-      dot N (p_pi (Xhat n))
-        (fun j => p_pi (Xnext n) j - Tpi n j)).
-    { symmetry. apply step03_dot_sub. }
-    assert (Hmu :
-      dot N (p_mu (Xhat n)) (p_mu (Xnext n)) -
-      dot N (p_mu (Xhat n)) (Tmu n) =
-      dot N (p_mu (Xhat n))
-        (fun j => p_mu (Xnext n) j - Tmu n j)).
-    { symmetry. apply step03_dot_sub. }
-    unfold step03_expanded_step, step03_kinetic_step, step03_feature_step.
-    lra.
-  }
-  transitivity
-    (sumN L
-      (fun n =>
-         step03_kinetic_step N
-           (Xnext n) (Xcur n) (Xhat n)
-           (Tpi n) (Tmu n) +
-         step03_feature_step N
-           (Xhat n)
-           (Jw n) (Jpi n) (Jmu n))).
-  - apply sumN_ext.
-    intros n Hn.
-    apply Hstep.
-  - apply sumN_plus.
+  intros. cbv zeta.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  - apply eq07b_multi_iteration_fourier_split.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros j hi.
+    ring.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros b hi.
+    ring.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros b hi.
+    ring.
 Qed.

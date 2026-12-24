@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "cac1a7e600fc2a825c1e537612d36aaa8b91fae310fa5f19ba837f99ee9af72d",
+  "review": {
+    "config_id": "V0255",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Traced the active J/TD/D/T path with kc=trace and ka=unit: verified fresh T states and trace resets, pure tracked-mu occupancy for D, frozen V/mu/q within each B-transition batch, synchronous D pull and tracking with nonzero offsets, successor rewards and strict sampling/reset boundaries, sector order (w,theta_pi,theta_mu), Bessel-corrected Gram covariance mapping, and first-trajectory failure recording; the public trace_norm aggregation contradicts the CUDA trajectory RMS."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "micro_mc_impl",
+        "file": "micro_mc_impl.py",
+        "excerpt": "pt[\"trace_norm\"] = float((trace_batch_rms.mean()).item())",
+        "contradiction": "For active sampling T, trace_batch_rms holds one RMS per trajectory, while the CUDA sampling==2 operator calls trajectory_rms and returns sqrt(sum of F^2 over all paths and horizon steps / (paths*horizon)). The reviewed line instead averages the per-trajectory RMS values. For R=2, B=2 with positive constant F histories (a,a) and (b,b), a != b, this line yields (a+b)/2, whereas CUDA's trajectory_rms and the already computed trace_rms yield sqrt((a^2+b^2)/2), which is strictly larger. Thus trace_norm does not match the active CUDA operator or the empirical second moment needed by the trace multiplier.",
+        "correction": "Set pt[\"trace_norm\"] to the global RMS, e.g. float(trace_batch_rms.square().mean().sqrt().item()), or assign the existing trace_rms value to trace_norm and retain the mean-of-per-trajectory-RMS quantity under a separate key if needed."
+      }
+    ]
+  }
+}

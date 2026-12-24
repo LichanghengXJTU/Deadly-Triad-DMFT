@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "239c833597e73e2cb0c15f9e13fb4a4bdbfd2765ee887b11de91e1a711381621",
+  "review": {
+    "config_id": "V0256",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "For the active NGQ/T/D/trace configuration I checked the diag(K_phi,K_psi,K_psi) role Grams, behavior occupancy and sampled conditional transitions, the single action/successor/reward chain, fixed k_0 and recursive F multipliers, importance ratio, synchronous beta tracking, and the first/mixed rho moments; the finite-sample horizon threshold does not account for the Q transported particles."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "math.log(float(max(R_traj, 2))) / max(iv2, 1e-15)",
+        "contradiction": "In the active NGQ_11_STEP route the transported path count is Q_particles (the Q rows of z_q, default 4096), while R_traj is a separate count; run_macro_dmft_condition passes only R_traj into compute_theoretical_c2_and_tmax, so the rare-event horizon uses log R rather than log Q (or log(RQ)). For gamma=0.995, sigma_mu=1, sigma_pi=0.8, delta_m=0.3, R_traj=1 and Q_particles=4096, h=1.36>0 and gamma^2 E[rho^2]=1.1338>1, so this branch is active; iv2=0.2095 gives T_max=3.31 from max(R_traj,2), whereas counting the 4096 transported particles gives 39.7.",
+        "correction": "Use the NGQ path count in this finite-sample threshold: at minimum pass Q_particles instead of R_traj, or use Q_particles*max(R_traj,1) when R_traj counts outer repetitions, before taking the logarithm."
+      }
+    ]
+  }
+}

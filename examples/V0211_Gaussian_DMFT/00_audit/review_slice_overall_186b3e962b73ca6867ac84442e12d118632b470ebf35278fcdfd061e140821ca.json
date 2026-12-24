@@ -1,0 +1,124 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "186b3e962b73ca6867ac84442e12d118632b470ebf35278fcdfd061e140821ca",
+  "review": {
+    "config_id": "V0211",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "M1 was rebuilt with pre-update f_eta(s), rho, Delta and phi(s), the 1/(B sqrt N) factor, and a TD target that keeps the successor only in V(s')."
+      },
+      {
+        "unit": "M2",
+        "checked": "M2 uses rho Delta (a-m_pi)/sigma_pi^2 psi(s) with 1/(B sqrt M), and synchronously pulls both the target-policy vector and its bias from old behavior values."
+      },
+      {
+        "unit": "M3",
+        "checked": "M3 separates zero-initialized target and behavior vectors from the initial 0.3 behavior bias and applies the 0.1 tracking map; the quoted CUDA beta initialization conflicts with this."
+      },
+      {
+        "unit": "M4",
+        "checked": "M4 defines f_eta=1+theta_eta dot psi/sqrt M and updates eta with successor psi(s') weighted by i(s')+gamma rho f_eta(s)-f_eta(s'), reading the old f_eta."
+      },
+      {
+        "unit": "M5",
+        "checked": "M5 draws one shared s,a,s' transition from q_{mu_n}(s) mu_n(a|s) P and forms r+gamma w dot phi(s')/sqrt N-w dot phi(s)/sqrt N."
+      },
+      {
+        "unit": "M6",
+        "checked": "M6 defines the two bias-plus-feature policy means, tau=m_mu-m_pi and R=a-m_pi; D tracking through T gives a-m_mu=R-tau rather than a fixed policy mixture."
+      },
+      {
+        "unit": "M7",
+        "checked": "M7's ratio sigma_mu/sigma_pi times the stated exponential matches the single behavior Gaussian ratio with sigma_mu=1 and sigma_pi=0.8."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Step01 uses p=N+3M, all sources and Fourier normalization, the shared q_mu mu P law, and defines Delta, R, tau, rho, f_eta and U_n with old-state T tracking."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Step02 introduces the four per-sample constraining deltas with correct signs, cw, cpi and ceta scales, G_mu=0, and four simultaneous parameter constraints."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Step03 resolves the constraints once and yields J_phi, J_phi', J_psi and J_psi' with correct signs, sqrt-normalizations, old fields and successor indices, matching the Step02 integrand."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Step04 keeps kc=f_eta and ka=1, role-specific normalized Grams, and all repeated/cross currents, giving S_GA=-1/2 sum_z K_z A_z dot A_z with matching source signs."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Step05 splits currents into X and X-hat coefficients, retains full-batch Q and diagonal Q^(1), zero mu blocks, and produces the stated H/U/D contraction without symmetrizing cross blocks."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Step06's pair, AC and trajectory terms carry the correct B and 1/2 factors, cancel the conjugate fields, and use K symmetry to identify the beta-alpha cross contractions."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Step07 distinguishes m<=n and m>n causal support, obtains the stated H, U and Q saddle values, and shows the charge representation is defined modulo the combined kernel."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Step08's affine (Delta,tau) pushforward, singular-safe Gaussian completion, conditional HST covariance, X-G cross terms and dynamic Fourier action agree under the stated Gaussian closure."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Step09's h=2 sigma_mu^2-sigma_pi^2 integration, C_tau_tau<h/2 condition, tilted mean and covariance, Wick moment and divergence branches all reproduce algebraically."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Step10's stationary-q derivative, transition score and log-rho derivative, Jacobian J, D and Sigma covariance recursion, P update and Gram checkpoint trace are mutually consistent."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The Step01-10 chain consistently applies pre-update T, batch division, learned eta successor indexing, D behavior tracking, recomputed stationary q and the final Gram/Frobenius checkpoint metric."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The reported active path matches the w, theta_pi, theta_mu, eta sector order and phi/psi/psi/psi Grams, current D-behavior occupancy, pre-update learned eta, synchronous B division and once-per-step pull/tracking; the separate beta-init issue remains under M3."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The microscopic and Gaussian paths use tracked D behavior, unequal-policy mean fields, learned eta in critic and eta forces, J interest, full covariance with both cross terms, two-phase mixtures, and the stated Gaussian closure for the next batch."
+      },
+      {
+        "unit": "grid",
+        "checked": "Grid override propagation, validation and checkpoint metric checks hold, while innate-pole selection, nonfinite half-split filtering and reference scaling contain the three reproducible failures listed."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M3",
+        "file": "train_kernels.cu",
+        "excerpt": "beta=j==0?.3:0.",
+        "contradiction": "Micro M3 requires theta_pi(0)=theta_mu(0)=0 and restricts the 0.3 initialization to b_mu,0. The quoted kernel instead sets the first behavior-vector coordinate beta[0]=0.3. With theta=0 and tracking rate 0.1, one update gives beta[0]=0.3+0.1(0-0.3)=0.27 instead of 0 and injects an extra eta_pi*lambda*0.3 pull into theta_pi, double-counting the behavior offset already present in z.behavior.",
+        "correction": "Initialize the behavior parameter vector to zero, for example beta=0, while retaining the 0.3 behavior offset in z.behavior or b_mu,0."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For the supplied row with innate_gauss_pole=true and theoretical_T_max, dynamic_c2_cross_t and macro_pole_cross_t all null, this predicate returns false because every tested field is null. Yet _comparison_window caps the innate pole at t=0 and classifies the row as INNATE_NARROW_MU_POLE, so the supercritical-or-pole summary can omit an innate pole.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if pt.get(\"half_split_cov_discrepancy_pct\") is not None",
+        "contradiction": "This test rejects only None. If the first non-None half_split_cov_discrepancy_pct is NaN followed by 5.0, Python max returns NaN; infinity is also retained. The nonfinite value can then reach CSV storage and become null in JSON cleaning, contradicting the finite-value rejection used by _relative_pct and curve_l2_rel_err_pct.",
+        "correction": "Before taking max, validate every included half_split_cov_discrepancy_pct with math.isfinite and raise FloatingPointError otherwise."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "ref_scale = f_dyn[0] * math.sqrt(float(ns[0]))",
+        "contradiction": "With finite f_dyn[0]=1e308 and first N=10000, math.sqrt(10000)=100 and this product overflows to infinity. Consequently even the reference at the first N becomes infinity rather than 1e308, as do all later references obtained from ref_scale.",
+        "correction": "Compute each reference directly as `f_dyn[0] * math.sqrt(float(ns[0]) / float(n_v))`, placing the division before the overflowing multiplication."
+      }
+    ]
+  }
+}

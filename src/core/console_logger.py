@@ -407,12 +407,12 @@ class WorkflowConsoleLogger:
         skip_remote_gpu: bool,
         thinking_mode: str = "enabled",
         reasoning_effort: str = "max",
-        async_micro_mc_enabled: bool = True,
-        remote_cell_workers: int = 2,
+        async_micro_mc_enabled: bool = False,
+        remote_cell_workers: int = 1,
     ) -> None:
         P = AnsiPalette
         route_badge = (
-            self.style("GAUSSIAN_10_STEP (Closed Mean/Cov + Pole Continuation)", P.BOLD, P.B_GREEN)
+            self.style("GAUSSIAN_10_STEP (Closed Mean/Cov, Stop at Pole)", P.BOLD, P.B_GREEN)
             if spec.dmft_route == "GAUSSIAN_10_STEP"
             else self.style("NGQ_11_STEP (Single-Site Functional Quenched Cramér DMFT)", P.BOLD, P.B_MAGENTA)
         )
@@ -447,7 +447,7 @@ class WorkflowConsoleLogger:
             (self.style("═" * 104, P.B_CYAN), False),
             (
                 self.style(
-                    "  CONSTRAINED ZERO-MEMORY MULTI-AGENT DMFT DERIVATION, FORMAL PROOF & ASYNC-GPU MATRIX ENGINE (v3.2)",
+                    "  DMFT DERIVATION, FORMAL PROOF AND REVIEWED GPU GRID",
                     P.BOLD,
                     P.B_WHITE,
                 ),
@@ -721,12 +721,13 @@ class WorkflowConsoleLogger:
         P = AnsiPalette
         cid = run_manifest["config_id"]
         wall = run_manifest["total_wall_seconds"]
+        status = str(run_manifest.get("review_status", "review status unavailable")).replace("_", " ").upper()
         lines: List[Tuple[str, bool]] = [
             ("", False),
             (self.style("═" * 104, P.B_GREEN), False),
             (
                 self.style(
-                    f"  ✓ END-TO-END WORKFLOW CERTIFIED FOR {cid} IN {wall:.2f}s  (ALL 6 HARD GATEKEEPERS PASSED)",
+                    f"  {cid}  |  {status}  |  {wall:.2f}s elapsed",
                     P.BOLD,
                     P.B_GREEN,
                 ),
@@ -739,7 +740,7 @@ class WorkflowConsoleLogger:
         p_tok = isolation_manifest["total_prompt_tokens"]
         c_tok = isolation_manifest["total_completion_tokens"]
         lines.append((
-            f"  • {self.style('Stateless Agents Certified :', P.BOLD, P.WHITE)} "
+            f"  • {self.style('Stateless Agents Invoked   :', P.BOLD, P.WHITE)} "
             f"{self.style(str(n_ag), P.BOLD, P.B_CYAN)} independent agents "
             f"(zero_memory_sharing={self.style(str(isolation_manifest['zero_memory_sharing_enforced']), P.B_GREEN)}, "
             f"tokens={p_tok:,} prompt + {c_tok:,} completion)",
@@ -755,41 +756,42 @@ class WorkflowConsoleLogger:
                 False,
             ))
 
+        costs = run_manifest.get("estimated_model_cost") or {}
+        if "total" in costs:
+            total = costs["total"]
+            calls = " | ".join(f"{name}={costs[name]['records']}" for name in ("openai", "deepseek") if name in costs)
+            lines.append((f"  • Model usage  {calls} | known estimate USD {total['known_estimate_usd']:.6f} "
+                          f"| unpriced records={total['unpriced_records']}", False))
+
         if gpu_summary and gpu_summary.get("aggregate_metrics"):
             agg = gpu_summary["aggregate_metrics"]
-            lines.append((
-                f"  • {self.style('GPU Matrix Grid Summary    :', P.BOLD, P.WHITE)} "
-                f"{gpu_summary.get('total_grid_conditions')} conditions on {self.style(str(gpu_summary.get('gpu_device')), P.B_CYAN)} "
-                f"(mode={gpu_summary.get('execution_mode', 'full')}, stage4_gpu={gpu_summary.get('total_gpu_wall_seconds')}s)",
-                False,
-            ))
-            lines.append((
-                f"      ├─ S1 4x4 Global-C2 Medians : Dyn L2 = {self.style(str(agg.get('env_feature_4x4_median_dyn_l2_err_pct')) + '%', P.B_GREEN)} | "
-                f"Noise Matrix Frob = {self.style(str(agg.get('env_feature_4x4_median_noise_30kx30k_err_pct')) + '%', P.B_GREEN)} | "
-                f"Return L2 = {self.style(str(agg.get('env_feature_4x4_median_return_l2_err_pct')) + '%', P.B_GREEN)}",
-                False,
-            ))
-            lines.append((
-                f"      ├─ High-N Global-C2 ({agg.get('c2_satisfied_cells_count', 0):>2d} cells): "
-                f"Full-T1000 Dyn L2 = {agg.get('c2_satisfied_median_dyn_l2_err_pct')}% | "
-                f"Noise Frob = {agg.get('c2_satisfied_median_noise_30kx30k_err_pct')}%",
-                False,
-            ))
-            lines.append((
-                f"      ├─ Supercrit/Pole   ({agg.get('c2_violated_or_finite_Tmax_cells_count', 0):>2d} cells): "
-                f"Pre-Tmax Dyn L2 = {agg.get('c2_violated_pre_Tmax_median_dyn_l2_err_pct')}% | "
-                f"Quenched Full-T Field Dyn L2 = {agg.get('quenched_post_pole_median_field_dyn_err_pct')}%",
-                False,
-            ))
-            lines.append((
-                f"      └─ Low-Dim / Scale  ({agg.get('low_dim_cells_count', 0):>2d} cells): "
-                f"Matched-Rank Dyn L2 = {agg.get('low_dim_matched_gram_median_dyn_err_pct')}% | "
-                f"Contrast Lines Exported = {agg.get('contrast_lines_evaluated_count', 0)}",
-                False,
-            ))
+
+            def pct(key: str) -> str:
+                value = agg.get(key)
+                return "n/a" if value is None else f"{value:.5g}%"
+
+            lines.extend([
+                (f"  • GPU grid  {gpu_summary['total_grid_conditions']} conditions on {gpu_summary.get('gpu_device')} "
+                 f"| {gpu_summary.get('total_gpu_wall_seconds')}s | {gpu_summary.get('return_protocol', 'legacy')}", False),
+                (f"      ├─ Empty windows  checkpoints={agg['no_checkpoint_in_window']} | "
+                 f"returns={agg['no_return_in_window']}", False),
+                (f"      ├─ Numerical failures  micro={agg['micro_numerical_failures']} | "
+                 f"macro={agg['macro_numerical_failures']}", False),
+                (f"      ├─ S1 window medians  mean L2={pct('env_feature_4x4_median_dyn_l2_err_pct')} | "
+                 f"noise Frob={pct('env_feature_4x4_median_noise_full_matrix_err_pct')} | "
+                 f"return L2={pct('env_feature_4x4_median_return_l2_err_pct')}", False),
+                (f"      ├─ High-N global C2 ({agg['c2_satisfied_cells_count']} cells)  "
+                 f"mean L2={pct('c2_satisfied_median_dyn_l2_err_pct')} | "
+                 f"noise Frob={pct('c2_satisfied_median_noise_full_matrix_err_pct')}", False),
+                (f"      ├─ Supercritical or pole ({agg['c2_violated_or_finite_Tmax_cells_count']} cells)  "
+                 f"window mean L2={pct('c2_violated_pre_Tmax_median_dyn_l2_err_pct')} | "
+                 f"noise Frob={pct('c2_violated_pre_Tmax_median_noise_full_matrix_err_pct')}", False),
+                (f"      └─ S7 matched-rank full-horizon mean L2={pct('low_dim_matched_gram_median_dyn_err_pct')} | "
+                 f"contrast lines={agg['contrast_lines_evaluated_count']}", False),
+            ])
 
         deliv = run_manifest.get("deliverables", {})
-        lines.append((f"  • {self.style('Certified Deliverables     :', P.BOLD, P.WHITE)}", False))
+        lines.append((f"  • {self.style('Run Artifacts              :', P.BOLD, P.WHITE)}", False))
         for k, path_val in deliv.items():
             if path_val:
                 lines.append((f"      ├─ {k:<28}: {self.style(str(path_val), P.CYAN)}", False))

@@ -1,0 +1,31 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "fa3af4850e1138aed9499b735eea5eb4774b2d2cc60377b1a7afbd8fa5d4d9ba",
+  "review": {
+    "config_id": "V0257",
+    "checks": [
+      {
+        "unit": "Step01",
+        "checked": "Rebuilt the p0-start joint action/state path and the marginalized P_mu/q_mu law, and checked row-stochastic mass conservation, trace reset and zero-source normalization against the WLS and Coq/Lean declarations."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the Delta, tau, F and beta=F^2 constraints, the D update matrix, trace/exact force factorization, and the no-batch-score bias equation; a mismatch in the active T code at the packed bias coordinate is reported."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the B local constraints, terminal-successor contribution, both offset responses, assignment of each Fourier response to its residual, and the 2pi convention; the WLS and Coq/Lean split identities agree."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step02",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta+=stored[2][s]*tpsi;",
+        "contradiction": "Under the active T/D branch (sampling==2 and the beta-tracking behavior path), thread 0 is the packed constant-offset coordinate. At n=0 the code sets its behavior projection to sum_k psi_k*beta_k = 0.3*psi_0; matching the required constant m_mu0(s)=b_mu0=0.3 for every state forces psi(s,0)=1. The loop over states then makes dtheta at j=0 equal to the average actor score, and theta+=.1*(dtheta+pull) adds that score to the target offset b_pi. M2 and D_n^{b_pi} instead require b_pi^+ = b_pi + eta_pi*lambda*(b_mu-b_pi), with no actor batch-score term. Any sampled transition with nonzero rho, Delta and R gives a nonzero actor force, so the code update differs from the stated update.",
+        "correction": "Exclude the packed offset coordinate from the actor-score sum in the T batch, while retaining its proximal pull and the beta-tracking update; for this code, add stored[2][s]*tpsi to dtheta only when j!=0. Then theta[0]/b_pi follows only eta_pi*lambda(b_mu-b_pi), as required by M2 and D_n^{b_pi}."
+      }
+    ]
+  }
+}

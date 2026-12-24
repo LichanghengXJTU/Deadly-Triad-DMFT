@@ -26,7 +26,7 @@ Design Principles (v4.0 — Rigorous Ground-Truth Aligned & Falsifiable Contract
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Tuple
 
 from core.config_catalog import RLConfigSpec
@@ -113,10 +113,75 @@ _D_COUPLING = (
     r"Behavior D uses the same pre-update pair for both policies throughout batch n. "
     r"Apply the deterministic map with rows (1-\eta_\pi\lambda, \eta_\pi\lambda) and "
     r"(\eta_\mu, 1-\eta_\mu) once per outer step to both the policy parameter pair and "
-    r"the offsets (b_{\pi,n}, b_{\mu,n}) starting from (0,b_\mu). Add the batch score increment "
+    r"the offsets (b_{\pi,n}, b_{\mu,n}) starting from (0,b_\mu), where b_\mu=\delta_m. "
+    r"Only the reference uses \delta_m^{\mathrm{ref}}=0.3 by definition. Use each cell's "
+    r"\delta_m throughout the experiment. Add the batch score increment "
     r"to the target only, outside this map. The behavior has no per-sample stochastic force. "
-    r"Preserve this timing in the charge dynamics and covariance propagation."
+    r"Preserve this timing in the charge dynamics and covariance propagation. "
+    r"The action law is a single tracking Gaussian and "
+    r"\rho=(\sigma_\mu/\sigma_\pi)\exp[-R^2/(2\sigma_\pi^2)+(R-\tau)^2/(2\sigma_\mu^2)]."
 )
+
+
+_FEATURE_GRAM = (
+    r"For z=\phi,\psi the code row is z(s)/\sqrt{N_z}, so K_z(s,t)=z(s)^\top z(t)/N_z. "
+    r"The constant and x columns are deterministic. Only G and K have limit K^*(s,t)=1+x_s x_t+\delta_{st}. "
+    r"Write the labels G,K next to the limit, and H,S next to the role-specific Gram in the equations. "
+    r"State the Gaussian characteristic identity for an auxiliary "
+    r"DMFT field with covariance K_z. Do not identify a finite random feature table with that centered field. "
+    r"Keep the source convention and Fourier factor i consistent with Step03. "
+    r"Fix all local fields before collecting the currents. Count each auxiliary constraint once, "
+    r"including separate all-state constraints when present. Sum over all ordered visit pairs."
+)
+
+
+_FORCE_MOMENTS = (
+    r"Group the Step04 exponent at fixed fields, separately for each role z. For p=(n,b), "
+    r"write the current multiplying i*g_z(s) as J_p(s)=sum_i alpha_{pi}(s)X_i+sum_a beta_{pa}(s)Xhat_a. "
+    r"Indices i,a include sector and outer time in a consistent order. Keep Step04 signs, widths and "
+    r"batch scales exactly once. Include any separate all-state constraints as additional slots. "
+    r"Define H_{ij}=X_i dot X_j, U_{ai}=Xhat_a dot X_i, D_{ac}=Xhat_a dot Xhat_c. "
+    r"For u,v in {alpha,beta} let C_p^{uv}=sum_{p',s,t}u_p(s)K_z(s,t)v_{p'}(t)^T "
+    r"over the full path. Set Q^{path}_{ac}=(1/B)sum_p C_p^{beta beta}(a,c). "
+    r"The grouped exponent is -sum_p(H:C_p^{alpha alpha}/2+U:C_p^{beta alpha})-B*Q^{path}:D/2 "
+    r"per role, where : sums corresponding entries. "
+    r"Distinguish Q^{path} from same-sample force products Q^{(1)} and full batch moments "
+    r"(including distinct sample pairs). Independent feature fields do not imply independent forces. "
+    r"A force cross block Q_{ac}(s,t) has partner Q_{ca}(t,s). Never symmetrize an individual cross block. "
+    r"The learned update, if active, uses the successor feature in both orientations of every block. "
+    r"Keep deterministic tracking out of per-sample forces."
+)
+
+
+_FEATURE_PROOF = (
+    "Given the scalar normal characteristic function, prove the ordered expansion in the main theorem. "
+    "For each role L is the matrix of normalized rows on P path slots and J holds the signed currents. "
+    "Use eq08 on each column J[:,j], then sumN_comm to derive "
+    "-sum_{j,k}(sum_p L[p,k]*J[p,j])^2/2 = -sum_{p,q} K[p,q]*dot(W,J[p],J[q])/2, K=L*L^T. "
+    "Keep the two widths W=N,M independent. Six slots give the 36 ordered terms. Additional active "
+    "fields enter through their own slots. The Param3 identity alone omits these. "
+    "For L=[1,x,residual] separate 1+x[p]x[q] from the residual Gram."
+)
+
+
+def _force_proof(spec: RLConfigSpec) -> str:
+    goal = (
+        "Prove three conjuncts in the main theorem. First, for one role and arbitrary numbers of "
+        "state slots and sector-time indices, expand sum_{p,q} K[p,q] dot(W,J[p],J[q]) with "
+        "J=alpha*X+beta*Xhat. Use sumN_comm and K symmetry to derive the H, 2U, B*Q^{path}:D terms. "
+        "Second, for arbitrary force coordinates F,G and B>0 show that the product of their batch "
+        "means is sum_{b,c} F[b]*G[c]/B^2, including distinct draws. Third, use sumN_ext to prove "
+        "the same-sample multiplier products kc[b]^2, kc[b]*ka[b], ka[b]^2 and the reverse cross "
+        f"product with the configured kc={spec.kc}, ka={spec.ka}. Retain all active sector terms."
+    )
+    if spec.has_learned_eta:
+        goal += (
+            " Expand the learned square and both ordered mixed products using "
+            "i[next]+gamma*rho*f[current]-f[next] at each visit as in eq38."
+        )
+    if spec.behavior == "D":
+        goal += " The tracking map has zero per-sample behavior force in both orientations."
+    return goal
 
 
 def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
@@ -145,13 +210,13 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
             "Solver G2 (GTD2): Critic update M1 accumulates (eta_w / (B * sqrt(N))) * sum_{b=1}^B k_c * rho_{n,b} * "
             "(phi(s_{n,b}) - gamma * phi(s'_{n,b})) * (y_n^T phi(s_{n,b}) / sqrt(N)); Target actor M2 MUST include "
             "explicit 1/sigma_pi^2 score scaling and 1/sqrt(M); include auxiliary equation y_{n+1} = y_n + "
-            "(eta_y / (B * sqrt(N))) * sum_{b=1}^B (k_c * rho_{n,b} * Delta_{n,b} - y_n^T phi(s_{n,b}) / sqrt(N)) * phi(s_{n,b})."
+            "(eta_y / (B * sqrt(N))) * sum_{b=1}^B k_c * (rho_{n,b} * Delta_{n,b} - y_n^T phi(s_{n,b}) / sqrt(N)) * phi(s_{n,b})."
         ),
         "TC": (
             "Solver TC (TDC): Critic update M1 accumulates (eta_w / (B * sqrt(N))) * sum_{b=1}^B k_c * rho_{n,b} * "
             "(Delta_{n,b} * phi(s_{n,b}) - gamma * phi(s'_{n,b}) * (y_n^T phi(s_{n,b}) / sqrt(N))); Target actor M2 MUST "
             "include explicit 1/sigma_pi^2 score scaling and 1/sqrt(M); include auxiliary equation y_{n+1} = y_n + "
-            "(eta_y / (B * sqrt(N))) * sum_{b=1}^B (k_c * rho_{n,b} * Delta_{n,b} - y_n^T phi(s_{n,b}) / sqrt(N)) * phi(s_{n,b})."
+            "(eta_y / (B * sqrt(N))) * sum_{b=1}^B k_c * (rho_{n,b} * Delta_{n,b} - y_n^T phi(s_{n,b}) / sqrt(N)) * phi(s_{n,b})."
         ),
     }[spec.solver]
     beh_desc = {
@@ -195,7 +260,8 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
             "M3 is theta_{n+1}^mu = theta_n^mu + eta_mu * (theta_n^pi - theta_n^mu). "
             "Both offsets obey the same synchronous coupling, with no score increment. "
             "Use tau_{n,b} = m_{mu,n}(s_{n,b}) - m_{pi,n}(s_{n,b}), R_{n,b} = tau_{n,b} + sigma_mu * xi_{n,b}, "
-            "Gaussian ratio rho_{n,b}, and dynamic per-step P_{mu_n}, q_{mu_n} from the current behavior field."
+            "rho_{n,b} = (sigma_mu / sigma_pi) * exp(-R_{n,b}^2/(2*sigma_pi^2) + (R_{n,b}-tau_{n,b})^2/(2*sigma_mu^2)), "
+            "and dynamic per-step P_{mu_n}, q_{mu_n} from the current Gaussian behavior field."
         ),
     }[spec.behavior]
     samp_desc = {
@@ -207,6 +273,10 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
             "then propagate s_{n,b+1} = s'_{n,b} ~ P(. | s_{n,b}, a_{n,b}) for b = 1..B-1."
         ),
     }[spec.sampling]
+    samp_desc += (
+        " Each sampled action and successor have joint factor mu_n(a|s) P(s'|s,a). "
+        "Use P_{mu_n}(s'|s) only after integrating out the action."
+    )
 
     def _w_desc(role_name: str, w_code: str) -> str:
         mapping = {
@@ -268,7 +338,8 @@ def build_micro_operator_specification(spec: RLConfigSpec) -> Dict[str, str]:
             + ("b_{\\mu,n} with b_{\\mu,0}=b_\\mu" if spec.behavior == "D" else "baseline offset b_\\mu")
             + "; (4) \\tau_{n,b} = m_{\\mu,n}(s_{n,b}) - m_{\\pi,n}(s_{n,b}) sign MUST be unique and "
             "consistent with R_{n,b} = a_{n,b} - m_{\\pi,n}(s_{n,b}); (5) unit multiplier MUST simplify to 1; (6) learned "
-            "f_{\\eta,n}(s) MUST include `1 +` offset; (7) Behavior B MUST enforce 0 < \\rho_{n,b} <= 1/(1-\\varepsilon) = 4/3."
+            "f_{\\eta,n}(s) MUST include `1 +` offset."
+            + (" (7) Behavior B MUST enforce 0 < \\rho_{n,b} <= 1/(1-\\varepsilon) = 4/3." if spec.behavior == "B" else "")
         ),
         "required_equation_order": " | ".join(eq_order),
         "active_parameter_sectors": ", ".join(spec.active_sectors),
@@ -473,10 +544,254 @@ theorem eq42b_post_hst_5sec_phase_grouping (N M : ℕ) (Xn Xnext Xhat Drift xi_s
     return lean_h, coq_h, tag
 
 
+def _path_action_contract(spec: RLConfigSpec) -> StepContract:
+    """The two routes differ in current coefficients, not the quadratic split."""
+    ngq = spec.has_emphatic_trace
+    cid = spec.config_id
+    theorem = cid.lower() + ("_ngq_step06_weighted_macro_split" if ngq else "_step06_macro_action_three_part_split")
+    check = "ngq_step06_weighted_three_part_split" if ngq else "step06_macro_three_part_cancellation"
+    goal = (
+        f"Prove {theorem}, the finite-sum version of the eq12 split. State the path-indexed "
+        "identity componentwise for arbitrary sector/time entries. Use sumN P over the flattened "
+        "path p=(n,b) and sumN P over p' for the three contractions Caa, Cba, Cbb. "
+        "For arbitrary pair kernels A,M,D : Mat, Caa p=sumN P (A p), Cba p=sumN P (M p), "
+        "Cbb p=sumN P (D p). Given H=h, U=u, B*Q=sumN P Cbb, prove in the main conclusion "
+        "B*(LH*H/2+LU*U+LQ*Q/2)-B*(LH*h/2+LU*u+Q*d/2) "
+        "+sumN P (fun p => -(H*Caa p/2+U*Cba p+LQ*Cbb p/2)) "
+        "= sumN P (fun p => -(h*Caa p/2+u*Cba p+d*Cbb p/2)). "
+        "Use sumN_plus/minus and sumN_scale_l. For Coq unfold Rdiv before ring. "
+        "No assumption of independent path indices."
+    )
+    return StepContract(
+        step_index=6,
+        step_code="Step06",
+        slot_key="SLOT_STEP_06",
+        title=f"Step 6: Three-Part Macroscopic Action on the Full Path ({cid})",
+        math_objective=(
+            r"Split the Step04 Gaussian quadratic action into \mathcal{S}_{\mathrm{pair}} + "
+            r"\mathcal{S}_{\mathrm{AC}} + \sum_p \mathcal{S}_{\mathrm{traj},p} using the "
+            r"Step05 path blocks and conjugate multipliers \Lambda. Keep kinetic and source terms separate."
+        ),
+        structural_obligations=(
+            r"Per role z=\phi,\psi, p=(n,b), p'=(m,b') run over the full path. Include each "
+            r"state-indexed field constraint once if present. Work with the log of the characteristic "
+            r"function, i times the phase when Step04 writes exp(i S). Use the actual Step04 "
+            r"currents J_p(s)=\sum_i\alpha_{pi}(s) X_i+\sum_a\beta_{pa}(s)\hat X_a, including all "
+            r"signs, successor terms, width and batch factors. Both indices i,a carry sector and time. "
+            r"Keep the trace factors in the currents when present.",
+            r"Use C_p^{uv}=\sum_{p',s,t} u_p(s) K_z(s,t) v_{p'}(t)^\top and path blocks "
+            r"H=h=(X_i\cdot X_j), U=u=(\hat X_a\cdot X_i), B Q=\sum_p C_p^{\beta\beta}, "
+            r"D=(\hat X_a\cdot\hat X_c). B is batch size. Distinguish the path blocks from "
+            r"any physical field averages or one-step force moments in Step05.",
+            r"Use entrywise Frobenius pairings summed over roles. Pair B times the three conjugates "
+            r"with H/2,U,Q/2. AC contains -B times the contractions of \Lambda_H with h/2, "
+            r"\Lambda_U with u and Q with D/2. The trajectory term uses the negative contractions "
+            r"of H/2,U,\Lambda_Q/2 with C_p^{\alpha\alpha}, C_p^{\beta\alpha}, C_p^{\beta\beta}. "
+            r"Show cancellation on the defining constraints. Use K_z symmetry only after summing p,p' "
+            r"to combine the two mixed terms. Recover -1/2 times the full Step04 quadratic form.",
+        ),
+        required_wls_assertions=(check,),
+        wls_assertion_specs={check: (
+            "Use two path indices with a symbolic symmetric Gram including its off-diagonal. "
+            "Build the constrained Spair, SAC, StrajSum from the path blocks and compare their sum "
+            "to SGAsum built independently as -1/2 times the full current quadratic. "
+            "Leave Lambda_Q independent of Q throughout. SAC pairs Q with D. "
+            "Keep the two roles separate, including a successor current, the actor, and all active "
+            "auxiliary contributions. Use symbolic coefficients and include any trace in its force. "
+            "Check the equality with Simplify."
+        )},
+        required_lean_theorem=theorem,
+        lean_foundation_api_header=LEAN_FOUNDATIONS_COMMON_HEADER,
+        lean_proof_goal_spec=goal,
+        required_coq_theorem=theorem,
+        coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER,
+        coq_proof_goal_spec=goal,
+    )
+
+
+_CAUSAL_RESPONSE = (
+    r"Differentiate the Step06 split in both directions. Set the saddle average of each of the six "
+    r"variations to zero. The dual equations are averaged, e.g. \Lambda_Q^*=\langle D\rangle, "
+    r"without imposing \Lambda_Q=D on each trajectory. At zero observable source insert separate "
+    r"shifts -i v\cdot\hat X and -i e\cdot\alpha for update and local field constraints. "
+    r"Use normalized shifted path laws in reverse time order. For \xi=(v,e), Y=(\hat X,\alpha), "
+    r"write -\partial_{\xi_j}\partial_{\xi_k} Z[0;\xi]|_0=\langle Y_jY_k\rangle=0. "
+    r"Thus \Lambda_H^*=\Lambda_Q^*=0. For each role, rows a=(sector,n) label updates and "
+    r"columns i=(sector,m) label pre-update fields. U^*_{ai}=\langle\hat X_a\cdot X_i\rangle "
+    r"equals i times the trace of the v_a derivative of the mean X_i, zero for m\le n. "
+    r"Show that \langle\beta_{pa}(s)\alpha_{p'i}(t)\rangle equals i times the e_{p'i}(t) derivative "
+    r"of the mean force coefficient \beta_{pa}(s). Thus B\Lambda_{U,ai}^*=\langle\sum_p C_p^{\beta\alpha}(a,i)\rangle "
+    r"vanishes for m>n by causality of the force at n under later field perturbations. "
+    r"Show the entrywise pairing \sum_{ai}\Lambda^*_{U,ai}U^*_{ai}=0 and hence "
+    r"\mathcal{S}_{\mathrm{pair}}^*=0. The other entries may also vanish. The derivation summary must "
+    r"identify the pure-response zeros and support conditions as premises of the formal pairing theorem. "
+    r"The forward Gram projection recovers the physical fields modulo the Gram nullspaces. "
+    r"Distinguish ambient coefficient count from rank, including low-width cells."
+)
+
+_CAUSAL_PROOF = (
+    " Also prove in the public theorem the full-path implication from causal support to zero pairing. "
+    "For time maps tA,tI on row and column indices, use U a i=0 when tI i <= tA a and "
+    "LU a i=0 when tA a < tI i. Show sumN A (fun a => sumN I (fun i => LU a i * U a i)) = 0 "
+    "by sumN_ext, sumN_zero and splitting on time order. Do not assume all responses vanish."
+)
+
+_CAUSAL_WLS = (
+    "Verify the entrywise Frobenius pairing with rows labeling updates and columns pre-update states. "
+    "At two times use Umat={{0,u12},{0,0}} and LUmat={{v11,0},{v21,v22}}. "
+    "Retain four independent symbols. Check the pairing itself against zero with "
+    'AssertZero["step07_causal_response_support",Simplify[Tr[Dot[Transpose[LUmat],Umat]]]]; '
+    "Subtracting the four-entry sum from this trace would vanish for arbitrary matrices and miss "
+    "every support error. This assertion is also replayed on two unconstrained symbolic matrices."
+)
+
+
 def build_dmft_step_contracts(spec: RLConfigSpec) -> List[StepContract]:
-    if spec.dmft_route == "GAUSSIAN_10_STEP":
-        return _build_gaussian_10_step_contracts(spec)
-    return _build_ngq_11_step_contracts(spec)
+    gaussian = spec.dmft_route == "GAUSSIAN_10_STEP"
+    steps = _build_gaussian_10_step_contracts(spec) if gaussian else _build_ngq_11_step_contracts(spec)
+    saddle = steps[6]
+    check = "step07_causal_response_support"
+    steps[6] = replace(
+        saddle,
+        structural_obligations=(_CAUSAL_RESPONSE,) + saddle.structural_obligations,
+        required_wls_assertions=saddle.required_wls_assertions + (check,),
+        wls_assertion_specs={**saddle.wls_assertion_specs, check: _CAUSAL_WLS},
+        lean_proof_goal_spec=saddle.lean_proof_goal_spec + _CAUSAL_PROOF,
+        coq_proof_goal_spec=saddle.coq_proof_goal_spec + _CAUSAL_PROOF,
+    )
+    if spec.behavior != "D":
+        return steps
+    if gaussian:
+        td = steps[1]
+        reward_goal = (
+            "Include as a conjunct for arbitrary real sampleReward the actual sampled TD identity "
+            "sampleReward + gamma * proj_V N phi w s_next - proj_V N phi w s = "
+            "sampleReward + (sqrt(N))^(-1) * (gamma * dot N w (phi s_next) - dot N w (phi s)). "
+            "Unfold proj_V and use ring. Include the exact actor factor k_a*rho*Delta*R/(sigma_pi^2). "
+            "A feature-linear surrogate reward cannot discharge the sampled reward identity."
+        )
+        steps[1] = replace(td,
+            wls_assertion_specs={**td.wls_assertion_specs,
+                "step02_td_residual_decomp": (
+                    "Use the actual scalar sampled reward sampleReward. Check "
+                    "sampleReward+gamma*wn*phisp/Sqrt[Ndim]-wn*phis/Sqrt[Ndim] equals "
+                    "sampleReward+wn*(gamma*phisp-phis)/Sqrt[Ndim].")},
+            lean_proof_goal_spec=td.lean_proof_goal_spec + " " + reward_goal,
+            coq_proof_goal_spec=f"Prove Theorem {td.required_coq_theorem} combining dirac_eval elimination, "
+                                "multiplier force decomposition and the sampled TD identity. " + reward_goal)
+        if spec.solver == "TD" and spec.objective == "J":
+            force = "step02_stochastic_force_scaling"
+            coupling = "step02_force_and_coupling_scaling"
+            steps[1] = replace(
+                steps[1], required_wls_assertions=td.required_wls_assertions + (force,),
+                wls_assertion_specs={
+                    **steps[1].wls_assertion_specs, force: td.wls_assertion_specs[coupling],
+                    coupling: (
+                        "Compare two 2x2 matrices with rows target and behavior, columns parameter "
+                        "coordinate and bias. Use independent symbols oldPi,oldMu,oldBiasPi,oldBiasMu,"
+                        "etapi,etamu,lambdaD,Bbatch,Mdim,sumFpi. Form the first matrix by averaging "
+                        "the sample updates and the second with the synchronous tracking matrix. "
+                        "sumFpi is the unscaled actor force sum. The bias has no stochastic force. "
+                        "AssertZero on the difference of the matrices, keeping the four residuals separate."
+                    ),
+                })
+    def bind(step, claim):
+        contract = steps[step-1]
+        steps[step-1] = replace(contract,
+            lean_proof_goal_spec=contract.lean_proof_goal_spec + " " + claim,
+            coq_proof_goal_spec=contract.coq_proof_goal_spec + " " + claim)
+
+    bind(1, "The public theorem must contain the active FGF_Z normalization and one-step kernel "
+            "mass conservation. State the normalized expectation premise explicitly. Distinguish "
+            "the source factor from the path measure. Derive the tracking Gaussian ratio from "
+            "rho_from_densities or the two Gaussian PDFs in the public equality. The compact "
+            "and expanded exponential forms are both acceptable.")
+    bind(3, "Set the foundation reward vector, constant gap and random behavior force to zero. "
+            "In the public theorem include the sampled scalar sampleReward. Derive the additive "
+            "terms from the actual constraints: -Delhat*sampleReward, -tauhat*(bMu-bPi), "
+            "-etaPi*lambda*<piHat,mu-pi>, -etaMu*<muHat,pi-mu>. Prove the split by expansion "
+            "for each projected component as well as the multi-iteration Fourier identity. Keep "
+            "terminal sources separate. For a real exponential source set the phase source to zero. "
+            "Include the trace contribution when active.")
+    for step in (4, 5, 6):
+        bind(step, "Specialize any feature-linear reward vector w_R to the zero vector. The sampled "
+                   "reward is already in the action term independent of these auxiliary fields.")
+    projection = (
+        "Prove the Gram projection in the public theorem for every active sector. For a table Z, "
+        "scale r=1/sqrt(width), offset b and charge vector c, substitute x_j = r * sumN S "
+        "(fun u => Z u j * c u). Show b + r * sumN width (fun j => Z s j * x_j) = "
+        "b + sumN S (fun u => gram_from_Phi width (r*r) Z s u * c u) by sumN_comm. "
+        "Use Phi with zero offset for the critic and the shared Psi for both policies with "
+        "their pre-update offsets bPi and bMu. "
+        + ("Include the learned eta projection using Psi with offset one. " if spec.has_learned_eta else "")
+        + "No inverse or rank assumption is needed. Include both finite differences of the "
+        "Step06 action, separately varying the three coordinates and their conjugates. "
+        "The vanishing collective term follows from vanishing pure response averages and "
+        "the two complementary time supports. State the response assumptions explicitly. "
+        + ("The eq16 collective and trajectory identities are the equal-time special case. "
+           "Do not apply a zero-U substitution across all times." if gaussian else "")
+    )
+    bind(7, projection)
+    steps[6] = replace(
+        steps[6],
+        structural_obligations=steps[6].structural_obligations + (
+            "Distinguish the constraints on a single path from the saddle averages H*=<h>, "
+            "U*=<u>, BQ*=<sum Cbb>, B Lambda_H*=<sum Caa>, B Lambda_U*=<sum Cba>, "
+            "Lambda_Q*=<D>. Carry over the Step05 and Step06 width convention. "
+            "Use the coefficients accumulated from the original zero-initialized updates.",
+        ),
+    )
+    hst = steps[7]
+    steps[7] = replace(hst, structural_obligations=hst.structural_obligations + (
+        "The Gaussian HST concerns the auxiliary fields before reweighting by transitions. "
+        "Keep the conditional state, sampled reward and shared action in the force. "
+        "Do not assign an unconditional Gaussian law to a nonlinear reward. "
+        "Propagate the old pi/mu pair synchronously. Zero stochastic behavior force means "
+        "no direct behavior noise, while its tracked state still has cross covariance. "
+        "Use a square-root factor for a singular positive semidefinite covariance.",
+    ))
+    bind(8, "Separate any nonsingular completion of squares from the possibly degenerate "
+            "covariance factorization. Omit vacuous side conjuncts from the public theorem.")
+    if gaussian:
+        response = (
+            "For arbitrary dimension and symmetric P=N*Cov(X), set C=Cov(X,G), W=Cov(G), "
+            "T=I+A=L+J with J the response of E[G]. With D=N*C-P*J^T and "
+            "Sigma=N*W-J*P*J^T+L*D+D^T*L^T, prove entrywise "
+            "L*P*L^T+N*(L*C+C^T*L^T+W)=T*P*T^T+Sigma. "
+            "Allow equivalent names and expanded expressions. Derive the residual from C,W,P,J "
+            "without defining it by subtraction from the desired result."
+        )
+        response += (
+            " Differentiate the sampled path law as well as the force. Separate the path "
+            "score product rule from the regularity needed to exchange integration and "
+            "differentiation. Differentiate the stationary equation and its mass condition "
+            "where q_mu enters. Keep the old policy pair synchronous."
+        )
+        if spec.sampling == "I":
+            response += (
+                " Given X, let u=E[g|X] and Q=E[gg^T|X]. In both main theorems and WLS, "
+                "derive the off-diagonal moment u_i*u_k from two independent draws, "
+                "then Q_ik/B+(1-1/B)*u_i*u_k. Average over X before subtracting "
+                "E[u_i]*E[u_k]. A free scalar pair does not establish conditional independence."
+            )
+        steps[9] = replace(steps[9], structural_obligations=steps[9].structural_obligations + (response,))
+        bind(10, "Include the centered covariance of the actual OLD-pair update in the main theorem. "
+                 "Use etaPi and etaMu or equivalent tracking coefficients. Write a=(1-etaPi*lambda)*x+etaPi*lambda*y, "
+                 "b=etaMu*x+(1-etaMu)*y for centered pi and mu components. For centered g,h "
+                 "prove the product identity (a+g)*(b+h)=a*b+a*h+g*b+g*h in expanded coordinates, "
+                 "specializing h=0 for tracking. Apply the batch identity with initial value L X, "
+                 "and both cross terms. Do not assume any decorrelation in the full update. "
+                 "Include the following matrix identity in the public theorem. " + response)
+    else:
+        bind(9, "For the canonical widths 4/5 and 1 use only nonnegative normalized weights, "
+                "arbitrary xi_q and |tau_q|<=Btau. Derive the bound for the actual density ratio "
+                "(5/4)*exp(xi_q^2/2-(25/32)*(xi_q+tau_q)^2) under sumN Q wq. The upper bound "
+                "is (5/4)*exp((25/18)*Btau^2). Never assume the conclusion, a slack sum, "
+                "a pointwise ratio bound or a free majorant. Derive each inequality before summing.")
+        bind(11, "Bind each critic norm explicitly to sqrt(c_w^T K_phi c_w) in the theorem. "
+                 "Use the actual normalized weights at the propagated nodes in the covariance. "
+                 "Distinguish the count Q from R.")
+    return steps
 
 
 # =============================================================================
@@ -848,11 +1163,13 @@ theorem eq25_wick_2d_gaussian_moments_1_to_4 {Omega : Type*} (B2 : BiStdNormal O
             structural_obligations=(
                 "State `h = 2\\sigma_\\mu^2 - \\sigma_\\pi^2 > 0`, `v_{\\mathrm{crit}} = h/2`, `\\E_\\xi[\\rho\\mid\\tau]=1`, and `\\E_\\xi[\\rho^2\\mid\\tau] = \\frac{\\sigma_\\mu^2}{\\sigma_\\pi\\sqrt{h}}\\exp(\\tau^2/h)`.",
                 "Write the tilted covariance denominators `h - 2C_{\\tau\\tau}` and degree-4 bivariate Wick identity `\\E_{\\tilde{\\mathcal{N}}}[\\Delta^2\\tau^2]`.",
+                r"Use v_s = Var(m_\pi(s) - m_\mu(s)) = C_{\pi\pi} + C_{\mu\mu} - 2C_{\pi\mu} "
+                r"within each Gaussian component. Convert any sqrt(N)-scaled covariance back to field variance first.",
             ),
             required_wls_assertions=("step09_p1_importance_mean", "step09_p2_importance_second_moment", "step09_wick_2d_deg4"),
             wls_assertion_specs={
                 "step09_p1_importance_mean": "Verify `p=1` exponent completion of squares `-xi^2/2 + (-((tau + sigmu*xi)^2)/(2*sigpi^2) + xi^2/2) == -(1/2)*((sigmu/sigpi)*(xi + tau/sigmu))^2`.",
-                "step09_p2_importance_second_moment": "Verify `p=2` exponent completion of squares with `h = 2*sigmu^2 - sigpi^2`: `-xi^2/2 + 2*(-((tau + sigmu*xi)^2)/(2*sigpi^2) + xi^2/2)` equals `-(h/(2*sigpi^2))*(xi + (2*sigmu/h)*tau)^2 + tau^2/h` (use `/. {sigpi^2 -> 2*sigmu^2 - h}`).",
+                "step09_p2_importance_second_moment": "Verify `p=2` exponent completion of squares with `h = 2*sigmu^2 - sigpi^2`: `-xi^2/2 + 2*(-((tau + sigmu*xi)^2)/(2*sigpi^2) + xi^2/2)` equals `-(h/(2*sigpi^2))*(xi + (2*sigmu/h)*tau)^2 + tau^2/h` (substitute the symbol `/. {h -> 2*sigmu^2 - sigpi^2}` before Simplify).",
                 "step09_wick_2d_deg4": "Evaluate `WickExpectation2D[Delta^2*tau^2, Delta, tau, mD, mt, Cdd, Cdt, Ctt]` and assert equality with `(mD^2 + Cdd)*(mt^2 + Ctt) + 4*mD*mt*Cdt + 2*Cdt^2`.",
             },
             required_lean_theorem=f"{clow}_step09_tilted_gaussian_and_wick_moments",
@@ -898,7 +1215,21 @@ theorem eq25_wick_2d_gaussian_moments_1_to_4 {Omega : Type*} (B2 : BiStdNormal O
         )
 
     # ---- Step 10 Additional Final-Step Obligations ----
-    step10_extra: List[str] = []
+    step10_extra: List[str] = [
+        r"Use X_{n+1}=L X_n+G_n where L is the synchronous deterministic map (identity on uncoupled blocks), "
+        r"G_n=B^{-1}\sum_b g_b includes step sizes once and excludes the deterministic coupling. "
+        r"With V=Cov(X), C_{XG}=Cov(X,G), C_{GG}=Cov(G), derive "
+        r"V'=LVL^\top+LC_{XG}+C_{XG}^\top L^\top+C_{GG}, P'=NV'. "
+        r"Center G by E[G] alone. If A_n denotes the Jacobian of the full increment, "
+        r"I+A_n=L+\partial E[G]/\partial\bar X. Include the identity exactly once. "
+        r"For the equivalent response form define the residual from these same moments, retaining cross terms.",
+        (r"For conditionally iid samples let b(X)=E[g|X], Q_1=E[gg^\top]. "
+         r"E[G]=E[b], C_{GG}=(Q_1-E[b]E[b]^\top)/B+(1-1/B)Cov(b(X)). "
+         r"The linear-response simplification of Cov(b) is a special case."
+         if spec.sampling == "I" else
+         r"Compute the ordered-path batch covariance C_{GG}=B^{-2}\sum_{b,c}Cov(g_b,g_c) including both off-diagonal orders. "
+         r"Keep the conditional state/phase masses and parameter cross moments. The iid reduction is a separate algebraic identity."),
+    ]
     if spec.sampling == "T":
         step10_extra.append(
             "SAMPLING `T` RESET OBLIGATION: Explicitly write the outer-step episodic start-distribution reset "
@@ -911,9 +1242,15 @@ theorem eq25_wick_2d_gaussian_moments_1_to_4 {Omega : Type*} (B2 : BiStdNormal O
             "with `d_{\\pi_n,\\gamma}^\\top = (1-\\gamma)p_0^\\top(I - \\gamma P_{\\pi_n})^{-1}` AND its Stein linear-response "
             "resolvent derivative `\\frac{\\partial f_n^*}{\\partial m_{\\pi,n}}` inside the Jacobian matrix `A_n`!"
         )
+        if spec.has_tracked_beta and spec.objective == "J":
+            step10_extra.append(
+                r"Differentiate the denominator at fixed target field: "
+                r"\partial_{m_\mu} f^*=-\operatorname{diag}(f^*/q_\mu)\partial_{m_\mu}q_\mu. "
+                r"Use the current pre-batch behavior field, retaining both policy cross blocks."
+            )
     if spec.behavior in ("B", "T", "D"):
         beh_field_var = "m_{\\pi,n}" if spec.behavior == "B" else "m_{\\mu,n}"
-        kernel_policy = r"\mu" if spec.behavior == "D" else r"\pi"
+        kernel_policy = r"\mu" if spec.behavior in ("T", "D") else r"\pi"
         beh_kern_deriv = (
             "\\frac{\\partial P_{\\mu_n}}{\\partial m_{\\pi,n}} = (1-\\varepsilon)\\frac{\\partial P_{\\pi_n}}{\\partial m_{\\pi,n}}"
             if spec.behavior == "B"
@@ -1034,16 +1371,16 @@ def force_pi (sig_pi rho Delta R_act : ℝ) : ℝ := rho * Delta * R_act / (sig_
             slot_key="SLOT_STEP_04",
             title=f"Step 4: High-Dimensional Quenched Feature Gaussian Average & Bilinear Action S_GA ({cid})",
             math_objective=(
-                "Average over the quenched random feature matrices (\\Phi, \\Psi) in the high-dimensional thermodynamic limit "
-                "N, M -> \\infty using Gaussian characteristic functional integration E[exp(i J^T g)] = exp(-1/2 J^T K J), "
-                "obtaining the limiting Gram kernel K^*(s,s') = 1 + x_s x_{s'} + \\delta_{s,s'} and the exact bilinear post-averaged action \\mathcal{S}_{\\mathrm{GA}}."
+                "Use the effective Gaussian field law for the high-dimensional feature currents. "
+                "Derive the bilinear action from E[exp(i J^T g)] = exp(-1/2 J^T K J)."
             ),
             structural_obligations=(
-                "State both the limiting Gram kernel `K^*(s,s') = 1 + x_s x_{s'} + \\delta_{s,s'}` and the quadratic bilinear action `\\mathcal{S}_{\\mathrm{GA}}` across all active feature currents from Step 3.",
+                _FEATURE_GRAM,
+                r"State the quadratic action \mathcal{S}_{\mathrm{GA}} across all active feature currents from Step 3.",
             ) + extra_oblig,
             required_wls_assertions=("step04_gaussian_fourier_mgf", "step04_bilinear_current_expansion"),
             wls_assertion_specs={
-                "step04_gaussian_fourier_mgf": "Evaluate `Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}]` with `DeclarePositive[\"Kvar\"]` and assert it equals `Exp[(1/2)*Kvar*Jcurr^2]`.",
+                "step04_gaussian_fourier_mgf": "DeclarePositive[\"Kvar\"]; evaluate Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) + I*Jcurr*g], {g, -Infinity, Infinity}] and verify Exp[-Kvar*Jcurr^2/2].",
                 "step04_bilinear_current_expansion": "Write `Scompact` as `-(1/2)` times the quadratic Gram form of `J1, J2, J3` (plus `J4` if learned) and write out the explicit polynomial sum `Sexplicit` (NEVER `Expand[Scompact]`!) and assert `Simplify[Scompact - Sexplicit] == 0`.",
             },
             required_lean_theorem=f"{clow}_step04_gaussian_bilinear_expansion",
@@ -1060,7 +1397,7 @@ theorem eq10_post_feature_average_36_term_expansion (N M : ℕ) (KB : KernelBloc
   S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
   S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
 """,
-            lean_proof_goal_spec=f"Prove `theorem {clow}_step04_gaussian_bilinear_expansion` in `namespace {cid}Cert` establishing the Gaussian quadratic factor identity (`eq08`) and exact 36-term bilinear expansion (`eq10`).",
+            lean_proof_goal_spec=f"Prove {clow}_step04_gaussian_bilinear_expansion in namespace {cid}Cert. " + _FEATURE_PROOF,
             required_coq_theorem=f"{clow}_step04_gaussian_bilinear_expansion",
             coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER + """(* Additional import: From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
    Record KernelBlocks := mkKB { mat_pp : Mat; mat_pp' : Mat; mat_p'p' : Mat; mat_ppsi : Mat; mat_p'psi : Mat; mat_ss : Mat }.
@@ -1073,7 +1410,7 @@ theorem eq10_post_feature_average_36_term_expansion (N M : ℕ) (KB : KernelBloc
        S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
        S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat. *)
 """,
-            coq_proof_goal_spec=f"Prove `Theorem {clow}_step04_gaussian_bilinear_expansion` certifying the Gaussian feature-average quadratic identity and bilinear expansion.",
+            coq_proof_goal_spec=f"Prove {clow}_step04_gaussian_bilinear_expansion. " + _FEATURE_PROOF,
         ),
         StepContract(
             step_index=5,
@@ -1082,12 +1419,13 @@ theorem eq10_post_feature_average_36_term_expansion (N M : ℕ) (KB : KernelBloc
             title=f"Step 5: Multi-Sector Collective DMFT Order Parameters (H, U, Q) & Quadratic Multiplier Scaling ({cid})",
             math_objective=(
                 f"Group all post-feature-averaged bilinear terms from Step 4 into collective macroscopic order parameters: "
-                f"local-field covariances H_{{uv,n}}, cross-response fields U_{{a,u,n}}, and force second-moment order parameters "
-                f"Q_{{ac,n}} across all active sectors a,c \\in \\{{{sec_str}\\}}, explicitly exhibiting quadratic multiplier scaling "
+                f"path overlaps H, responses U and kernel-weighted Q across the active sectors "
+                f"\\{{{sec_str}\\}}, explicitly exhibiting quadratic multiplier scaling "
                 f"(k_c = {kc_s}, k_a = {ka_s} -> k_c^2, k_c k_a, k_a^2)."
             ),
             structural_obligations=(
-                "Define `H_{uv,n}`, `U_{a,u,n}`, and `Q_{ac,n}` explicitly.",
+                _FORCE_MOMENTS,
+                r"Define H_{ij}, U_{ai}, Q^{path}_{ac} and the same-sample force product Q^{(1)}_{ac,n} explicitly.",
                 f"Span ALL active sectors `a, c \\in \\{{{sec_str}\\}}` in `Q_{{ac,n}}` and explicitly show quadratic multiplier scaling `(k_c)^2`, `k_c k_a`, `(k_a)^2`!",
             ) + extra_oblig,
             required_wls_assertions=("step05_op_grouping_identity", "step05_quadratic_multiplier_Q_blocks"),
@@ -1125,11 +1463,7 @@ theorem eq38_learned_4sector_coupled_second_moment_expansion
   (h_w * h_eta = (eta_w * eta_f) * (kc_v * rho * delta * (i_sp - f_sp) + gamma * kc_v * (rho ^ 2) * delta * f_s)) ∧
   (h_pi * h_eta = (eta_pi * eta_f / sig_pi2) * (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma * ka_v * (rho ^ 2) * delta * R_act * f_s))
 """,
-            lean_proof_goal_spec=(
-                f"Prove `theorem {clow}_step05_grouped_order_parameters` in `namespace {cid}Cert` combining `eq11_S_GA_grouped_by_order_parameters`, "
-                "explicit batch-`sumN` quadratic multiplier scaling (`sumN B (fun b => (kc b * Gw b)^2) = sumN B (fun b => kc b ^ 2 * Gw b ^ 2)` and `sumN B (fun b => (ka b * Gpi b)^2) = sumN B (fun b => ka b ^ 2 * Gpi b ^ 2)`), "
-                + ("and `eq38_learned_4sector_coupled_second_moment_expansion`." if spec.has_learned_eta else "and cross-multiplier factorization.")
-            ),
+            lean_proof_goal_spec=f"Prove {clow}_step05_grouped_order_parameters in namespace {cid}Cert. " + _force_proof(spec),
             required_coq_theorem=f"{clow}_step05_grouped_order_parameters",
             coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER + """(* Imports:
    From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
@@ -1150,89 +1484,9 @@ theorem eq38_learned_4sector_coupled_second_moment_expansion
      (h_w * h_eta = (eta_w * eta_f) * (kc_v * rho * delta * (i_sp - f_sp) + gamma * kc_v * (rho^2) * delta * f_s)) /\\
      (h_pi * h_eta = (eta_pi * eta_f / sig_pi2) * (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma * ka_v * (rho^2) * delta * R_act * f_s)). *)
 """,
-            coq_proof_goal_spec=(
-                f"Prove `Theorem {clow}_step05_grouped_order_parameters` combining `eq11_S_GA_grouped_by_order_parameters`, "
-                "batch `sumN` quadratic `(kc^2, kc*ka, ka^2)` scaling, "
-                + ("and `eq38_learned_4sector_coupled_second_moment_expansion`." if spec.has_learned_eta else "over `V0001DMFT` operators.")
-            ),
+            coq_proof_goal_spec=f"Prove {clow}_step05_grouped_order_parameters. " + _force_proof(spec),
         ),
-        StepContract(
-            step_index=6,
-            step_code="Step06",
-            slot_key="SLOT_STEP_06",
-            title=f"Step 6: Conjugate Lagrange Multipliers & Three-Part Macroscopic Action Split ({cid})",
-            math_objective=(
-                "Enforce all collective order parameters \\mathcal{O} = (H, U, Q) via conjugate Lagrange multipliers "
-                "\\Lambda = (\\Lambda_H, \\Lambda_U, \\Lambda_Q) and prove exact Lagrange cancellation so "
-                "\\mathcal{S}_{\\mathrm{macro}} = \\mathcal{S}_{\\mathrm{pair}}[\\mathcal{O},\\Lambda] + \\mathcal{S}_{\\mathrm{AC}}[X,\\hat{X};\\mathcal{O},\\Lambda] "
-                "+ \\sum_{b=1}^B \\mathcal{S}_{\\mathrm{traj},b} \\equiv \\sum_{b=1}^B \\mathcal{S}_{\\mathrm{GA},b}."
-            ),
-            structural_obligations=(
-                "Write out `\\mathcal{S}_{\\mathrm{pair}}`, `\\mathcal{S}_{\\mathrm{AC}}`, and `\\mathcal{S}_{\\mathrm{traj},b}` explicitly with `\\Lambda`.",
-                "Demonstrate exact identity `\\mathcal{S}_{\\mathrm{pair}} + \\mathcal{S}_{\\mathrm{AC}} + \\sum_{b=1}^B \\mathcal{S}_{\\mathrm{traj},b} = \\sum_{b=1}^B \\mathcal{S}_{\\mathrm{GA},b}`.",
-            ),
-            required_wls_assertions=("step06_macro_three_part_cancellation",),
-            wls_assertion_specs={
-                "step06_macro_three_part_cancellation": "Define `Spair`, `SAC`, `StrajSum`, and `SGAsum` across all active sectors with `cw = kw/Sqrt[Bbatch], cpi = kpi/Sqrt[Bbatch]` (+ `ceta = keta/Sqrt[Bbatch]` if learned, + `cy = ky/Sqrt[Bbatch]` if G2/TC) and assert `Simplify[(Spair + SAC + StrajSum) - SGAsum] == 0`.",
-            },
-            required_lean_theorem=f"{clow}_step06_macro_action_three_part_split",
-            lean_foundation_api_header=LEAN_FOUNDATIONS_COMMON_HEADER + """structure CollectiveOP where (H_DD H_Dtau H_tautau U_wD U_wtau U_piD U_pitau U_muD U_mutau Q_ww Q_pipi Q_mumu Q_wpi Q_wmu Q_pimu : ℝ)
-structure ConjugateOP where (LH_DD LH_Dtau LH_tautau LU_wD LU_wtau LU_piD LU_pitau LU_muD LU_mutau LQ_ww LQ_pipi LQ_mumu LQ_wpi LQ_wmu LQ_pimu : ℝ)
-def S_collective_pair (B_real : ℝ) (OP : CollectiveOP) (L : ConjugateOP) : ℝ
-def S_AC_exponent (N M : ℕ) (KB : KernelBlocks) (B_real inv_sN inv_sM gamma kw kpi kmu : ℝ) (w_R : Vec) (X Xhat : Param3) (OP : CollectiveOP) (L : ConjugateOP) : ℝ
-def S_traj_single_exponent (cw cpi cmu yD ytau Fw Fpi Fmu : ℝ) (OP : CollectiveOP) (L : ConjugateOP) : ℝ
-theorem eq12_macro_action_three_part_split (N M B : ℕ) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : ℝ) (w_R : Vec) (X Xhat : Param3)
-  (yD ytau Fw Fpi Fmu : ℕ → ℝ) (OP : CollectiveOP) (L : ConjugateOP) (hB : 0 < B) :
-  let B_r := (B : ℝ); let cw := kw / Real.sqrt B_r; let cpi := kpi / Real.sqrt B_r; let cmu := kmu / Real.sqrt B_r
-  OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w →
-  OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu →
-  OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu →
-  OP.U_wD = r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w →
-  OP.U_wtau = r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu →
-  OP.U_piD = r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi →
-  OP.U_pitau = r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi →
-  OP.U_muD = r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu →
-  OP.U_mutau = r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu →
-  B_r * OP.Q_ww = sumN B (fun b => Fw b * Fw b) →
-  B_r * OP.Q_pipi = sumN B (fun b => Fpi b * Fpi b) →
-  B_r * OP.Q_mumu = sumN B (fun b => Fmu b * Fmu b) →
-  B_r * OP.Q_wpi = sumN B (fun b => Fw b * Fpi b) →
-  B_r * OP.Q_wmu = sumN B (fun b => Fw b * Fmu b) →
-  B_r * OP.Q_pimu = sumN B (fun b => Fpi b * Fmu b) →
-  S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
-  sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
-  sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat)
-""",
-            lean_proof_goal_spec=f"Prove `theorem {clow}_step06_macro_action_three_part_split` in `namespace {cid}Cert` proving exact 3-part macroscopic action decomposition (`eq12_macro_action_three_part_split`).",
-            required_coq_theorem=f"{clow}_step06_macro_action_three_part_split",
-            coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER + """(* In V0001DMFT.Step04_06_GaussFeature_OP_MacroAction:
-   Record CollectiveOP := mkOP { H_DD : R; H_Dtau : R; H_tautau : R; U_wD : R; U_wtau : R; U_piD : R; U_pitau : R; U_muD : R; U_mutau : R; Q_ww : R; Q_pipi : R; Q_mumu : R; Q_wpi : R; Q_wmu : R; Q_pimu : R }.
-   Record ConjugateOP := mkConj { LH_DD : R; LH_Dtau : R; LH_tautau : R; LU_wD : R; LU_wtau : R; LU_piD : R; LU_pitau : R; LU_muD : R; LU_mutau : R; LQ_ww : R; LQ_pipi : R; LQ_mumu : R; LQ_wpi : R; LQ_wmu : R; LQ_pimu : R }.
-   Theorem eq12_macro_action_three_part_split (N M B : nat) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : R)
-     (w_R : Vec) (X Xhat : Param3) (yD ytau Fw Fpi Fmu : nat -> R) (OP : CollectiveOP) (L : ConjugateOP) :
-     (0 < B)%nat ->
-     let B_r := INR B in let cw := kw / sqrt B_r in let cpi := kpi / sqrt B_r in let cmu := kmu / sqrt B_r in
-     H_DD OP = h_DD N KB (inv_sN^2) gamma w_R (p_w X) ->
-     H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
-     H_tautau OP = h_tautau M KB (inv_sM^2) (p_pi X) (p_mu X) ->
-     U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
-     U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
-     U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
-     U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
-     U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
-     U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
-     B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
-     B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
-     B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
-     B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
-     B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
-     B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
-     S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
-     sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
-     sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat). *)
-""",
-            coq_proof_goal_spec=f"Prove `Theorem {clow}_step06_macro_action_three_part_split` certifying the 3-part Lagrange-multiplier macroscopic action split (`eq12_macro_action_three_part_split`).",
-        ),
+        _path_action_contract(spec),
         StepContract(
             step_index=7,
             step_code="Step07",
@@ -1241,14 +1495,14 @@ theorem eq12_macro_action_three_part_split (N M B : ℕ) (KB : KernelBlocks) (in
             math_objective=(
                 f"Apply variational stationarity \\delta\\mathcal{{S}}_{{\\mathrm{{macro}}}}/\\delta\\Lambda = 0 and "
                 f"\\delta\\mathcal{{S}}_{{\\mathrm{{macro}}}}/\\delta\\mathcal{{O}} = 0 together with MSRJD causal unit normalization Z[0] = 1 "
-                f"to prove U_{{a,u,n}}^* = 0, \\Lambda_{{H,n}}^* = 0, \\Lambda_{{Q,n}}^* = 0, and \\mathcal{{S}}_{{\\mathrm{{pair}}}}^* = 0, "
-                f"projecting all {n_mov} movable parameter sectors ({mov_str}) losslessly onto S-dimensional charge coordinates c_{{a,n}} \\in \\mathbb{{R}}^S."
+                f"to prove the equal-time U_{{a,u,n}}^* = 0, \\Lambda_{{H,n}}^* = 0, \\Lambda_{{Q,n}}^* = 0, and \\mathcal{{S}}_{{\\mathrm{{pair}}}}^* = 0, "
+                f"using S coefficients c_{{a,n}} \\in \\mathbb{{R}}^S per movable sector ({mov_str}) modulo its Gram nullspace."
             ),
             structural_obligations=(
-                "Prove `U_{a,u,n}^* = 0`, `\\Lambda_{H,n}^* = 0`, `\\Lambda_{Q,n}^* = 0`, and `\\mathcal{S}_{\\mathrm{pair}}^* = 0`.",
-                f"State the lossless kernel-span charge projection (`V_{{w,n}} = K_\\phi c_{{w,n}}`, `{_policy_charge_projection(spec)}`"
+                "Prove `U_{a,u,n}^* = 0` at equal times, `\\Lambda_{H,n}^* = 0`, `\\Lambda_{Q,n}^* = 0`, and `\\mathcal{S}_{\\mathrm{pair}}^* = 0`.",
+                f"State the forward kernel-span charge projection (`V_{{w,n}} = K_\\phi c_{{w,n}}`, `{_policy_charge_projection(spec)}`"
                 + (", `f_{\\eta,n} = 1 + K_\\psi c_{\\eta,n}`" if spec.has_learned_eta else "")
-                + f") spanning `{n_mov}S` movable charge coordinates.",
+                + f") using `{n_mov}S` ambient coefficient entries.",
             ),
             required_wls_assertions=("step07_variational_gateaux_diff", "step07_causal_kernel_span_projection"),
             wls_assertion_specs={
@@ -1304,14 +1558,24 @@ theorem eq16_causal_saddle_traj_and_susceptibility_reduction (N M : ℕ) (KB : K
             slot_key="SLOT_STEP_08",
             title=f"Step 8: Dual Hubbard-Stratonovich Transformations & Multi-Sector Effective Langevin Dynamics ({cid})",
             math_objective=(
-                f"Perform dual Hubbard-Stratonovich completions of squares on (1) the trajectory local-field quadratic action "
-                f"to obtain (\\Delta_{{n,b}}, \\tau_{{n,b}}) \\sim \\mathcal{{N}}(\\mu_n, C_n), and "
-                f"(2) the multi-sector conjugate quadratic form \\hat{{X}}_n^\\top D_n^{{\\mathrm{{HST}}}} \\hat{{X}}_n across active sectors ({sec_str}), "
-                f"integrating out \\hat{{X}}_n to obtain X_{{n+1}} = X_n + \\bar{{b}}_n(X_n) + \\zeta_n^{{\\mathrm{{HST}}}}."
+                r"Use the local Gaussian field law BEFORE weighting by the joint transition kernel. "
+                r"For a fixed test edge (s,a,s') the TD error and policy gap are affine functions "
+                r"of the Gaussian parameter fields with the sampled reward as a shift. "
+                r"Complete the square in the two-dimensional Fourier block, then in the centered "
+                r"batch-force characteristic function. Keep the original path law in all averages."
             ),
             structural_obligations=(
-                "Write both the conditional Gaussian local-field distribution `\\mathcal{N}(\\mu_n, C_n)` and the multi-sector Langevin equation with `\\zeta_n^{\\mathrm{HST}} \\sim \\mathcal{N}(0, D_n^{\\mathrm{HST}})`.",
-                f"Specify `(D_n^{{\\mathrm{{HST}}}})_{{ac}} = \\kappa_a\\kappa_c Q_{{ac,n}}^* K_{{ac}}` across active sectors `a,c \\in \\{{{sec_str}\\}}`.",
+                r"At fixed test arguments give the affine map and its pushforward "
+                r"\mathcal{N}(\mu_n,C_n). A singular covariance is allowed (e.g. n=0). "
+                r"Use the inverse only on a nonsingular Gaussian block. "
+                r"The Gaussian base measure at fixed arguments is not a posterior given a realized path.",
+                r"Use X'=LX+G. Conditional on the pre-batch variables, "
+                r"D_n^{\mathrm{HST}}=\operatorname{Cov}(G\mid X,\text{initial state}) "
+                r"with G centered on its conditional mean. Use identical conditioning for mean and covariance. "
+                r"Use the corresponding phase or state mixture when present. Under the Gaussian closure "
+                r"give the centered Langevin representation with noise \zeta_n^{\mathrm{HST}}. "
+                r"The response fields enter a Fourier phase, not an extra deterministic constraint. "
+                r"Include all batch index pairs and give zero noise in deterministic tracking blocks.",
             ),
             required_wls_assertions=("step08_2x2_hst_completion", "step08_langevin_phase_grouping"),
             wls_assertion_specs={
@@ -1321,7 +1585,11 @@ theorem eq16_causal_saddle_traj_and_susceptibility_reduction (N M : ℕ) (KB : K
             required_lean_theorem=f"{clow}_step08_dual_hst_and_langevin_grouping",
             lean_foundation_api_header=LEAN_FOUNDATIONS_COMMON_HEADER + """theorem eq17_traj_2d_fourier_hst_completion_of_squares (Hdd Hdt Htt uD utau yD ytau : ℝ) (hdet : Hdd * Htt - Hdt ^ 2 ≠ 0) :
   let detH := Hdd * Htt - Hdt ^ 2; let aD := (Htt * uD - Hdt * utau) / detH; let atau := (-Hdt * uD + Hdd * utau) / detH
-  (detH > 0 → True) ∧ (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau = yD * uD + ytau * utau) ∧
+  (-(1 / 2) * ((Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)
+                 - (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2))
+     - (1 / 2) * (uD * aD + utau * atau) =
+     -(1 / 2) * (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)) ∧
+  (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau = yD * uD + ytau * utau) ∧
   (-(1 / 2) * (uD * aD + utau * atau) = -(1 / (2 * detH)) * (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2))
 """ + hst_lean_h,
             lean_proof_goal_spec=f"Prove `theorem {clow}_step08_dual_hst_and_langevin_grouping` in `namespace {cid}Cert` combining 2D HST quadratic inversion (`eq17`) and {hst_goal_tag}.",
@@ -1349,12 +1617,14 @@ theorem eq16_causal_saddle_traj_and_susceptibility_reduction (N M : ℕ) (KB : K
                 "(I) Closed Macroscopic Dynamical Evolution Equation for \\bar{X}_{n+1}^{\\mathrm{macro}} (and macroscopic field \\bar{m}_{n+1}^{\\mathrm{macro}} / charge mean \\bar{c}_{n+1}^{\\mathrm{macro}}), and "
                 "(II) Microscopic Noise Covariance Matrix Evolution Equation for P_n = \\Cov(\\sqrt{N}(X_n - \\bar{X}_n)): "
                 "P_{n+1}^{\\mathrm{macro}} = A_{\\mathrm{dyn},n} P_n^{\\mathrm{macro}} A_{\\mathrm{dyn},n}^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}} "
-                "(with A_{\\mathrm{dyn},n} = I + A_n and \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}} = \\frac{1}{B}(Q_n^{(1)} - \\bar{b}_n\\bar{b}_n^\\top - A_n P_n^{\\mathrm{macro}} A_n^\\top)), "
+                "(with A_{\\mathrm{dyn},n} = I + A_n and the sampling-specific residual derived from the full batch covariance), "
                 "explicitly listing sector blocks, two-phase / state-conditional total-covariance assembly, and Gram-Frobenius trace isometry."
             ),
             structural_obligations=(
                 "EXPLICIT DUAL CORE EQUATION #1: Label `\\textbf{(I) Closed Macroscopic Dynamical Evolution Equation:}` and give `\\bar{X}_{n+1}^{\\mathrm{macro}} = \\bar{X}_n^{\\mathrm{macro}} + \\bar{b}_n(\\bar{m}_n^{\\mathrm{macro}}, C_n^{\\mathrm{macro}})` (alongside `\\bar{m}_{n+1}^{\\mathrm{macro}}` / `\\bar{c}_{n+1}^{\\mathrm{macro}}`).",
-                "EXPLICIT DUAL CORE EQUATION #2: Label `\\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}` for `P_n = \\Cov(\\sqrt{N}(X_n - \\bar{X}_n))` and write `P_{n+1}^{\\mathrm{macro}} = (I + A_n) P_n^{\\mathrm{macro}} (I + A_n)^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}` with `\\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}} = \\frac{1}{B}(Q_n^{(1)} - \\bar{b}_n\\bar{b}_n^\\top - A_n P_n^{\\mathrm{macro}} A_n^\\top)`, explicitly specifying active sector blocks of `A_n` and `\\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}`!",
+                r"Label \textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:} for P_n=\operatorname{Cov}(\sqrt{N}(X_n-\bar{X}_n)). "
+                r"Write P_{n+1}^{\mathrm{macro}}=(I+A_n)P_n^{\mathrm{macro}}(I+A_n)^\top+\Sigma_{n,\mathrm{step}}^{\mathrm{macro}} "
+                r"and specify the active blocks of A_n and \Sigma_{n,\mathrm{step}}^{\mathrm{macro}}.",
                 "Assemble V_{c,n} by total covariance over all S states and any phase, with weights p_{\\sigma,n}(s), means \\mu_{\\sigma,n}(s) and covariances W_{\\sigma,n}(s). Use V_{ab,n}=N[V_{c,n}]_{ab} in the multi-sector Gram-Frobenius trace isometry `\\|P_{ab,n}^{\\mathrm{macro}}\\|_F^2 = \\tr(K_a V_{ab,n} K_b V_{ab,n}^\\top)` across `a, b \\in \\{" + mov_str + "\\}`.",
             ) + tuple(step10_extra) + extra_oblig,
             required_wls_assertions=(
@@ -1370,6 +1640,32 @@ theorem eq16_causal_saddle_traj_and_susceptibility_reduction (N M : ℕ) (KB : K
                 "step10_online_B1_reduction": "Verify boundary limit `Bbatch -> 1`: assert `Simplify[(PnextForm2 /. {Bbatch -> 1}) - (Pmat + Dot[Pmat, Transpose[Amat]] + Dot[Amat, Pmat] + Q1mat - bbT)] == 0`.",
                 "step10_total_covariance_law": "Verify two-phase / state-conditional law of total covariance `p0*(W0 + (m0 - cbar)^2) + p1*(W1 + (m1 - cbar)^2) == p0*(W0 + m0^2) + p1*(W1 + m1^2) - cbar^2` under `p1 = 1 - p0` and `cbar = p0*m0 + p1*m1`.",
                 "step10_gram_frobenius_isometry": "Verify rectangular multi-sector Gram-Frobenius trace isometry `Pab = Dot[Transpose[PhiM], Vab, PsiM]; AssertZero[..., Simplify[Tr[Dot[Pab, Transpose[Pab]]] - Tr[Dot[Dot[PhiM, Transpose[PhiM]], Vab, Dot[PsiM, Transpose[PsiM]], Transpose[Vab]]]]]`.",
+                **({
+                    "step10_batch_B_noise_equivalence": (
+                        "Use the following WLS names and 2x2 policy block. " +
+                        ("Lmat={{1-pull,pull},{rate,1-rate}}, where pull denotes etaPi*lambda. "
+                         if spec.behavior == "D" else "Lmat={{1,0},{rate,1-rate}}. ") +
+                        "Keep the rates symbolic. Write Vmat, Ddiag and Doff as symmetric 2x2 matrices, "
+                        "each with three distinct free entries. Cxg is an unrestricted 2x2 cross covariance "
+                        "with four independent entries. All 13 covariance symbols are distinct. "
+                        "Ddiag averages diagonal covariances of g_b, Doff averages ordered distinct pairs. "
+                        "Set Dgg=(Ddiag+(Bbatch-1)*Doff)/Bbatch. Explicitly write Umat (2x4, rows of Lmat followed "
+                        "by rows of the identity) and joint (4x4 with blocks Vmat, Cxg, Transpose[Cxg], Dgg) "
+                        "as nested lists using the same entries and e.g. Dgg[[1,2]]. Use only Dot and Transpose. "
+                        "Set PnextForm1=Dot[Umat,joint,Transpose[Umat]] and independently write "
+                        "PnextForm2=Dot[Lmat,Vmat,Transpose[Lmat]]+Dot[Lmat,Cxg]+Transpose[Dot[Lmat,Cxg]]+Dgg. "
+                        "Use AssertZero with Simplify[PnextForm1-PnextForm2]. "
+                        "The generic identity specializes to zero random behavior force in the derivation."
+                    ),
+                    "step10_noise_matrix_symmetry": (
+                        "Use Simplify[Transpose[PnextForm2]-PnextForm2] with the same tracked batch expression."
+                    ),
+                    "step10_online_B1_reduction": (
+                        "Define online=Dot[Lmat,Vmat,Transpose[Lmat]]+Dot[Lmat,Cxg]+Transpose[Dot[Lmat,Cxg]]+Ddiag, "
+                        "where Ddiag is centered by the random update mean alone. "
+                        "Use Simplify[(PnextForm2 /. {Bbatch -> 1})-online]."
+                    ),
+                } if spec.has_tracked_beta else {}),
             },
             required_lean_theorem=f"{clow}_step10_closed_macro_evolution_and_symmetry",
             lean_foundation_api_header=LEAN_FOUNDATIONS_COMMON_HEADER + """def mat_add (A B_m : Mat) : Mat := fun i j => A i j + B_m i j
@@ -1403,10 +1699,12 @@ theorem eq37_markov_intra_batch_forward_backward_bridge_identity (B : ℕ) (c_st
 """,
             lean_proof_goal_spec=(
                 f"Prove `theorem {clow}_step10_closed_macro_evolution_and_symmetry` in `namespace {cid}Cert` proving: "
-                "(1) Batch-B macroscopic noise covariance equivalence (`eq30`), "
+                "(1) Batch-B algebraic identity (`eq30`) in its special independent linearized case, "
                 "(2) Formal matrix symmetry of `A_dyn P A_dyn^T + Sigma_step` (`eq45`), "
                 "(3) Two-phase state-conditional law of total covariance (`eq34`), and "
-                "(4) Intra-batch B-step Markov bridge quadratic telescoping (`eq37`)."
+                "(4) Intra-batch B-step Markov bridge quadratic telescoping (`eq37`). "
+                "For tracking, specialize the carried term to L X and the summands to g_b/B, "
+                "then center the increment separately to retain both cross-covariances."
             ),
             required_coq_theorem=f"{clow}_step10_closed_macro_evolution_and_symmetry",
             coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER + """(* Imports:
@@ -1443,7 +1741,9 @@ theorem eq37_markov_intra_batch_forward_backward_bridge_identity (B : ℕ) (c_st
             coq_proof_goal_spec=(
                 f"Prove `Theorem {clow}_step10_closed_macro_evolution_and_symmetry` combining `eq30_macroscopic_noise_covariance_evolution_equivalence`, "
                 "`eq45_closed_canonical_covariance_lyapunov_symmetry`, `eq34_two_phase_state_conditional_total_covariance`, "
-                "`eq37_markov_intra_batch_forward_backward_bridge_identity`, and `eq32_highdim_frobenius_gram_isometry`."
+                "`eq37_markov_intra_batch_forward_backward_bridge_identity`, and `eq32_highdim_frobenius_gram_isometry`. "
+                "Use eq30 only as a separate independent linearized identity. For tracking use eq37 "
+                "with c_start=L X and h_step=g_b/B and center the increment separately."
             ),
         ),
     ]
@@ -1693,7 +1993,12 @@ theorem eq07b_multi_iteration_fourier_split (L N M B : ℕ) (gamma b_mu cw cpi c
             slot_key="SLOT_STEP_09",
             title=f"Step 9: Compact-Support Log-Importance Completion of Squares & Pole Elimination ({cid})",
             math_objective="Complete the square in \\ln\\rho(\\tau,\\xi) when \\sigma_\\mu > \\sigma_\\pi to prove uniform boundedness on compact support |\\tau| \\le B_\\tau over the empirical particle measure \\nu_n^{(Q)}.",
-            structural_obligations=("Write completed-square `\\ln\\rho(\\tau,\\xi)` and uniform upper bound in `B_\\tau`.",),
+            structural_obligations=(
+                r"The compact-support upper bound for \ln\rho requires \sigma_\mu > \sigma_\pi. "
+                r"For all grid cells analyze the conditional action second moment separately: set h=2\sigma_\mu^2-\sigma_\pi^2. "
+                r"For h>0 it equals \sigma_\mu^2\exp(\tau^2/h)/(\sigma_\pi\sqrt h), finite at any finite particle. "
+                r"For h\le 0 it diverges. The Gaussian field variance pole does not apply to a finite empirical measure.",
+            ),
             required_wls_assertions=("ngq_step09_general_log_rho_square", "ngq_step09_canonical_9_32_identity"),
             wls_assertion_specs={
                 "ngq_step09_general_log_rho_square": "Verify general log-rho completion of squares `-((tau + sigmu*xi)^2)/(2*sigpi^2) + xi^2/2 == -((sigmu^2 - sigpi^2)/(2*sigpi^2))*(xi + (sigmu/(sigmu^2 - sigpi^2))*tau)^2 + tau^2/(2*(sigmu^2 - sigpi^2))`.",
@@ -1715,7 +2020,12 @@ theorem eq07b_multi_iteration_fourier_split (L N M B : ℕ) (gamma b_mu cw cpi c
             ),
         )
 
-    step11_extra: List[str] = []
+    step11_extra: List[str] = [
+        r"Q counts functional particles independently of the microscopic trajectory count R. "
+        r"Use the Critic norm \sqrt{c_w^\top K_\phi c_w} and |F| only. At a zero quantile take the right-hand limit. "
+        r"Weights enter expectations and Bessel covariance only. Advance each unmodified particle by the original batch law. "
+        r"Recenter and reweight at n+1. Keep the change of weights and the Bessel factor in any difference formula.",
+    ]
     if spec.sampling == "T":
         step11_extra.append(
             "SAMPLING `T` RESET OBLIGATION: Explicitly state the outer-step episodic start-distribution reset "
@@ -1790,12 +2100,16 @@ theorem eq39_kesten_emphatic_trace_step_and_supercritical_l2 (i_t gamma rho F c_
             step_code="Step04",
             slot_key="SLOT_STEP_04",
             title=f"Step 4: Conditional Disorder/Feature Gaussian Average Given Trace Path ({cid})",
-            math_objective="Integrate out random features (\\Phi, \\Psi) conditioned on \\{F_{n,b}\\} to derive \\mathcal{S}_{\\mathrm{GA}}^{\\mathrm{NGQ}} and K^*(s,s') = 1 + x_s x_{s'} + \\delta_{s,s'}.",
-            structural_obligations=("Include conditional expectation given `\\{F_{n,b}\\}`, `K^*(s,s')`, and `\\mathcal{S}_{\\mathrm{GA}}^{\\mathrm{NGQ}}`.",) + extra_oblig,
+            math_objective="At fixed trace path integrate the auxiliary Gaussian feature fields to derive the bilinear action.",
+            structural_obligations=(_FEATURE_GRAM, r"Hold the trace path fixed in the currents for \mathcal{S}_{\mathrm{GA}}^{\mathrm{NGQ}}.") + extra_oblig,
             required_wls_assertions=("ngq_step04_trace_modulated_36terms",),
             wls_assertion_specs={"ngq_step04_trace_modulated_36terms": "Write `ScompactNG` and explicit bilinear expansion `SexplicitNG` (NOT `Expand[ScompactNG]`) and assert `Simplify[ScompactNG - SexplicitNG] == 0`."},
             required_lean_theorem=f"{clow}_ngq_step04_trace_36_term_expansion",
             lean_foundation_api_header=LEAN_FOUNDATIONS_COMMON_HEADER + """structure KernelBlocks where (mat_pp mat_pp' mat_p'p' mat_ppsi mat_p'psi mat_ss : Mat)
+def mat_mul_gram (_D K_dim : ℕ) (L_mat : Mat) : Mat := fun i j => sumN K_dim (fun k => L_mat i k * L_mat j k)
+def quad_form (D : ℕ) (K_cov : Mat) (q : Vec) : ℝ := sumN D (fun i => sumN D (fun j => q i * K_cov i j * q j))
+theorem eq08_gaussian_factor_quadratic_identity (D K_dim : ℕ) (L_mat : Mat) (q : Vec) :
+  -(1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2) = -(1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q
 def S_GA_compact_LHS (N M : ℕ) (KB : KernelBlocks) (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3) : ℝ
 def S_GA_expanded_RHS (N M : ℕ) (KB : KernelBlocks) (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3) : ℝ
 theorem eq10_post_feature_average_36_term_expansion (N M : ℕ) (KB : KernelBlocks) (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3)
@@ -1803,16 +2117,18 @@ theorem eq10_post_feature_average_36_term_expansion (N M : ℕ) (KB : KernelBloc
   S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
   S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat
 """,
-            lean_proof_goal_spec=f"Prove `theorem {clow}_ngq_step04_trace_36_term_expansion` using `eq10_post_feature_average_36_term_expansion`.",
+            lean_proof_goal_spec=f"Prove {clow}_ngq_step04_trace_36_term_expansion at fixed trace. " + _FEATURE_PROOF,
             required_coq_theorem=f"{clow}_ngq_step04_trace_36_term_expansion",
             coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER + """(* Import: From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction.
+   Theorem eq08_gaussian_factor_quadratic_identity : forall D K_dim L_mat q,
+     - (1 / 2) * sumN K_dim (fun k => (sumN D (fun i => L_mat i k * q i)) ^ 2) = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q.
    Theorem eq10_post_feature_average_36_term_expansion (N M : nat) (KB : KernelBlocks)
      (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : R) (w_R : Vec) (X Xhat : Param3) :
      (forall i j, (i < N)%nat -> (j < N)%nat -> mat_pp KB i j = mat_pp KB j i) ->
      (forall i j, (i < M)%nat -> (j < M)%nat -> mat_ss KB i j = mat_ss KB j i) ->
      S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat =
      S_GA_expanded_RHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM w_R X Xhat. *)""",
-            coq_proof_goal_spec=f"Prove `Theorem {clow}_ngq_step04_trace_36_term_expansion` using `eq10_post_feature_average_36_term_expansion`.",
+            coq_proof_goal_spec=f"Prove {clow}_ngq_step04_trace_36_term_expansion at fixed trace. " + _FEATURE_PROOF,
         ),
         StepContract(
             step_index=5,
@@ -1820,7 +2136,7 @@ theorem eq10_post_feature_average_36_term_expansion (N M : ℕ) (KB : KernelBloc
             slot_key="SLOT_STEP_05",
             title=f"Step 5: Trace-Modulated Collective Order Parameters (H, U, Q) ({cid})",
             math_objective=f"Define all collective order parameters (H, U, Q) across active sectors ({sec_str}) absorbing quadratic multiplier/trace factors ({kc_s})^2, {kc_s}{ka_s}, ({ka_s})^2.",
-            structural_obligations=("Include `H_`, `U_`, and quadratic multiplier-weighted `Q_{ww,n}, Q_{\\pi\\pi,n}, Q_{w\\pi,n}`.",) + extra_oblig,
+            structural_obligations=(_FORCE_MOMENTS, "Include `H_`, `U_`, and quadratic multiplier-weighted `Q_{ww,n}, Q_{\\pi\\pi,n}, Q_{w\\pi,n}`.") + extra_oblig,
             required_wls_assertions=("ngq_step05_trace_Q_order_params",),
             wls_assertion_specs={
                 "ngq_step05_trace_Q_order_params": (
@@ -1858,87 +2174,25 @@ theorem eq38_learned_4sector_coupled_second_moment_expansion
   (h_w * h_eta = (eta_w * eta_f) * (kc_v * rho * delta * (i_sp - f_sp) + gamma * kc_v * (rho ^ 2) * delta * f_s)) ∧
   (h_pi * h_eta = (eta_pi * eta_f / sig_pi2) * (ka_v * rho * delta * R_act * (i_sp - f_sp) + gamma * ka_v * (rho ^ 2) * delta * R_act * f_s))
 """,
-            lean_proof_goal_spec=f"Prove `theorem {clow}_ngq_step05_trace_Q_parameters` over `sumN B` proving quadratic `(kc_b^2, kc_b * ka_b, ka_b^2)` batch order-parameter factorization (using `sumN_ext`, `eq11` / `eq38`).",
+            lean_proof_goal_spec=f"Prove {clow}_ngq_step05_trace_Q_parameters. " + _force_proof(spec),
             required_coq_theorem=f"{clow}_ngq_step05_trace_Q_parameters",
             coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER + """(* Import: From V0001DMFT Require Import Step04_06_GaussFeature_OP_MacroAction Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
    Prove over `sumN B` batch order parameters (NEVER a pure scalar `ring` identity without `sumN`!). *)""",
-            coq_proof_goal_spec=f"Prove `Theorem {clow}_ngq_step05_trace_Q_parameters` over `sumN B` proving quadratic `(kc_b^2, kc_b * ka_b, ka_b^2)` batch order-parameter factorization.",
+            coq_proof_goal_spec=f"Prove {clow}_ngq_step05_trace_Q_parameters. " + _force_proof(spec),
         ),
-        StepContract(
-            step_index=6,
-            step_code="Step06",
-            slot_key="SLOT_STEP_06",
-            title=f"Step 6: Weighted Three-Part Macroscopic Action Split ({cid})",
-            math_objective="Introduce conjugate multipliers \\Lambda and prove exact cancellation \\mathcal{S}_{\\mathrm{pair}} + \\mathcal{S}_{\\mathrm{AC}} + \\sum_b \\mathcal{S}_{\\mathrm{traj},b} = \\sum_b \\mathcal{S}_{\\mathrm{GA},b}^{\\mathrm{NGQ}}.",
-            structural_obligations=("Include `\\mathcal{S}_{\\mathrm{pair}}`, `\\mathcal{S}_{\\mathrm{AC}}`, `\\mathcal{S}_{\\mathrm{traj},b}`, and `\\Lambda`.",),
-            required_wls_assertions=("ngq_step06_weighted_three_part_split",),
-            wls_assertion_specs={"ngq_step06_weighted_three_part_split": "Verify `(Spair + SAC + Straj) - SGA == 0` across all active sectors."},
-            required_lean_theorem=f"{clow}_ngq_step06_weighted_macro_split",
-            lean_foundation_api_header=LEAN_FOUNDATIONS_COMMON_HEADER + """structure KernelBlocks where (mat_pp mat_pp' mat_p'p' mat_ppsi mat_p'psi mat_ss : Mat)
-structure CollectiveOP where (H_DD H_Dtau H_tautau U_wD U_wtau U_piD U_pitau U_muD U_mutau Q_ww Q_pipi Q_mumu Q_wpi Q_wmu Q_pimu : ℝ)
-structure ConjugateOP where (LH_DD LH_Dtau LH_tautau LU_wD LU_wtau LU_piD LU_pitau LU_muD LU_mutau LQ_ww LQ_pipi LQ_mumu LQ_wpi LQ_wmu LQ_pimu : ℝ)
-def S_collective_pair (B_real : ℝ) (OP : CollectiveOP) (L : ConjugateOP) : ℝ
-def S_AC_exponent (N M : ℕ) (KB : KernelBlocks) (B_real inv_sN inv_sM gamma kw kpi kmu : ℝ) (w_R : Vec) (X Xhat : Param3) (OP : CollectiveOP) (L : ConjugateOP) : ℝ
-def S_traj_single_exponent (cw cpi cmu yD ytau Fw Fpi Fmu : ℝ) (OP : CollectiveOP) (L : ConjugateOP) : ℝ
-def S_GA_expanded_RHS (N M : ℕ) (KB : KernelBlocks) (cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM : ℝ) (w_R : Vec) (X Xhat : Param3) : ℝ
-theorem eq12_macro_action_three_part_split (N M B : ℕ) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : ℝ) (w_R : Vec) (X Xhat : Param3)
-  (yD ytau Fw Fpi Fmu : ℕ → ℝ) (OP : CollectiveOP) (L : ConjugateOP) (hB : 0 < B) :
-  let B_r := (B : ℝ); let cw := kw / Real.sqrt B_r; let cpi := kpi / Real.sqrt B_r; let cmu := kmu / Real.sqrt B_r
-  OP.H_DD = h_DD N KB (inv_sN ^ 2) gamma w_R X.p_w →
-  OP.H_Dtau = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R X.p_w X.p_pi X.p_mu →
-  OP.H_tautau = h_tautau M KB (inv_sM ^ 2) X.p_pi X.p_mu →
-  OP.U_wD = r_wD N KB inv_sN gamma w_R X.p_w Xhat.p_w →
-  OP.U_wtau = r_wtau N M KB inv_sM Xhat.p_w X.p_pi X.p_mu →
-  OP.U_piD = r_piD N M KB inv_sN gamma w_R X.p_w Xhat.p_pi →
-  OP.U_pitau = r_pitau M KB inv_sM X.p_pi X.p_mu Xhat.p_pi →
-  OP.U_muD = r_muD N M KB inv_sN gamma w_R X.p_w Xhat.p_mu →
-  OP.U_mutau = r_mutau M KB inv_sM X.p_pi X.p_mu Xhat.p_mu →
-  B_r * OP.Q_ww = sumN B (fun b => Fw b * Fw b) →
-  B_r * OP.Q_pipi = sumN B (fun b => Fpi b * Fpi b) →
-  B_r * OP.Q_mumu = sumN B (fun b => Fmu b * Fmu b) →
-  B_r * OP.Q_wpi = sumN B (fun b => Fw b * Fpi b) →
-  B_r * OP.Q_wmu = sumN B (fun b => Fw b * Fmu b) →
-  B_r * OP.Q_pimu = sumN B (fun b => Fpi b * Fmu b) →
-  S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
-  sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
-  sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat)
-""",
-            lean_proof_goal_spec=f"Prove `theorem {clow}_ngq_step06_weighted_macro_split` invoking `eq12_macro_action_three_part_split`.",
-            required_coq_theorem=f"{clow}_ngq_step06_weighted_macro_split",
-            coq_foundation_api_header=COQ_FOUNDATIONS_COMMON_HEADER + """(* In V0001DMFT.Step04_06_GaussFeature_OP_MacroAction:
-   Record CollectiveOP := mkOP { H_DD : R; H_Dtau : R; H_tautau : R; U_wD : R; U_wtau : R; U_piD : R; U_pitau : R; U_muD : R; U_mutau : R; Q_ww : R; Q_pipi : R; Q_mumu : R; Q_wpi : R; Q_wmu : R; Q_pimu : R }.
-   Record ConjugateOP := mkConj { LH_DD : R; LH_Dtau : R; LH_tautau : R; LU_wD : R; LU_wtau : R; LU_piD : R; LU_pitau : R; LU_muD : R; LU_mutau : R; LQ_ww : R; LQ_pipi : R; LQ_mumu : R; LQ_wpi : R; LQ_wmu : R; LQ_pimu : R }.
-   Theorem eq12_macro_action_three_part_split (N M B : nat) (KB : KernelBlocks) (inv_sN inv_sM gamma kw kpi kmu : R)
-     (w_R : Vec) (X Xhat : Param3) (yD ytau Fw Fpi Fmu : nat -> R) (OP : CollectiveOP) (L : ConjugateOP) :
-     (0 < B)%nat ->
-     let B_r := INR B in let cw := kw / sqrt B_r in let cpi := kpi / sqrt B_r in let cmu := kmu / sqrt B_r in
-     H_DD OP = h_DD N KB (inv_sN^2) gamma w_R (p_w X) ->
-     H_Dtau OP = h_Dtau N M KB (inv_sN * inv_sM) gamma w_R (p_w X) (p_pi X) (p_mu X) ->
-     H_tautau OP = h_tautau M KB (inv_sM^2) (p_pi X) (p_mu X) ->
-     U_wD OP = r_wD N KB inv_sN gamma w_R (p_w X) (p_w Xhat) ->
-     U_wtau OP = r_wtau N M KB inv_sM (p_w Xhat) (p_pi X) (p_mu X) ->
-     U_piD OP = r_piD N M KB inv_sN gamma w_R (p_w X) (p_pi Xhat) ->
-     U_pitau OP = r_pitau M KB inv_sM (p_pi X) (p_mu X) (p_pi Xhat) ->
-     U_muD OP = r_muD N M KB inv_sN gamma w_R (p_w X) (p_mu Xhat) ->
-     U_mutau OP = r_mutau M KB inv_sM (p_pi X) (p_mu X) (p_mu Xhat) ->
-     B_r * Q_ww OP = sumN B (fun b => Fw b * Fw b) ->
-     B_r * Q_pipi OP = sumN B (fun b => Fpi b * Fpi b) ->
-     B_r * Q_mumu OP = sumN B (fun b => Fmu b * Fmu b) ->
-     B_r * Q_wpi OP = sumN B (fun b => Fw b * Fpi b) ->
-     B_r * Q_wmu OP = sumN B (fun b => Fw b * Fmu b) ->
-     B_r * Q_pimu OP = sumN B (fun b => Fpi b * Fmu b) ->
-     S_collective_pair B_r OP L + S_AC_exponent N M KB B_r inv_sN inv_sM gamma kw kpi kmu w_R X Xhat OP L +
-     sumN B (fun b => S_traj_single_exponent cw cpi cmu (yD b) (ytau b) (Fw b) (Fpi b) (Fmu b) OP L) =
-     sumN B (fun b => S_GA_expanded_RHS N M KB cw (Fw b) (yD b) inv_sN gamma cpi (Fpi b) cmu (Fmu b) (ytau b) inv_sM w_R X Xhat). *)""",
-            coq_proof_goal_spec=f"Prove `Theorem {clow}_ngq_step06_weighted_macro_split` invoking `eq12_macro_action_three_part_split`.",
-        ),
+        _path_action_contract(spec),
         StepContract(
             step_index=7,
             step_code="Step07",
             slot_key="SLOT_STEP_07",
             title=f"Step 7: Causal MSRJD Stationarity & Kernel-Span Charge-Trace Subspace Projection ({cid})",
             math_objective=f"Prove \\mathcal{{S}}_{{\\mathrm{{pair}}}}^* = 0 and exact projection onto augmented charge-trace coordinates z_n = (c_{{a,n}} : a \\in \\{{{mov_str}\\}}; F_{{n,1}}).",
-            structural_obligations=("Prove `\\mathcal{S}_{\\mathrm{pair}}^* = 0` and `V_{w,n} = K_\\phi c_{w,n}, " + _policy_charge_projection(spec) + "`.",),
+            structural_obligations=(
+                r"Prove `\mathcal{S}_{\mathrm{pair}}^* = 0` and `V_{w,n} = K_\phi c_{w,n}, "
+                + _policy_charge_projection(spec)
+                + (r", f_{\eta,n}=1+K_\psi c_{\eta,n}" if spec.has_learned_eta else "")
+                + "`.",
+            ),
             required_wls_assertions=("ngq_step07_kernel_span_projection",),
             wls_assertion_specs={"ngq_step07_kernel_span_projection": "Verify 2x2 matrix kernel-span projection `VwLHS - Dot[Kphi, cwVec] == 0`."},
             required_lean_theorem=f"{clow}_ngq_step07_kernel_span_projection",
@@ -1956,7 +2210,7 @@ theorem eq12_macro_action_three_part_split (N M B : ℕ) (KB : KernelBlocks) (in
             step_code="Step08",
             slot_key="SLOT_STEP_08",
             title=f"Step 8: Conditional HST & Non-Gaussian Single-Site Functional Measure Pushforward ({cid})",
-            math_objective="Derive the Single-Site Functional Measure Pushforward \\nu_{n+1} = \\mathcal{T}_B^* \\nu_n conserving probability mass, first moments, and second moments across S states and Q particles.",
+            math_objective="Derive the Single-Site Functional Measure Pushforward \\nu_{n+1} = \\mathcal{T}_B^* \\nu_n. Show that partitioning the propagated particles by state preserves total mass and reproduces their first and second moments.",
             structural_obligations=("Include `\\nu_{n+1} = \\mathcal{T}_B^*\\nu_n` and `\\sum_{q=1}^Q w_{n,q} = 1`.",),
             required_wls_assertions=("ngq_step08_conditional_hst", "ngq_step08_functional_pushforward_mass"),
             wls_assertion_specs={
@@ -1966,7 +2220,11 @@ theorem eq12_macro_action_three_part_split (N M B : ℕ) (KB : KernelBlocks) (in
             required_lean_theorem=f"{clow}_ngq_step08_functional_measure_pushforward",
             lean_foundation_api_header=LEAN_FOUNDATIONS_COMMON_HEADER + """theorem eq17_traj_2d_fourier_hst_completion_of_squares (Hdd Hdt Htt uD utau yD ytau : ℝ) (hdet : Hdd * Htt - Hdt ^ 2 ≠ 0) :
   let detH := Hdd * Htt - Hdt ^ 2; let aD := (Htt * uD - Hdt * utau) / detH; let atau := (-Hdt * uD + Hdd * utau) / detH
-  (detH > 0 → True) ∧ (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau = yD * uD + ytau * utau) ∧
+  (-(1 / 2) * ((Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)
+                 - (Hdd * aD ^ 2 + 2 * Hdt * aD * atau + Htt * atau ^ 2))
+     - (1 / 2) * (uD * aD + utau * atau) =
+     -(1 / 2) * (Hdd * yD ^ 2 + 2 * Hdt * yD * ytau + Htt * ytau ^ 2)) ∧
+  (Hdd * yD * aD + Hdt * (yD * atau + ytau * aD) + Htt * ytau * atau = yD * uD + ytau * utau) ∧
   (-(1 / 2) * (uD * aD + utau * atau) = -(1 / (2 * detH)) * (Htt * uD ^ 2 - 2 * Hdt * uD * utau + Hdd * utau ^ 2))
 theorem eq46_functional_particle_pushforward_conservation (Q S_cnt : ℕ) (wq : Vec) (ind_state : ℕ → ℕ → ℝ) (z_next : ℕ → Vec) (i k : ℕ)
   (hw : sumN Q wq = 1) (hind : ∀ q, q < Q → sumN S_cnt (fun s => ind_state q s) = 1) :
@@ -2050,7 +2308,12 @@ theorem eq46_functional_particle_pushforward_conservation (Q S_cnt : ℕ) (wq : 
                 "UNIFIED QUENCHED QUANTILE OPERATOR: Explicitly define `q_* = \\max(0.95, 1 - \\frac{\\ln 2}{R})`, quantile thresholds `(F_{*,n}^{(R)}, c_{*,n}^{(R)})`, rational hinge weights `\\tilde{\\omega}_{n,q}^{(R)}` / `w_{n,q}^{(R)}`, and Bessel-corrected `M_n^{(R)}`"
                 + (" alongside `T_{\\max}(R) = \\frac{\\ln R}{I(v_2)}`." if not is_beh_B else "."),
                 "EXPLICIT DUAL CORE EQUATION #1: Label `\\textbf{(I) Closed Macroscopic Dynamical Evolution Equation:}` and give `\\bar{X}_{n+1}^{\\mathrm{macro}}` (and `\\bar{m}_{n+1}^{\\mathrm{macro}}` / `\\bar{z}_{n+1}^{(R)}`) explicitly from step-`n` quenched functional particles.",
-                "EXPLICIT DUAL CORE EQUATION #2: Label `\\textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:}` for `P_n = \\Cov(\\sqrt{N}(X_n - \\bar{X}_n))` giving `P_{n+1}^{\\mathrm{macro}}` (both in quenched Fréchet/Bessel block form via `M_{n+1}^{(R)}` and linearized response decomposition `A_{\\mathrm{dyn},n} P_n^{\\mathrm{macro}} A_{\\mathrm{dyn},n}^\\top + \\Sigma_{n,\\mathrm{step}}^{\\mathrm{macro}}`) plus rectangular Gram-Frobenius trace isometry `\\tr(K_a M_{ab,n}^{(R)} K_b (M_{ab,n}^{(R)})^\\top)` across `a,b \\in \\{" + mov_str + "\\}`.",
+                r"Label \textbf{(II) Microscopic Noise Covariance Matrix Evolution Equation:} and give "
+                r"P_{n+1}^{\mathrm{macro}} for the scaled fluctuations using M_{n+1}^{(R)} "
+                r"from the propagated nodes with normalized weights and Bessel correction. State the "
+                r"fluctuation variable sqrt(N)(c-mean(c)). Use V_c=[M]_{cc}=P/N for actual charge "
+                r"covariance and project V_c in the rectangular Gram-Frobenius comparison. A separate Gaussian "
+                r"Jacobian closure is inapplicable.",
             ) + tuple(step11_extra) + extra_oblig,
             required_wls_assertions=("ngq_step11_cramer_weight_norm", "ngq_step11_rect_gram_frobenius_isometry"),
             wls_assertion_specs={

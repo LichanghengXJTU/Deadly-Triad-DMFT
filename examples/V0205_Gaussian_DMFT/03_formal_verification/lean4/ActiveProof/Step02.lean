@@ -1,69 +1,63 @@
 import DMFTFoundations
 
 noncomputable section
-
 namespace V0205Cert
-
 open DMFTFoundations
 
-def step02_mean (M : ℕ) (b : ℝ) (theta : Vec) (psi : ℕ → Vec) (s : ℕ) : ℝ :=
-  b + (Real.sqrt (M : ℝ))⁻¹ * dot M theta (psi s)
-
-def step02_cw (B N : ℕ) (eta_w : ℝ) : ℝ :=
-  eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))
-
-def step02_cpi (B M : ℕ) (eta_pi : ℝ) : ℝ :=
-  eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))
-
-def step02_Fw (cw k_c rho delta phi_val : ℝ) : ℝ :=
-  cw * k_c * rho * delta * phi_val
-
-def step02_Fpi (cpi f_star rho delta R_act psi_val sig_pi : ℝ) : ℝ :=
-  cpi * f_star * psi_val * force_pi sig_pi rho delta R_act
-
-def step02_kw (B N : ℕ) (eta_w : ℝ) : ℝ :=
-  Real.sqrt (B : ℝ) * step02_cw B N eta_w
-
+-- Condition on the sampled batch. Critic fixed, actor exact, sampling i.
 theorem v0205_step02_dirac_embedding_and_td_decomp
-    (N M B : ℕ) (gamma : ℝ) (eta_w eta_pi : ℝ)
-    (k_c rho delta R_act f_star sig_pi phi_val psi_val : ℝ)
-    (phi psi : ℕ → Vec) (w w_R theta_pi theta_mu : Vec)
-    (b_pi b_mu : ℝ) (s s_next : ℕ) (g : ℕ → ℕ → ℕ → ℝ) :
-    (dirac_eval s (fun x => dirac_eval s_next (fun y => dirac_eval (x + y) (fun z => g x y z))) =
-      g s s_next (s + s_next)) ∧
-    (proj_V N phi w_R s + gamma * proj_V N phi w s_next - proj_V N phi w s =
-      (Real.sqrt (N : ℝ))⁻¹ *
-        (dot N (fun j => w_R j - w j) (phi s) + gamma * dot N w (phi s_next))) ∧
-    (step02_mean M b_mu theta_mu psi s - step02_mean M b_pi theta_pi psi s =
-      (b_mu - b_pi) +
-        (Real.sqrt (M : ℝ))⁻¹ *
-          dot M (fun j => theta_mu j - theta_pi j) (psi s)) ∧
-    (step02_Fw (step02_cw B N eta_w) k_c rho delta phi_val =
-      eta_w * k_c * rho * delta * phi_val /
-        ((B : ℝ) * Real.sqrt (N : ℝ))) ∧
-    (step02_Fpi (step02_cpi B M eta_pi) f_star rho delta R_act psi_val sig_pi =
-      (eta_pi * f_star * rho * delta * R_act * psi_val /
-        ((B : ℝ) * Real.sqrt (M : ℝ))) / (sig_pi ^ 2)) ∧
-    (step02_kw B N eta_w =
-      Real.sqrt (B : ℝ) * eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · have h_inner : ∀ x : ℕ,
-        dirac_eval s_next (fun y => dirac_eval (x + y) (fun z => g x y z)) =
-          g x s_next (x + s_next) := by
-      intro x
-      exact eq06_dirac_embedding_elimination s_next (fun y => x + y) (fun y z => g x y z)
-    exact h_inner s
-  · exact eq03_v0001_td_residual_decomp N gamma phi w w_R s s_next
-  · unfold step02_mean
-    rw [dot_sub_l M theta_mu theta_pi (psi s)]
+    (Fields : Type) (target : Fields) (update : Fields → Param3)
+    (test : Fields → Param3 → ℝ)
+    (N M B j a : ℕ) (s s_next : ℕ → ℕ) (phi psi : ℕ → Vec)
+    (w theta_pi theta_mu : Vec) (sampleReward rho R_act : Vec)
+    (gamma sig_pi eta_w eta_pi eta_mu lam b_mu b_pi : ℝ)
+    (d_pi : Vec)
+    (x : Vec)
+    (q_mu : Vec) :
+    (dirac_eval target (fun y => dirac_eval (update y) (fun z => test y z)) =
+      test target (update target)) ∧
+    ((sampleReward a + gamma * proj_V N phi w (s_next a) - proj_V N phi w (s a)) =
+      sampleReward a + (gamma * dot N w (phi (s_next a)) - dot N w (phi (s a))) / Real.sqrt (N : ℝ)) ∧
+    ((b_mu + dot M theta_mu (psi (s a)) / Real.sqrt (M : ℝ)) -
+      (b_pi + dot M theta_pi (psi (s a)) / Real.sqrt (M : ℝ)) =
+      b_mu - b_pi + (dot M theta_mu (psi (s a)) - dot M theta_pi (psi (s a))) / Real.sqrt (M : ℝ)) ∧
+    (theta_mu j + eta_mu * (theta_pi j - theta_mu j) =
+      eta_mu * theta_pi j + (1 - eta_mu) * theta_mu j) ∧
+    (theta_pi j - eta_pi * lam * (theta_pi j - theta_mu j) =
+      (1 - eta_pi * lam) * theta_pi j + eta_pi * lam * theta_mu j) ∧
+    ((eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * sumN B (fun b =>
+      (1 + x (s b) / 2) * force_w (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j) =
+      sumN B (fun b => (eta_w / ((B : ℝ) * Real.sqrt (N : ℝ))) * (1 + x (s b) / 2) * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) * phi (s b) j)) ∧
+    ((eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * sumN B (fun b =>
+      (d_pi (s b) / q_mu (s b)) * force_pi sig_pi (rho b)
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) (R_act b) * psi (s b) j) =
+      sumN B (fun b => (eta_pi / ((B : ℝ) * Real.sqrt (M : ℝ))) * (d_pi (s b) / q_mu (s b)) * rho b *
+        (sampleReward b + gamma * proj_V N phi w (s_next b) - proj_V N phi w (s b)) *
+        R_act b / sig_pi ^ 2 * psi (s b) j)) := by
+  constructor
+  · exact eq06_dirac_embedding_elimination target update test
+  constructor
+  · unfold proj_V
     ring
-  · unfold step02_Fw step02_cw
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_w
     ring
-  · unfold step02_Fpi step02_cpi force_pi
-    ring
-  · unfold step02_kw step02_cw
+  · rw [← sumN_scale_l]
+    apply sumN_ext
+    intro b _
+    unfold force_pi
     ring
 
 end V0205Cert
-
 end

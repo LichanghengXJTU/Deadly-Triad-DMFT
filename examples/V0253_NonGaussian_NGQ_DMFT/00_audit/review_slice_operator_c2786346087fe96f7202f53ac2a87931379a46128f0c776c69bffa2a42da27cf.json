@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "c2786346087fe96f7202f53ac2a87931379a46128f0c776c69bffa2a42da27cf",
+  "review": {
+    "config_id": "V0253",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the exact critic multiplier f*(s)=m(s)/q(s), the rho*Delta*phi critic force, and the averaged w update against the active TD/exact branch."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the trace-weighted Gaussian actor force and synchronous old-parameter proximal pull; the feature-coordinate term matches, but the encoded offset coordinate receives an extra actor-gradient term absent from M2's b_pi recurrence."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked that behavior D uses beta tracking rather than the 3/4-1/4 mixture, with synchronous update from the old theta-beta difference at rate 0.10 and initial offset 0.3."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked that each T rollout resets F to i(s), recurses to i(s')+gamma*rho*F, and that both the state and trace are reset at the next batch boundary."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked Delta=reward+gamma*v(s')-v(s), with one successor and reward shared by critic and actor and with round-start projected values."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked projected target and behavior means, the constant offset coordinate, behavior-D action draw m_mu+Normal(0,1), and the action residual against M6."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked that behavior D uses the single Gaussian density ratio with sigma_pi=0.8 and sigma_mu=1, without a mixture branch, matching log(pi/mu)."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked i(s)=0.005/(128*q(s)), stationary behavior occupancy, the discounted target occupancy numerator, the uniform 128-state initial law, and fresh initial-state draws."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the v2.0 suite expansion: the seven suites yield 104 unique cells, defaults and per-cell N/macro-mode/seed/eta overrides propagate, all contrast-line IDs exist, and every batch size divides the declared horizon."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "The active CUDA branch has no separate scalar offset: it initializes beta[0]=0.3 with all other beta coordinates zero, and projecting the behavior-D mean forces psi(s,0)=1 for every state. Consequently the j=0 accumulation dtheta+=stored[2][s]*tpsi contributes the sample average of F*rho*Delta*R/sigma_pi^2, and theta[0]+=.1*(dtheta+pull) applies it to the target offset. M2's b_pi recurrence contains only the eta_pi*lambda*(b_mu-b_pi) tracking term. At the first draw with nonzero rho, Delta and R, the first-round target offset differs by eta_pi times that nonzero actor average. If the intended CUDA offset is not beta[0], then the active branch also fails to produce the prescribed constant initial behavior offset m_mu=0.3.",
+        "correction": "Add the bias score term to the M2 recurrence: b_{pi,n+1}=b_{pi,n}+(eta_pi/B)*sum_{b=1}^B F_{n,b}*rho_{n,b}*Delta_{n,b}*R_{n,b}/sigma_pi^2+eta_pi*lambda*(b_{mu,n}-b_{pi,n}); the bias term has no sqrt(M) factor."
+      }
+    ]
+  }
+}

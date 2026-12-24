@@ -1,0 +1,44 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "759e4714968a0cd1c77058cd098e9d496c53a3559127872d62bb4425d38ea401",
+  "review": {
+    "config_id": "V0238",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated window caps, shared-checkpoint metrics, curve and return selection, plotting strata, and aggregate summaries, including empty and boundary windows, isolated large finite values, nonfinite trajectories, units, denominators, missing flags, and split diagnostics."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if t_max is not None and (not math.isfinite(t_max) or t_max < 0):",
+        "contradiction": "Step11 defines theoretical_T_max as +infinity when h>0 and m2<1, but a macro result carrying float('inf') for that valid case raises ValueError in _comparison_window before any window is selected; +infinity should mean no finite-horizon cutoff.",
+        "correction": "Reject NaN and negative values only, and allow positive infinity as an unbounded horizon, e.g. `if t_max is not None and (math.isnan(t_max) or t_max < 0):`."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "The metric call precedes the `in_window` filter. For batch B with numerical_overflow_t=B, _comparison_window returns cap 0, yet shared checkpoint n=1 is still passed to _checkpoint_metrics; if Vc or Vu at n=1 is nonfinite, _matrix_norm or the spread check raises FloatingPointError, so the empty window and numerical-failure summary cannot be produced.",
+        "correction": "Do not let checkpoints at or after the selected cutoff abort evaluation: record a nonfinite out-of-window checkpoint as unavailable or skip its metric calculation, while still rejecting nonfinite measurements inside the selected window."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "If a curve point omits return_evaluated but carries finite return_pi and return_mu, curve_l2_rel_err_pct and the contrast plot treat the missing flag as true, whereas paired_returns treats it as false. The same input therefore yields a return curve error but valid_return_count=0 and null final returns.",
+        "correction": "Use the same default as the other consumers, `row.get(\"return_evaluated\", True)`, or explicitly reject curves missing the flag."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "A nonfinite half-split discrepancy is passed directly to max. For a multiset containing NaN and a finite value, `max([nan, 5.0])` is NaN while `max([5.0, nan])` is 5.0, so the reported max_mc_half_split_cov_pct depends on trajectory order and can also turn an infinite value into a null summary.",
+        "correction": "Collect only finite values with math.isfinite before taking the maximum, or handle a nonfinite in-window discrepancy consistently as an empirical failure instead of feeding NaN to max."
+      }
+    ]
+  }
+}

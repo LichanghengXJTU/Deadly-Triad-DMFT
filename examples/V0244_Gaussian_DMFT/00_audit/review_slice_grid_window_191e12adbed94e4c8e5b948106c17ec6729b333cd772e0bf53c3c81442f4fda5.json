@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "191e12adbed94e4c8e5b948106c17ec6729b333cd772e0bf53c3c81442f4fda5",
+  "review": {
+    "config_id": "V0244",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the shared checkpoint state and block norms, n*batch window conversions, plot/summary filters, denominators, return-gated missing handling, and split diagnostics; empty and pre-batch windows give zero eligible checkpoints, aligned failure cutoffs exclude the failing batch, and theoretical poles and empirical failures use separate branches."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "In float64, take a valid Gram K=J+I (so K-11^T=I) and a charge vector c with one isolated entry 10^200 and all others zero. The true sector norm is sqrt(c^T(K-11^T)c+(sum(c)+a)^2)=sqrt(2)*10^200, which is finite, but the unscaled quadratic form in `bulk` evaluates (10^200)^2 and overflows to +inf; the following finite check then raises FloatingPointError('Invalid Gram mean norm'). This incorrectly treats an isolated large finite charge as invalid.",
+        "correction": "Scale `c` by `max(abs(c))` before evaluating the quadratic form, scale the negative-rounding tolerance accordingly, and return `scale*sqrt(bulk_scaled)` as the bulk term, following `_matrix_norm`'s scaled-squaring pattern."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and a shared checkpoint at n=10, t=100, setting mic numerical_overflow_t=100 makes curve_cap_t=90, but this loop still calls `_checkpoint_metrics` at t=100 before filtering by `in_window`. If the failing checkpoint contains inf or NaN, `_matrix_norm` or `_state_norm` raises FloatingPointError and aborts the cell instead of recording NUMERICAL_FAILURE; an empty valid window is likewise poisoned by out-of-window nonfinite checkpoint data.",
+        "correction": "For checkpoints with t>curve_cap_t, evaluate them only when their tensors are finite; otherwise record their diagnostic metric fields as None (or omit them from full-window averaging), while still rejecting a nonfinite checkpoint inside the eligible window."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "A nonfinite value outside the cutoff is not filtered: if the finite entries have maximum 5.0 and a later failing point stores +inf, max_split_pct becomes inf and is later serialized as null, losing 5.0; a leading NaN makes `max` return NaN even though 5.0 exists, while reversing the order can return 5.0. Thus a nonfinite trajectory makes the split-sample diagnostic disappear or depend on ordering.",
+        "correction": "Restrict the generator to `math.isfinite(pt.get(...))` values (in addition to the existing non-None check) before taking the maximum."
+      }
+    ]
+  }
+}

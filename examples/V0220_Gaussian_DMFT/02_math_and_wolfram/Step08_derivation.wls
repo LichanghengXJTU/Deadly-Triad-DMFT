@@ -1,7 +1,13 @@
 Hmat = {{Hdd, Hdt}, {Hdt, Htt}};
 uVec = {{uD}, {utau}};
-quadInv = (Dot[Transpose[uVec], Inverse[Hmat], uVec])[[1, 1]];
-AssertZero["step08_2x2_hst_completion", Simplify[quadInv - (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat]]];
-LHSphase = Xhatw*(Xnextw - Xnw) + Xhatpi*(Xnextpi - Xnpi) + Xhatmu*(Xnextmu - Xnmu) - Xhatw*Driftw - Xhatpi*Driftpi - Xhatmu*Driftmu - Xhatw*zetaw - Xhatpi*zetapi - Xhatmu*zetamu;
-RHSphase = Xhatw*(Xnextw - (Xnw + Driftw + zetaw)) + Xhatpi*(Xnextpi - (Xnpi + Driftpi + zetapi)) + Xhatmu*(Xnextmu - (Xnmu + Driftmu + zetamu));
-AssertZero["step08_langevin_phase_grouping", Simplify[LHSphase - RHSphase]];
+quadInv = (Transpose[uVec] . Inverse[Hmat] . uVec)[[1, 1]];
+quadExplicit = (Htt*uD^2 - 2*Hdt*uD*utau + Hdd*utau^2)/Det[Hmat];
+AssertZero["step08_2x2_hst_completion", Simplify[quadInv - quadExplicit]];
+zetamu = 0;
+phaseLeft = Xhatw*(Xnextw - Xw) + Xhatpi*(Xnextpi - Xpi) + Xhatmu*(Xnextmu - Xmu) - Xhatw*driftw - Xhatpi*driftpi - Xhatmu*driftmu - Xhatw*zetaw - Xhatpi*zetapi - Xhatmu*zetamu;
+phaseRight = Xhatw*(Xnextw - (Xw + driftw + zetaw)) + Xhatpi*(Xnextpi - (Xpi + driftpi + zetapi)) + Xhatmu*(Xnextmu - (Xmu + driftmu + zetamu));
+AssertZero["step08_langevin_phase_grouping", Expand[phaseLeft - phaseRight]];
+bias = k21*bp + k22*bm;
+jointBias = p*bias*xLow + (1-p)*bias*xHigh;
+meanX = p*xLow + (1-p)*xHigh;
+AssertZero["step08_deterministic_bias_covariance",Expand[jointBias-bias*meanX]];

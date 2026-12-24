@@ -1,18 +1,21 @@
 % V0251 Certified Microscopic RL Equation System (6 Equations)
 % M1: critic_batch_update
-w_{n+1}=w_n+\frac{\eta_w}{B\sqrt{N}}\sum_{b=1}^{B}f_n^*(s_{n,b})\rho_{n,b}\Delta_{n,b}\phi(s_{n,b}),\quad f_n^*(s_{n,b})=\frac{d_{\pi_n,\gamma}(s_{n,b})}{q_{\mu_n}(s_{n,b})}.
+w_{n+1}=w_n+\frac{\eta_w}{B}\sum_{b=1}^{B}f_n^*(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{\phi(s_{n,b})}{\sqrt{N}},\;f_n^*(s)=(1-\gamma)[p_0^\top(I-\gamma P_{\pi_n})^{-1}]_s/q_{\mu_n}(s)
 
-% M2: target_actor_batch_update_and_b_pi
-\theta_{n+1}^\pi=\theta_n^\pi+\frac{\eta_\pi}{B\sqrt{M}}\sum_{b=1}^{B}k_0(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{R_{n,b}}{\sigma_\pi^2}\psi(s_{n,b})+\eta_\pi\lambda(\theta_n^\mu-\theta_n^\pi),\quad k_0(s)=1+0.5x_s,\quad b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\quad b_{\pi,0}=0.
+% M2: target_actor_batch_update_and_bias_offset
+\theta_{n+1}^\pi=\theta_n^\pi+\frac{\eta_\pi}{B}\sum_{b=1}^{B}k_0(s_{n,b})\rho_{n,b}\Delta_{n,b}\frac{1}{\sigma_\pi^2}R_{n,b}\frac{\psi(s_{n,b})}{\sqrt{M}}
++\eta_\pi\lambda(\theta_n^\mu-\theta_n^\pi),\;b_{\pi,n+1}=b_{\pi,n}+\eta_\pi\lambda(b_{\mu,n}-b_{\pi,n}),\;b_{\pi,0}=0,\;\theta_0^\pi=\theta_0^\mu=0,\;k_0(s)=1+0.5x_s,\;\lambda=0.05
 
-% M3: behavior_actor_update_and_b_mu
-\theta_{n+1}^\mu=\theta_n^\mu+\eta_\mu(\theta_n^\pi-\theta_n^\mu),\quad b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n}),\quad b_{\mu,0}=b_\mu.
+% M3: behavior_actor_update_and_offset
+\theta_{n+1}^\mu=\theta_n^\mu+\eta_\mu(\theta_n^\pi-\theta_n^\mu),\;b_{\mu,n+1}=b_{\mu,n}+\eta_\mu(b_{\pi,n}-b_{\mu,n}),\;b_{\mu,0}=b_\mu=\delta_m,\;\eta_\mu=0.10,\quad \delta_m^{\mathrm{ref}}=0.3
 
-% M4: td_residual_and_episodic_sampling
-\Delta_{n,b}=r_{n,b}+\gamma\frac{w_n^\top\phi(s'_{n,b})}{\sqrt{N}}-\frac{w_n^\top\phi(s_{n,b})}{\sqrt{N}},\quad s_{n,1}\sim p_0(s)=1/S,\quad S=128,\quad s'_{n,b}\sim P(\cdot\mid s_{n,b},a_{n,b}),\quad s_{n,b+1}=s'_{n,b}\quad(b=1,\ldots,B-1),\quad a_{n,b}\sim\mu_n(\cdot\mid s_{n,b}).
+% M4: td_residual_and_episodic_sampling_law
+\Delta_{n,b}=r_{n,b}+\gamma\frac{w_n^\top\phi(s_{n,b+1})}{\sqrt{N}}
+-\frac{w_n^\top\phi(s_{n,b})}{\sqrt{N}},\;a_{n,b}\sim\mu_n(\cdot|s_{n,b}),\;s_{n,b+1}\sim P(\cdot|s_{n,b},a_{n,b}),\;s_{n,1}\sim p_0,\;p_0(s)=1/S,\;S=128
 
 % M5: policy_mean_fields_gap_and_action_residual
-m_{\pi,n}(s)=b_{\pi,n}+\frac{(\theta_n^\pi)^\top\psi(s)}{\sqrt{M}},\quad m_{\mu,n}(s)=b_{\mu,n}+\frac{(\theta_n^\mu)^\top\psi(s)}{\sqrt{M}},\quad \tau_{n,b}=m_{\mu,n}(s_{n,b})-m_{\pi,n}(s_{n,b}),\quad R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})=\tau_{n,b}+\sigma_\mu\xi_{n,b}.
+m_{\pi,n}(s)=b_{\pi,n}+(\theta_n^\pi)^\top\psi(s)/\sqrt{M},\;m_{\mu,n}(s)=b_{\mu,n}+(\theta_n^\mu)^\top\psi(s)/\sqrt{M},\;\tau_{n,b}=m_{\mu,n}(s_{n,b})-
+m_{\pi,n}(s_{n,b}),\;R_{n,b}=a_{n,b}-m_{\pi,n}(s_{n,b})
 
-% M6: off_policy_importance_ratio
-L_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp\left(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2}\right),\quad \rho_{n,b}=\frac{L_{n,b}}{(1-\varepsilon)L_{n,b}+\varepsilon}\in\left(0,\frac{1}{1-\varepsilon}\right]=\left(0,\frac{4}{3}\right],\quad \mu_n(a\mid s)=(1-\varepsilon)\pi_n(a\mid s)+\varepsilon\mu_0(a\mid s),\quad \varepsilon=0.25,\quad P_{\mu_n},q_{\mu_n}\quad \text{dynamic}.
+% M6: off_policy_gaussian_likelihood_ratio
+\rho_{n,b}=\frac{\sigma_\mu}{\sigma_\pi}\exp(-\frac{R_{n,b}^2}{2\sigma_\pi^2}+\frac{(R_{n,b}-\tau_{n,b})^2}{2\sigma_\mu^2})

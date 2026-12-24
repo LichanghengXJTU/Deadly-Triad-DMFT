@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "06f4f36d0e8791abcb57b1a9b64077ec44ae436e3e410ac7b08db477a4605c6b",
+  "review": {
+    "config_id": "V0221",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked projected phi/psi Grams, fixed k0(s) multipliers, D behavior as tracking rather than a mixture, the TD first and mixed second force integrands, tracked state carry, and the two-cross-term gap covariance."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "For the zero-reward successor branch of E3+ or E3- (has_zero_atom is true), r=0 does not make the force nonzero-free: Delta=gamma*V(s')-V(s) and R=a-m_pi are generally nonzero once the value or policy has moved, so F_w=k0*rho*Delta*phi(s) and F_pi=k0*rho*Delta*R/sigma_pi^2*psi(s) contribute nonzero first and mixed second moments. This guard skips every such force-mark addition to carry_force, whereas the B=1 path in _tracked_single_edge computes g_w, g_a, q_ww, q_wa and q_aa first and only then filters the endpoint by zero_mask. The zero-reward phase therefore loses the Y-with-force cross moments for B>1.",
+        "correction": "Execute the force-mark block for zero-reward endpoints too, retaining the low-only endpoint restriction: unindent the block instead of skipping it, and when low_only is true apply mask to the successor axis of g in source(u_prefix,g) as well as to the already masked vmark/dmark terms."
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "f94bc0ba2d39b6e22bef151f7c46c6f4a893afb65b819d4287f6a9b48d750b84",
+  "review": {
+    "config_id": "V0260",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the shared checkpoint norms, valid-window cutoffs, full-horizon selection, regime classification, plot/summary aggregation, denominator handling, and transition-versus-batch scaling in remote_grid_runner.py, including empty/cutoff windows, large finite covariance entries, missing/nonfinite measurements, and theoretical versus empirical failure fields."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "for n in shared_cks:\n        t = n * cell[\"batch_B\"]\n        info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "A numerical overflow at transition t_f is explicitly excluded from the comparison window by rounding its cutoff to the preceding batch boundary, but a shared checkpoint at or after t_f is still passed to _checkpoint_metrics before the in_window test. If the failing trajectory supplies a nonfinite covariance or mean at that checkpoint, _matrix_norm/_state_norm raises FloatingPointError and aborts the cell instead of retaining the pre-failure window and classifying the cell as NUMERICAL_FAILURE. The same unfiltered loop also processes post-empirical-cutoff checkpoints.",
+        "correction": "Skip _checkpoint_metrics entries with t > curve_cap_t when the cell cannot reach the complete-horizon diagnostic, or guard the diagnostic loop so nonfinite checkpoints outside the valid window are recorded as unavailable rather than raising; retain all in-window checkpoints and any required complete-horizon finite checkpoints."
+      }
+    ]
+  }
+}

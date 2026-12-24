@@ -1,0 +1,51 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "d735af721dd723a17eca3a1e515528fcb7f98b5e5492aa41d5cfe3f241ed73f3",
+  "review": {
+    "config_id": "V0206",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated checkpoint norms and cutoffs, verified t=n*batch conversion and ceil/floor cutoff rules, empty and pre-batch windows, checkpoint cutoffs, denominator and missing-data handling, split-sample diagnostics, plot category coverage, and separate theoretical-pole and empirical-failure criteria."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and mic numerical_overflow_t=10, _comparison_window returns curve_cap_t=0, but checkpoint n=1 at t=10 is still evaluated before in_window is recorded. If that excluded checkpoint has a NaN covariance, _matrix_norm raises FloatingPointError, so the now-empty valid window aborts rather than producing no valid checkpoints.",
+        "correction": "Guard out-of-window checkpoint evaluation so a nonfinite or failed excluded checkpoint is recorded without numeric metrics instead of aborting; continue to raise for invalid values at t<=curve_cap_t and prevent full-horizon averages from using a truncated diagnostic list."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For a valid Gram K=J+I, so K-J=I, c=(1e200,0,...), and a=0, the formula has sqrt(c^T(K-J)c)=1e200 and sum(c)+a=1e200, so the state norm is about 1.414e200 and finite. The unnormalized product c @ (gram - 1.0) @ c is 1e400, becomes infinity, and the function raises Invalid Gram mean norm.",
+        "correction": "Scale the charges before forming the quadratic form and compute abs(scale)*sqrt(x^T(K-J)x) without squaring scale; also form sum(c)+a and the negative-quantity tolerance in scaled units."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None is assigned a zero-length window by the innate-pole branch of _comparison_window and classified INNATE_NARROW_MU_POLE, but has_finite_window_or_pole returns False and excludes it from the supercritical/pole summary selection.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Non-None split discrepancies are passed directly to max without a finite check. Because Python max retains its first operand when comparisons with NaN are false, a chronological sequence [NaN, 5] yields NaN while [5, NaN] yields 5; an infinity is likewise propagated. A nonfinite trajectory therefore makes the reported split diagnostic order-dependent and can write NaN/infinity into the row.",
+        "correction": "For each non-None half_split_cov_discrepancy_pct, raise FloatingPointError if it is not finite before taking max, matching the other trajectory-observable checks; otherwise take the maximum only over verified finite values."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If curve_cap_t>0 but every valid w_norm or theta_norm entry is None on both arms, valid_pairs is empty, yet valid_window_norm_order_ratio is reported as 1.0 because the final condition checks only curve_cap_t>0. Both-missing curve observables are skipped by curve_l2_rel_err_pct rather than raising, so missing data is recorded as perfect norm ordering.",
+        "correction": "Initialize norm_order_ratio to None, set it only after at least one finite numeric pair is observed, and report None when valid_pairs is empty."
+      }
+    ]
+  }
+}

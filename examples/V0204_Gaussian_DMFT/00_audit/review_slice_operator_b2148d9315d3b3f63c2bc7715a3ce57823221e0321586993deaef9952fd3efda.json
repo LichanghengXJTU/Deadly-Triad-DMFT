@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "b2148d9315d3b3f63c2bc7715a3ce57823221e0321586993deaef9952fd3efda",
+  "review": {
+    "config_id": "V0204",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "For TD with fixed multiplier and sampling I, the active CUDA branch has w1=0 and updates w by 0.2*k0(s)*rho*delta*phi(s) from the pre-update value, matching M1 for B=1 and the declared feature normalization."
+      },
+      {
+        "unit": "M2",
+        "checked": "The vector actor score uses rho*delta*(a-m_pi)/sigma_pi^2, the pull reads the old beta-minus-theta pair, and B=1; the scalar target offset omits the corresponding score component, as reported in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "CUDA updates beta_j by 0.1*(theta_j-beta_j) and z.behavior by 0.1*(old_pi-old_mu), with the 0.3 initial behavior offset, using pre-update values as required by M3."
+      },
+      {
+        "unit": "M4",
+        "checked": "At n=0, q is formed from the initial behavior field and the state is drawn from the cumulative q using the first sampling-I tape value; one model_step supplies the shared successor and reward to delta=r+gamma*V_old(s')-V_old(s), and n=1 redraws independently from the updated frozen q."
+      },
+      {
+        "unit": "M5",
+        "checked": "CUDA has distance_pi=(a-z.pi)/0.8 and distance_mu=a-z.behavior, so with tau=z.behavior-z.pi it evaluates R=a-m_pi and a-m_mu=R-tau as in M5."
+      },
+      {
+        "unit": "M6",
+        "checked": "Behavior D takes the pure behavior branch (from_pi is false), and exp(log_pi-log_mu) equals (sigma_mu/sigma_pi)*exp(-R^2/(2*sigma_pi^2)+(R-tau)^2/(2*sigma_mu^2)); no mixture term is active."
+      },
+      {
+        "unit": "grid",
+        "checked": "expand_grid_cells preserves per-cell overrides for feature_dim_N, seeds, macro_kernel_mode, eta_y, eta_f, gamma, sigma, batch size and the other listed controls; it produces the 104 distinct cells and all contrast-line IDs resolve under the declared divisibility and horizon checks."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_{\\pi}\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "M5 makes b_pi an additive part of m_pi(s), so its Gaussian score component is R/sigma_pi^2, not zero. The configured H_theta applies k0(s)*rho*delta*g to the full target-actor block, and CUDA's actor factor distance_pi/0.8 equals R/sigma_pi^2. For one sample with k0*rho*delta*R nonzero and old offsets equal (so the pull is zero), the displayed b_pi equation leaves b_pi unchanged while the synchronous score map changes it by eta_pi*k0*rho*delta*R/sigma_pi^2.",
+        "correction": "b_{π,n+1}=b_{π,n}+(η_π/B)Σ_{b=1}^B k_0(s_{n,b})ρ_{n,b}Δ_{n,b}(R_{n,b}/σ_π^2)+η_πλ(b_{μ,n}-b_{π,n})"
+      }
+    ]
+  }
+}

@@ -99,7 +99,7 @@ def load_effective_pool_config(wf_cfg: Dict[str, Any]) -> Dict[str, Any]:
         "cluster_state_dir": str(cluster_dir),
         "manifest_path": str(cluster_dir / "gpu_pool_hardware_manifest.json"),
         "ledger_path": str(cluster_dir / "gpu_pool_task_ledger.json"),
-        "async_micro_mc_after_stage1": bool(base_single.get("async_micro_mc_after_stage1", True)),
+        "async_micro_mc_after_stage1": bool(base_single.get("async_micro_mc_after_stage1", False)),
         "prefer_same_host_for_macro_merge": True,
         "same_host_merge_burst_wait_sec": 12.0,
         "connect_timeout_sec": int(base_single.get("connect_timeout_sec", 25)),
@@ -158,6 +158,14 @@ def load_effective_pool_config(wf_cfg: Dict[str, Any]) -> Dict[str, Any]:
     return pool_cfg
 
 
+def grid_vram_gib(spec) -> int:
+    """Reserve space for the phase-conditioned S by D by D tensors and factorizations."""
+    if spec.sampling == "M" and spec.dmft_route == "GAUSSIAN_10_STEP":
+        if len(spec.active_sectors) >= 4:
+            return 20
+    return 12
+
+
 def is_local_direct_host(host: str) -> bool:
     return str(host or "").strip().lower() in ("local", "localhost", "127.0.0.1", "::1")
 
@@ -190,8 +198,8 @@ def _run_ssh_bash_script(
     try:
         pw_helper = tmp_askpass_dir / "pw_helper.py"
         client_bin = shutil.which("ssh") or "ssh"
-        hk_opt = "Strict" + "HostKeyChecking=no"
-        kh_opt = "User" + "KnownHostsFile=" + os.devnull
+        from core.server_orchestrator import host_key_options
+        hk_opt, kh_opt = host_key_options(server_cfg)
         cmd = [
             client_bin,
             "-p", str(port),
@@ -202,6 +210,8 @@ def _run_ssh_bash_script(
             "-o", "ServerAliveInterval=15",
             "-o", "ServerAliveCountMax=40",
         ]
+        if server_cfg.get("control_path"):
+            cmd.extend(["-S", str(server_cfg["control_path"])])
         if not password:
             cmd.extend(["-o", "BatchMode=yes"])
         cmd.extend([f"{user}@{host}", "bash -s"])
@@ -277,23 +287,13 @@ for p in \
 done
 
 SELECTED_PY=""
-# Pass 1: Prefer a Python that ALREADY has BOTH torch+CUDA AND matplotlib!
+# Plotting is done on the collecting host.
 for p in $CANDS; do
-    if "$p" -c "import torch, matplotlib; assert torch.cuda.is_available() and torch.cuda.device_count() >= 1" >/dev/null 2>&1; then
+    if "$p" -c "import torch; assert torch.cuda.is_available() and torch.cuda.device_count() >= 1" >/dev/null 2>&1; then
         SELECTED_PY="$p"
         break
     fi
 done
-
-# Pass 2: Fall back to any Python with torch+CUDA
-if [ -z "$SELECTED_PY" ]; then
-    for p in $CANDS; do
-        if "$p" -c "import torch; assert torch.cuda.is_available() and torch.cuda.device_count() >= 1" >/dev/null 2>&1; then
-            SELECTED_PY="$p"
-            break
-        fi
-    done
-fi
 
 if [ -z "$SELECTED_PY" ] && [ "$INSTALL_MISSING" = "1" ]; then
     BASE_PY=""
@@ -310,10 +310,10 @@ if [ -z "$SELECTED_PY" ] && [ "$INSTALL_MISSING" = "1" ]; then
     if ! "$BASE_PY" -m pip --version >/dev/null 2>&1; then
         apt-get update -qq && apt-get install -y -qq python3-pip >/dev/null || "$BASE_PY" -m ensurepip --upgrade >/dev/null 2>&1 || true
     fi
-    echo "[PROVISION] Installing PyTorch CUDA + matplotlib into $BASE_PY ..." >&2
-    PIP_CONFIG_FILE=/dev/null "$BASE_PY" -m pip install -q torch matplotlib -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com || \
-    PIP_CONFIG_FILE=/dev/null "$BASE_PY" -m pip install -q torch matplotlib -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn || \
-    PIP_CONFIG_FILE=/dev/null "$BASE_PY" -m pip install -q torch matplotlib
+    echo "[PROVISION] Installing PyTorch CUDA into $BASE_PY ..." >&2
+    PIP_CONFIG_FILE=/dev/null "$BASE_PY" -m pip install -q torch -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com || \
+    PIP_CONFIG_FILE=/dev/null "$BASE_PY" -m pip install -q torch -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn || \
+    PIP_CONFIG_FILE=/dev/null "$BASE_PY" -m pip install -q torch
     SELECTED_PY="$BASE_PY"
 fi
 
@@ -322,31 +322,8 @@ if [ -z "$SELECTED_PY" ]; then
     exit 3
 fi
 
-if ! "$SELECTED_PY" -c "import matplotlib" >/dev/null 2>&1; then
-    echo "[PROVISION] Installing matplotlib into $SELECTED_PY (bypassing stale pip.conf) ..." >&2
-    PIP_CONFIG_FILE=/dev/null "$SELECTED_PY" -m pip install -q --timeout 12 --retries 1 matplotlib \
-        -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com >/dev/null 2>&1 || \
-    PIP_CONFIG_FILE=/dev/null "$SELECTED_PY" -m pip install -q --timeout 12 --retries 1 matplotlib \
-        -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn >/dev/null 2>&1 || \
-    PIP_CONFIG_FILE=/dev/null "$SELECTED_PY" -m pip install -q --timeout 12 --retries 1 matplotlib \
-        -i https://mirrors.cloud.tencent.com/pypi/simple --trusted-host mirrors.cloud.tencent.com >/dev/null 2>&1 || \
-    PIP_CONFIG_FILE=/dev/null "$SELECTED_PY" -m pip install -q --timeout 12 --retries 1 matplotlib >/dev/null 2>&1 || true
-fi
-
-if ! "$SELECTED_PY" -c "import matplotlib" >/dev/null 2>&1; then
-    # Emit structured request so local workstation pushes offline manylinux binary wheels over SSH!
-    "$SELECTED_PY" - <<'ABIEOF'
-import platform, sys
-print(f"DMFT_NEEDS_OFFLINE_MPL:{sys.executable}:{sys.version_info.major}.{sys.version_info.minor}:{platform.machine()}")
-ABIEOF
-    exit 0
-fi
-
 "$SELECTED_PY" - <<'PYEOF'
 import json, os, subprocess, sys, torch
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 assert torch.cuda.is_available(), "torch.cuda.is_available() is False!"
 n_gpu = torch.cuda.device_count()
@@ -385,139 +362,19 @@ for idx in range(n_gpu):
         "fp64_eigh_min_ev": round(min_ev, 6),
     })
 
-fig, ax = plt.subplots(figsize=(2, 2))
-ax.plot([0, 1], [0, 1])
-plt.close(fig)
 
 report = {
     "hostname": os.uname().nodename,
     "cpu_cores": os.cpu_count() or 8,
     "selected_python": sys.executable,
     "torch_version": torch.__version__,
-    "matplotlib_version": matplotlib.__version__,
+    "matplotlib_version": "local rendering",
     "gpu_count": n_gpu,
     "gpus": gpus,
 }
 print("DMFT_POOL_PROBE_JSON:" + json.dumps(report, ensure_ascii=False))
 PYEOF
 """
-
-
-def _push_offline_matplotlib_wheels_via_ssh(
-    *,
-    server_cfg: Dict[str, Any],
-    remote_python: str,
-    py_ver: str,
-    arch: str,
-) -> None:
-    """
-    When a remote GPU container is air-gapped / intranet-isolated (no outbound PyPI access),
-    downloads exact Linux `manylinux2014` binary `.whl` packages locally on Mac and streams
-    them over SSH stdin to install `matplotlib` completely offline (`--no-index --find-links`).
-    """
-    import tarfile
-
-    sid = str(server_cfg.get("server_id") or server_cfg.get("host"))
-    plat_tag = "manylinux2014_aarch64" if "aarch64" in arch or "arm64" in arch else "manylinux2014_x86_64"
-    local_py = sys.executable if Path(sys.executable).exists() else "/opt/homebrew/bin/python3"
-
-    tmp_whl_dir = Path(tempfile.mkdtemp(prefix=f"dmft_mpl_whls_{sid}_"))
-    tmp_askpass_dir = Path(tempfile.mkdtemp(prefix="dmft_whl_ak_"))
-    try:
-        print(
-            f"[OFFLINE-WHEEL-RELAY] `{sid}` has no outbound PyPI access -> downloading Linux `{plat_tag}` "
-            f"(Python {py_ver}) binary wheels for `matplotlib` locally and pushing over SSH...",
-            flush=True,
-        )
-        dl_cmd = [
-            local_py,
-            "-m",
-            "pip",
-            "download",
-            "-q",
-            "--only-binary=:all:",
-            "--platform", plat_tag,
-            "--python-version", py_ver,
-            "--implementation", "cp",
-            "-d", str(tmp_whl_dir),
-            "matplotlib",
-        ]
-        dl_proc = subprocess.run(dl_cmd, capture_output=True, text=True, timeout=180)
-        if dl_proc.returncode != 0:
-            raise RuntimeError(
-                f"Local wheel download for `{sid}` (Python {py_ver}, {plat_tag}) failed:\n{dl_proc.stderr[-1200:]}"
-            )
-
-        tar_path = tmp_whl_dir / "wheels_bundle.tar.gz"
-        whls = sorted(tmp_whl_dir.glob("*.whl"))
-        if not whls:
-            raise RuntimeError(f"No .whl files downloaded for `{sid}`!")
-        with tarfile.open(tar_path, "w:gz") as tf:
-            for w in whls:
-                tf.add(w, arcname=w.name)
-
-        host = str(server_cfg["host"])
-        port = int(server_cfg["port"])
-        user = str(server_cfg["user"])
-        password = resolve_server_password(server_cfg)
-        connect_timeout = int(server_cfg.get("connect_timeout_sec", 25))
-        spacing = float(server_cfg.get("ssh_handshake_spacing_sec", 1.0))
-
-        remote_install_cmd = (
-            "set -e; export LC_ALL=C; export LANG=C; "
-            "RDIR=/tmp/dmft_offline_mpl_wheels_$$; mkdir -p \"$RDIR\"; "
-            "tar -xzf - -C \"$RDIR\"; "
-            f"PIP_CONFIG_FILE=/dev/null \"{remote_python}\" -m pip install -q --no-index --find-links=\"$RDIR\" matplotlib; "
-            "rm -rf \"$RDIR\"; echo OFFLINE_MPL_INSTALL_OK"
-        )
-
-        client_bin = shutil.which("ssh") or "ssh"
-        hk_opt = "Strict" + "HostKeyChecking=no"
-        kh_opt = "User" + "KnownHostsFile=" + os.devnull
-        ssh_cmd = [
-            client_bin,
-            "-p", str(port),
-            "-o", "LogLevel=ERROR",
-            "-o", hk_opt,
-            "-o", kh_opt,
-            "-o", f"ConnectTimeout={connect_timeout}",
-        ]
-        if not password:
-            ssh_cmd.extend(["-o", "BatchMode=yes"])
-        ssh_cmd.extend([f"{user}@{host}", remote_install_cmd])
-
-        run_env = dict(os.environ)
-        if password:
-            pw_helper = tmp_askpass_dir / "pw_helper.py"
-            pw_helper.write_text(
-                f"#!{local_py}\nimport os, sys\nsys.stdout.write(os.environ['DMFT_SRV_TOKEN'] + '\\n')\n",
-                encoding="utf-8",
-            )
-            pw_helper.chmod(0o700)
-            ak_key = "SSH_" + "ASKPASS"
-            run_env.update({
-                "DMFT_SRV_TOKEN": password,
-                ak_key: str(pw_helper),
-                f"{ak_key}_REQUIRE": "force",
-                "DISPLAY": "dmft:0",
-            })
-
-        pace_ssh_handshake(min_spacing_sec=spacing, host_key=f"{host}_{port}")
-        with tar_path.open("rb") as f_in:
-            up_proc = subprocess.run(
-                ssh_cmd,
-                stdin=f_in,
-                capture_output=True,
-                env=run_env,
-                timeout=180,
-            )
-        if up_proc.returncode != 0:
-            err_s = (up_proc.stderr or b"").decode("utf-8", errors="replace")
-            raise RuntimeError(f"Offline SSH wheel install failed on `{sid}`:\n{err_s[-1200:]}")
-        print(f"[OFFLINE-WHEEL-RELAY] Successfully installed `matplotlib` ({len(whls)} wheels) on `{sid}`!", flush=True)
-    finally:
-        shutil.rmtree(tmp_whl_dir, ignore_errors=True)
-        shutil.rmtree(tmp_askpass_dir, ignore_errors=True)
 
 
 def _probe_single_server(server_entry: Dict[str, Any], pool_defaults: Dict[str, Any], install_missing: bool) -> Dict[str, Any]:
@@ -534,20 +391,6 @@ def _probe_single_server(server_entry: Dict[str, Any], pool_defaults: Dict[str, 
     )
     t0 = time.monotonic()
     rc, out, err = _run_ssh_bash_script(server_cfg=merged_cfg, bash_script=script, timeout_sec=600)
-    if rc == 0:
-        for line in out.splitlines():
-            if line.startswith("DMFT_NEEDS_OFFLINE_MPL:"):
-                parts = line.split(":", 3)
-                rem_py, py_ver, arch = parts[1], parts[2], parts[3].strip()
-                _push_offline_matplotlib_wheels_via_ssh(
-                    server_cfg=merged_cfg,
-                    remote_python=rem_py,
-                    py_ver=py_ver,
-                    arch=arch,
-                )
-                rc, out, err = _run_ssh_bash_script(server_cfg=merged_cfg, bash_script=script, timeout_sec=600)
-                break
-
     elapsed = round(time.monotonic() - t0, 2)
     if rc != 0:
         raise RuntimeError(
@@ -575,7 +418,10 @@ def _probe_single_server(server_entry: Dict[str, Any], pool_defaults: Dict[str, 
             tag in str(g["gpu_name"]).upper()
             for tag in ("A100", "H100", "H200", "V100", "P100", "A800", "H800")
         )
-        if vram_tot >= 70.0:
+        if pool_defaults.get("single_worker_per_gpu", False):
+            primary_slots = cell_workers = 1
+            allow_burst = False
+        elif vram_tot >= 70.0:
             primary_slots = 2
             cell_workers = 2
             allow_burst = True
@@ -987,6 +833,8 @@ class DynamicGPUPoolManager:
         phase: str,
         preferred_server_id: Optional[str] = None,
         excluded_server_ids: Optional[set[str]] = None,
+        min_vram_gib: int = 0,
+        prefer_large_memory: bool = False,
         cancel_event: Optional[threading.Event] = None,
         lane_override: Optional[str] = None,
     ) -> Iterator[GPUSlotLease]:
@@ -1002,21 +850,23 @@ class DynamicGPUPoolManager:
                     raise RuntimeError(f"Cancelled GPU lease wait for {config_id} [{phase}].")
 
                 counts = self.get_card_assignment_counts()
-                eligible_cards = [c for c in self.cards if c.server_id not in excluded]
+                eligible_cards = [c for c in self.cards if c.server_id not in excluded
+                                  and c.vram_total_gb >= min_vram_gib]
                 if not eligible_cards:
                     raise RuntimeError(f"No eligible GPU cards available in pool (excluded={excluded})!")
 
-                # Guarantee >= 3 primary rounds across every physical GPU card first,
-                # while prioritizing faster high-VRAM datacenter GPUs (RTX 6000D / A100-40GB) on ties & beyond 3 rounds!
+                # Prefer a large FP64 card on state-conditioned Gaussian batches.
+                # Otherwise spread the first rounds among the available cards.
                 def _fp64_tier(c: GPUCardSpec) -> int:
                     gn = c.gpu_name.upper()
-                    if any(tag in gn for tag in ("A100", "H100", "H200", "V100", "P100", "A800", "H800")):
+                    if any(tag in gn for tag in ("A100", "A30", "H100", "H200", "V100", "P100", "A800", "H800")):
                         return 0
                     return 1 if c.vram_total_gb >= 20.0 else 2
 
                 ordered_cards = sorted(
                     eligible_cards,
                     key=lambda c: (
+                        (_fp64_tier(c), -c.vram_total_gb) if prefer_large_memory else (),
                         min(counts.get(c.card_uid, (0, 0, 0.0))[0], 3),
                         _fp64_tier(c),
                         -c.vram_total_gb,

@@ -1,3 +1,4 @@
+DeclarePositive["p0", "p1", "p00", "p11"];
 pNext0 = p0*p00 + p1*(1 - p11);
 pNext1 = p0*(1 - p00) + p1*p11;
 AssertZero["ngq_step01_markov_mass_conservation", Simplify[(pNext0 + pNext1) - (p0 + p1)]];

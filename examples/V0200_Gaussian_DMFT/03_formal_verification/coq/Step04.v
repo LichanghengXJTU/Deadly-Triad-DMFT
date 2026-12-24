@@ -2,87 +2,132 @@ From Coq Require Import Reals Lra Psatz.
 From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
-Definition Step04_Q_feat (N : nat) (K : nat -> nat -> R)
-    (s sp : nat -> nat) (Jphi Jphip Jpsi : nat -> Vec) : R :=
-  sumN N (fun i => sumN N (fun j =>
-    K (s i) (s j) * dot N (Jphi i) (Jphi j) +
-    K (s i) (s j) * dot N (Jpsi i) (Jpsi j) +
-    K (s i) (sp j) * dot N (Jphi i) (Jphip j) +
-    K (sp i) (s j) * dot N (Jphip i) (Jphi j) +
-    K (sp i) (sp j) * dot N (Jphip i) (Jphip j))).
+Definition step04_Jvec (j1 j2 j3 : R) : Vec :=
+  fun i : nat =>
+    match i with
+    | O => j1
+    | S O => j2
+    | S (S O) => j3
+    | _ => 0
+    end.
 
-Definition Step04_Q_phi_phi (N : nat) (K : nat -> nat -> R)
-    (s sp : nat -> nat) (Jphi Jphip Jpsi : nat -> Vec) : R :=
-  sumN N (fun i => sumN N (fun j =>
-    K (s i) (s j) * dot N (Jphi i) (Jphi j))).
+Definition step04_Kmat
+    (K11 K12 K13 K22 K23 K33 : R) : Mat :=
+  fun i j : nat =>
+    match i, j with
+    | O, O => K11
+    | O, S O => K12
+    | O, S (S O) => K13
+    | S O, O => K12
+    | S O, S O => K22
+    | S O, S (S O) => K23
+    | S (S O), O => K13
+    | S (S O), S O => K23
+    | S (S O), S (S O) => K33
+    | _, _ => 0
+    end.
 
-Definition Step04_Q_psi_psi (N : nat) (K : nat -> nat -> R)
-    (s sp : nat -> nat) (Jphi Jphip Jpsi : nat -> Vec) : R :=
-  sumN N (fun i => sumN N (fun j =>
-    K (s i) (s j) * dot N (Jpsi i) (Jpsi j))).
+Theorem step04_local_blocks :
+  forall (D K_dim : nat) (L_mat : Mat) (q : Vec)
+         (K11 K12 K13 K22 K23 K33 j1 j2 j3 : R),
+    - (1 / 2) *
+        sumN K_dim
+          (fun k : nat =>
+             (sumN D (fun i : nat => L_mat i k * q i)) ^ 2)
+      = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q
+    /\
+    dot 3
+      (step04_Jvec j1 j2 j3)
+      (fun i : nat =>
+         sumN 3
+           (fun j : nat =>
+              step04_Kmat K11 K12 K13 K22 K23 K33 i j *
+              step04_Jvec j1 j2 j3 j))
+      = K11 * j1 ^ 2 + 2 * K12 * j1 * j2 + 2 * K13 * j1 * j3
+        + K22 * j2 ^ 2 + 2 * K23 * j2 * j3 + K33 * j3 ^ 2.
+Proof.
+  intros D K_dim L_mat q K11 K12 K13 K22 K23 K33 j1 j2 j3.
+  repeat match goal with
+         | |- _ /\ _ => split
+         end.
+  - apply eq08_gaussian_factor_quadratic_identity.
+  - unfold dot, step04_Jvec, step04_Kmat.
+    simpl.
+    ring.
+Qed.
 
-Definition Step04_Q_phi_phip (N : nat) (K : nat -> nat -> R)
-    (s sp : nat -> nat) (Jphi Jphip Jpsi : nat -> Vec) : R :=
-  sumN N (fun i => sumN N (fun j =>
-    K (s i) (sp j) * dot N (Jphi i) (Jphip j))).
+(* For fixed real Step03 currents, p enumerates all visited state slots.
+   Standard normal factors contribute -t^2/2 to the log characteristic
+   function. K is the Gram of the normalized rows L for one role.
+   Shared state slots can have identical rows. *)
+Definition step04_cfLog (P W Rk : nat) (L J : Mat) : R :=
+  sumN W (fun i => - (1/2) *
+    sumN Rk (fun k => (sumN P (fun p => L p k * J p i))^2)).
 
-Definition Step04_Q_phip_phi (N : nat) (K : nat -> nat -> R)
-    (s sp : nat -> nat) (Jphi Jphip Jpsi : nat -> Vec) : R :=
-  sumN N (fun i => sumN N (fun j =>
-    K (sp i) (s j) * dot N (Jphip i) (Jphi j))).
+Definition step04_contract (P W : nat) (K J : Mat) : R :=
+  sumN P (fun p => sumN P (fun q => K p q * dot W (J p) (J q))).
 
-Definition Step04_Q_phip_phip (N : nat) (K : nat -> nat -> R)
-    (s sp : nat -> nat) (Jphi Jphip Jpsi : nat -> Vec) : R :=
-  sumN N (fun i => sumN N (fun j =>
-    K (sp i) (sp j) * dot N (Jphip i) (Jphip j))).
+Lemma step04_role (P W Rk : nat) (L J : Mat) :
+  step04_cfLog P W Rk L J = - (1/2) * step04_contract P W (mat_mul_gram P Rk L) J.
+Proof.
+  unfold step04_cfLog.
+  transitivity (sumN W (fun i =>
+    - (1/2) * quad_form P (mat_mul_gram P Rk L) (fun p => J p i))).
+  - apply sumN_ext. intros i _.
+    exact (eq08_gaussian_factor_quadratic_identity P Rk L (fun p => J p i)).
+  - rewrite sumN_scale_l. f_equal.
+    unfold quad_form, step04_contract. rewrite sumN_comm.
+    apply sumN_ext. intros p _. rewrite sumN_comm.
+    apply sumN_ext. intros q _. unfold dot. rewrite <- sumN_scale_l.
+    apply sumN_ext. intros i _. ring.
+Qed.
+
+(* Deterministic columns 1 and x come first, followed by the already
+   normalized residual table. No state-delta replacement is made. *)
+Lemma step04_leading (P Rk p q : nat) (L : Mat) (x : Vec)
+    (one : forall s, L s 0%nat = 1) (coord : forall s, L s 1%nat = x s) :
+  mat_mul_gram P (S (S Rk)) L p q =
+    1 + x p * x q + sumN Rk (fun k => L p (S (S k)) * L q (S (S k))).
+Proof.
+  unfold mat_mul_gram. induction Rk as [|k ih].
+  - cbn [sumN]. rewrite !one, !coord. ring.
+  - change (sumN (S (S k)) (fun j => L p j * L q j) +
+             L p (S (S k)) * L q (S (S k)) =
+             1 + x p * x q + (sumN k (fun j => L p (S (S j)) * L q (S (S j))) +
+             L p (S (S k)) * L q (S (S k)))).
+    rewrite ih. ring.
+Qed.
 
 Theorem v0200_step04_gaussian_bilinear_expansion :
-  forall (N : nat) (K : nat -> nat -> R)
-         (s sp : nat -> nat) (Jphi Jphip Jpsi : nat -> Vec),
-  (Step04_Q_feat N K s sp Jphi Jphip Jpsi =
-    Step04_Q_phi_phi N K s sp Jphi Jphip Jpsi +
-    Step04_Q_psi_psi N K s sp Jphi Jphip Jpsi +
-    Step04_Q_phi_phip N K s sp Jphi Jphip Jpsi +
-    Step04_Q_phip_phi N K s sp Jphi Jphip Jpsi +
-    Step04_Q_phip_phip N K s sp Jphi Jphip Jpsi) /\
-  (exp (- (1 / 2) * Step04_Q_feat N K s sp Jphi Jphip Jpsi) =
-    exp (- (1 / 2) * Step04_Q_phi_phi N K s sp Jphi Jphip Jpsi) *
-    exp (- (1 / 2) *
-      (Step04_Q_psi_psi N K s sp Jphi Jphip Jpsi +
-       Step04_Q_phi_phip N K s sp Jphi Jphip Jpsi +
-       Step04_Q_phip_phi N K s sp Jphi Jphip Jpsi +
-       Step04_Q_phip_phip N K s sp Jphi Jphip Jpsi))).
+  (forall (Pphi Ppsi N M A C : nat) (Lphi Lpsi Jphi Jpsi : Mat),
+    exp (step04_cfLog Pphi N A Lphi Jphi) * exp (step04_cfLog Ppsi M C Lpsi Jpsi) =
+    exp (- (1/2) * (step04_contract Pphi N (mat_mul_gram Pphi A Lphi) Jphi +
+                    step04_contract Ppsi M (mat_mul_gram Ppsi C Lpsi) Jpsi))) /\
+  (forall (P Rk p q : nat) (L : Mat) (x : Vec),
+    (forall s, L s 0%nat = 1) -> (forall s, L s 1%nat = x s) ->
+    mat_mul_gram P (S (S Rk)) L p q =
+      1 + x p * x q + sumN Rk (fun k => L p (S (S k)) * L q (S (S k)))) /\
+  (forall (D K_dim : nat) (L_mat : Mat) (q : Vec)
+         (K11 K12 K13 K22 K23 K33 j1 j2 j3 : R),
+    - (1 / 2) *
+        sumN K_dim
+          (fun k : nat =>
+             (sumN D (fun i : nat => L_mat i k * q i)) ^ 2)
+      = - (1 / 2) * quad_form D (mat_mul_gram D K_dim L_mat) q
+    /\
+    dot 3
+      (step04_Jvec j1 j2 j3)
+      (fun i : nat =>
+         sumN 3
+           (fun j : nat =>
+              step04_Kmat K11 K12 K13 K22 K23 K33 i j *
+              step04_Jvec j1 j2 j3 j))
+      = K11 * j1 ^ 2 + 2 * K12 * j1 * j2 + 2 * K13 * j1 * j3
+        + K22 * j2 ^ 2 + 2 * K23 * j2 * j3 + K33 * j3 ^ 2).
 Proof.
-  intros N K s sp Jphi Jphip Jpsi.
-  assert (Hq :
-    Step04_Q_feat N K s sp Jphi Jphip Jpsi =
-      Step04_Q_phi_phi N K s sp Jphi Jphip Jpsi +
-      Step04_Q_psi_psi N K s sp Jphi Jphip Jpsi +
-      Step04_Q_phi_phip N K s sp Jphi Jphip Jpsi +
-      Step04_Q_phip_phi N K s sp Jphi Jphip Jpsi +
-      Step04_Q_phip_phip N K s sp Jphi Jphip Jpsi).
-  { unfold Step04_Q_feat, Step04_Q_phi_phi, Step04_Q_psi_psi,
-            Step04_Q_phi_phip, Step04_Q_phip_phi, Step04_Q_phip_phip.
-    repeat rewrite <- sumN_plus.
-    apply sumN_ext; intros i Hi.
-    repeat rewrite sumN_plus.
-    reflexivity. }
   split.
-  - exact Hq.
-  - rewrite Hq.
-    replace (- (1 / 2) *
-      (Step04_Q_phi_phi N K s sp Jphi Jphip Jpsi +
-       Step04_Q_psi_psi N K s sp Jphi Jphip Jpsi +
-       Step04_Q_phi_phip N K s sp Jphi Jphip Jpsi +
-       Step04_Q_phip_phi N K s sp Jphi Jphip Jpsi +
-       Step04_Q_phip_phip N K s sp Jphi Jphip Jpsi))
-      with
-      (- (1 / 2) * Step04_Q_phi_phi N K s sp Jphi Jphip Jpsi +
-       - (1 / 2) *
-         (Step04_Q_psi_psi N K s sp Jphi Jphip Jpsi +
-          Step04_Q_phi_phip N K s sp Jphi Jphip Jpsi +
-          Step04_Q_phip_phi N K s sp Jphi Jphip Jpsi +
-          Step04_Q_phip_phip N K s sp Jphi Jphip Jpsi)) by lra.
-    rewrite exp_plus.
-    reflexivity.
+  - intros. rewrite <- exp_plus, !step04_role. f_equal. ring.
+  - split.
+    + exact step04_leading.
+    + exact (@step04_local_blocks).
 Qed.

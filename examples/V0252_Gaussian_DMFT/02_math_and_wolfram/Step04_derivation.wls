@@ -1,9 +1,7 @@
 DeclarePositive["Kvar"];
-GaussLHS = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
-GaussRHS = Exp[(1/2)*Kvar*Jcurr^2];
-AssertZero["step04_gaussian_fourier_mgf", Simplify[GaussLHS - GaussRHS]];
-Kmat = {{2 + x1^2, 1 + x1*x2 + d12, 1 + x1*x3 + d13}, {1 + x1*x2 + d12, 2 + x2^2, 1 + x2*x3 + d23}, {1 + x1*x3 + d13, 1 + x2*x3 + d23, 2 + x3^2}};
-Jvec = {{J1}, {J2}, {J3}};
-Scompact = -(1/2)*(Dot[Transpose[Jvec], Kmat, Jvec][[1, 1]]);
-Sexplicit = -(1/2)*((2 + x1^2)*J1^2 + (2 + x2^2)*J2^2 + (2 + x3^2)*J3^2 + 2*(1 + x1*x2 + d12)*J1*J2 + 2*(1 + x1*x3 + d13)*J1*J3 + 2*(1 + x2*x3 + d23)*J2*J3);
+FourierIntegral = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) + I*Jcurr*g], {g, -Infinity, Infinity}];
+FourierMGF = Exp[-Kvar*Jcurr^2/2];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[FourierIntegral - FourierMGF]];
+Scompact = -(1/2)*(J1*(K11*J1 + K12*J2 + K13*J3) + J2*(K21*J1 + K22*J2 + K23*J3) + J3*(K31*J1 + K32*J2 + K33*J3));
+Sexplicit = -(1/2)*(K11*J1^2 + K22*J2^2 + K33*J3^2 + (K12 + K21)*J1*J2 + (K13 + K31)*J1*J3 + (K23 + K32)*J2*J3);
 AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

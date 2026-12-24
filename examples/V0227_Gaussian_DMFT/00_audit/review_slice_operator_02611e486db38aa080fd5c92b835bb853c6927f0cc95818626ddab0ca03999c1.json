@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "02611e486db38aa080fd5c92b835bb853c6927f0cc95818626ddab0ca03999c1",
+  "review": {
+    "config_id": "V0227",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the exact f*(s) multiplier, TD residual, importance ratio and current-state phi term in the active B=1, TD, exact/exact branch."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the Gaussian score R/sigma_pi^2 and old-parameter proximal pull, and identified the scalar-offset omission below."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked beta tracking uses the old theta-beta pair with eta_mu=0.1 and starts at the 0.3 offset; behavior D is tracking, not a mixture."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the shared action, successor and reward, the one-step TD residual, and continuing sampling-M handoff s <- s' after the synchronous update."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the two mean fields m_pi and m_mu, tau=m_mu-m_pi, R=a-m_pi and the zero and 0.3 initial offsets."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the Gaussian target/behavior density ratio has sigma_mu/sigma_pi and the exponent -R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2); active D uses pure sigma_mu=1 behavior."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the 104-cell suite expansion, all parameter overrides including S7 N/mode/seed and S6 eta_y/eta_f, ID uniqueness, horizon divisibility, and every contrast-line cell reference."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n}),b_{\\pi,0}=0",
+        "contradiction": "M5 defines m_{\\pi}(s)=b_{\\pi}+\\theta^\\top\\psi(s)/\\sqrt{M}, so the mean offset has derivative 1 and its Gaussian actor score is R/\\sigma_\\pi^2=(a-m_\\pi)/\\sigma_\\pi^2. The displayed M2 offset update omits that score term. In the active one-sample exact/exact TD branch, CUDA applies z.pi[j]+=.1*(one.actor*gs[s,j]+.05*(old_mu-old_pi)) and updates the first parameter coordinate by .1*one.actor*psi[s,0]; with the constant offset coordinate in psi this changes b_pi by one.actor=f*(s)*rho*delta*R/sigma_pi^2. Thus for any sampled transition with f*(s)*rho*delta*R nonzero, CUDA changes the offset while M2 changes it only by eta_pi*lambda*(b_mu-b_pi).",
+        "correction": "Correct the offset equality to b_{\\pi,n+1}=b_{\\pi,n}+(eta_pi/B) sum_{b=1}^{B} f_n^*(s_{n,b}) rho_{n,b} Delta_{n,b} (R_{n,b}/sigma_pi^2)+eta_pi lambda (b_{mu,n}-b_{pi,n}), keeping b_{pi,0}=0; the scalar offset has no 1/sqrt(M) factor."
+      }
+    ]
+  }
+}

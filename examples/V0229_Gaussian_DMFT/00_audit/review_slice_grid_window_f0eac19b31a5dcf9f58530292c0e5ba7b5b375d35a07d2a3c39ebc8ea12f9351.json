@@ -1,0 +1,44 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "f0eac19b31a5dcf9f58530292c0e5ba7b5b375d35a07d2a3c39ebc8ea12f9351",
+  "review": {
+    "config_id": "V0229",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated checkpoint, window, plot and summary selection, including empty windows, cutoffs at and before checkpoints, large finite and nonfinite trajectories, update-versus-transition units, denominators, missing values and split diagnostics."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "At a paired curve point with finite return_pi and return_mu values but no return_evaluated key, curve_l2_rel_err_pct and the contrast plot use the default True and include the return, whereas paired_returns uses False and excludes it. Consequently return_pi_curve_l2_err_pct can be finite while valid_return_count is zero, final_return_n and all final_return_* values are None, and the cell is counted under no_return_in_window.",
+        "correction": "In paired_returns, change row.get(\"return_evaluated\", False) to row.get(\"return_evaluated\", True), matching the other active return consumers."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "norm_order_ratio is initialized to 1.0. If curve_cap_t > 0 but every paired w_norm and theta_norm value in the window is missing, valid_pairs remains empty, no update is made, and the row reports 1.0, indistinguishable from exact norm-order agreement; the aggregate maximum then includes this value. curve_l2_rel_err_pct returns None for the same missing data.",
+        "correction": "Track whether valid_pairs is nonempty (for example initialize norm_order_ratio to None and set 1.0 only inside the valid_pairs branch), and write the row value only when both curve_cap_t > 0 and norm_order_ratio is not None."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None is truncated to window end 0 by _comparison_window and classified as INNATE_NARROW_MU_POLE for high N, but has_finite_window_or_pole returns False. The cell is therefore omitted from the pole/finite-window aggregate selection.",
+        "correction": "Add the innate-pole criterion to the disjunction, e.g. `or row[\"innate_gauss_pole\"]`."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "The diagnostics loop invokes _checkpoint_metrics for every shared checkpoint before applying in_window. For example, with batch_B=10 and numerical_overflow_t=10, _comparison_window sets the valid end to 0, but shared checkpoint n=1 at t=10 is still evaluated. If that excluded failing checkpoint contains a nonfinite cbar, Vc, ubar, or Vu, _matrix_norm or _state_norm raises, aborting the cell instead of producing the already determined NUMERICAL_FAILURE row.",
+        "correction": "Guard the out-of-window checkpoint evaluation: compute _checkpoint_metrics only for t <= curve_cap_t, and for out-of-window checkpoints compute or retain the optional full-horizon diagnostics only when finite, recording None metrics rather than raising when they are nonfinite."
+      }
+    ]
+  }
+}

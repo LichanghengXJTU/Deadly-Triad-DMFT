@@ -1,7 +1,10 @@
-DeclarePositive["kct", "kat", "hwn", "hpn"];
-Qww = kct^2 * hwn^2;
-Qpp = kat^2 * hpn^2;
-Qwp = kct*kat*hwn*hpn;
-grouped = Qww + Qpp + 2*Qwp;
-expandedSq = Expand[(kct*hwn + kat*hpn)^2];
-AssertZero["ngq_step05_trace_Q_order_params", Simplify[grouped - expandedSq]];
+DeclarePositive["kc", "ka", "rhop", "Dp", "Rp", "etaw", "etapi", "Bbatch", "Ndim", "Mdim", "sigpi", "Kww", "Kpp"];
+betaw = -etaw*kc*rhop*Dp/(Bbatch*Sqrt[Ndim]);
+betap = -etapi*ka*rhop*Dp*Rp/(Bbatch*Sqrt[Mdim]*sigpi^2);
+QwwL = Kww*betaw*betaw;
+QwwR = Kww*etaw^2*kc^2*rhop^2*Dp^2/(Bbatch^2*Ndim);
+QppL = Kpp*betap*betap;
+QppR = Kpp*etapi^2*ka^2*rhop^2*Dp^2*Rp^2/(Bbatch^2*Mdim*sigpi^4);
+QwpL = betaw*betap;
+QwpR = etaw*etapi*kc*ka*rhop^2*Dp^2*Rp/(Bbatch^2*Sqrt[Ndim]*Sqrt[Mdim]*sigpi^2);
+AssertZero["ngq_step05_trace_Q_order_params", Simplify[QwwL + QppL + QwpL - QwwR - QppR - QwpR]];

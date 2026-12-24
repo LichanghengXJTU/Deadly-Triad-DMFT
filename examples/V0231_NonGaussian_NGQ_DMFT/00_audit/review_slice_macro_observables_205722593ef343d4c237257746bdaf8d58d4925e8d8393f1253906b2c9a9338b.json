@@ -1,0 +1,27 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "205722593ef343d4c237257746bdaf8d58d4925e8d8393f1253906b2c9a9338b",
+  "review": {
+    "config_id": "V0231",
+    "checks": [
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked active sector order w, theta_pi, theta_mu and role Grams K_phi/K_psi, synchronous D tracking without a mixture, trace recursion F'=i(s')+gamma*rho*F carried across batches, per-trajectory averaging of nonlinear norms and returns, and separation of nonfinite failures from finite half-split dominance."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked Q versus R use in q*, critic K_phi norm and |F| quantiles, Bessel-weighted mean and covariance feeding checkpoints, M-state and trace transport, weighted policy returns, bias offsets, and grid comparison through role Grams; the remaining per-row norm contraction defect is reported below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "norms = scale * squared.clamp_min(0.0).sqrt()",
+        "contradiction": "A finite row can have c_pi^T K_psi c_pi > DBL_MAX^2, hence a mathematically finite physical norm slightly above DBL_MAX, while its normalized Cramer weight is about 1e-312 (attainable from one finite trace outlier near 6e153). Its weighted theta-norm contribution is then about 1e-312 * 1.8e308 = 1.8e-4, and its weighted covariance entries remain finite near 1e304. Here _ngq_row_scale returns scale about 2^1023, so the displayed multiplication first produces +Inf even though weight * norm is finite. The weighted sum becomes Inf, and the theta RMS fallback also propagates Inf into NaN, so pt is declared nonfinite and numerical_overflow_t is set before the large finite outlier can be retained as a half-split diagnostic. This contradicts the Step 11 weighted averaging rule, which requires the weighted contractions, not each individual norm, to be representable.",
+        "correction": "Keep the row power-of-two scale separate until after weighting. Compute the weighted mean as sum_i w_i s_i sqrt(u_i^2) and the weighted RMS as the scaled norm of sqrt(w_i) s_i sqrt(u_i^2), using a common power-of-two rescaling and zero-weight masking; do not materialize scale_i * sqrt(u_i^2) when that individual norm can overflow."
+      }
+    ]
+  }
+}

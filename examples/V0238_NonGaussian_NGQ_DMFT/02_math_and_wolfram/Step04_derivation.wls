@@ -1,4 +1,10 @@
-Kstar = 1 + xs*xsp + deltaK;
-ScompactNG = (1/2)*Kstar*(a1 + a2 + a3 + a4 + a5 + a6)*(b1 + b2 + b3 + b4 + b5 + b6);
-SexplicitNG = (1/2)*Kstar*(a1*b1 + a1*b2 + a1*b3 + a1*b4 + a1*b5 + a1*b6 + a2*b1 + a2*b2 + a2*b3 + a2*b4 + a2*b5 + a2*b6 + a3*b1 + a3*b2 + a3*b3 + a3*b4 + a3*b5 + a3*b6 + a4*b1 + a4*b2 + a4*b3 + a4*b4 + a4*b5 + a4*b6 + a5*b1 + a5*b2 + a5*b3 + a5*b4 + a5*b5 + a5*b6 + a6*b1 + a6*b2 + a6*b3 + a6*b4 + a6*b5 + a6*b6);
+DeclarePositive["varZ"];
+zChar = Integrate[Exp[-gz^2/2 + I*Jz*gz*Sqrt[varZ]]/Sqrt[2*Pi], {gz, -Infinity, Infinity}];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[zChar - Exp[-varZ*Jz^2/2]]];
+P0 = v1 + v2 + v3 + v4F;
+Q0 = u1 + u2 + u3 + u4F;
+P1 = v5 + v6;
+Q1 = u5 + u6;
+ScompactNG = -(1/2)*(P0*Q0*K00 + P0*Q1*K01 + P1*Q0*K10 + P1*Q1*K11);
+SexplicitNG = -(1/2)*(v1*u1*K00 + v1*u2*K00 + v1*u3*K00 + v1*u4F*K00 + v2*u1*K00 + v2*u2*K00 + v2*u3*K00 + v2*u4F*K00 + v3*u1*K00 + v3*u2*K00 + v3*u3*K00 + v3*u4F*K00 + v4F*u1*K00 + v4F*u2*K00 + v4F*u3*K00 + v4F*u4F*K00 + v1*u5*K01 + v1*u6*K01 + v2*u5*K01 + v2*u6*K01 + v3*u5*K01 + v3*u6*K01 + v4F*u5*K01 + v4F*u6*K01 + v5*u1*K10 + v5*u2*K10 + v5*u3*K10 + v5*u4F*K10 + v6*u1*K10 + v6*u2*K10 + v6*u3*K10 + v6*u4F*K10 + v5*u5*K11 + v5*u6*K11 + v6*u5*K11 + v6*u6*K11);
 AssertZero["ngq_step04_trace_modulated_36terms", Simplify[ScompactNG - SexplicitNG]];

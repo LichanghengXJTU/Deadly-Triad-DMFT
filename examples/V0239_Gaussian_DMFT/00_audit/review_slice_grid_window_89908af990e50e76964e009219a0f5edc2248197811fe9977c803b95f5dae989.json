@@ -1,0 +1,44 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "89908af990e50e76964e009219a0f5edc2248197811fe9977c803b95f5dae989",
+  "review": {
+    "config_id": "V0239",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated shared checkpoint trace and Frobenius metrics, batch-to-transition window boundaries for empty, sub-batch, exact-checkpoint, innate-pole and theoretical-horizon cases, curve and paired-return selection, large-finite and nonfinite handling, zero denominators, split diagnostics, and independent innate, Gaussian-pole, overflow and half-split classifications."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "curve_l2_rel_err_pct and the contrast plot both default return_evaluated to True, whereas paired_returns requires an explicit True. Thus a point with finite return_pi and return_mu but no return_evaluated flag is included by the curve and plot selections but omitted from paired_returns, undercounting valid_return_count and potentially choosing an earlier or no final_return_* point.",
+        "correction": "Use row.get(\"return_evaluated\", True) in paired_returns, consistently with the other return-selection sites."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "n not in shared_cks and 0 < n * cell[\"batch_B\"] <= last_common_t",
+        "contradiction": "With batch_B=10, last_common_t=100 and a numerical_overflow_t=5, _comparison_window sets curve_cap_t=0. If one arm has a one-sided checkpoint n=1, then 0 < 1*10 <= 100 is true and the runner raises, even though transition 10 is outside the only valid window. The guard is using the common trace endpoint rather than the eligible-window endpoint.",
+        "correction": "Replace last_common_t by curve_cap_t in this guard."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None and macro_pole_cross_t=None makes has_finite_window_or_pole return False, although classify_regime_category calls it INNATE_NARROW_MU_POLE and _comparison_window caps it at t=0. Such a row is excluded from super_or_pole_sub and the corresponding aggregate count and medians.",
+        "correction": "Include row[\"innate_gauss_pole\"] in the disjunction before the macro-pole term."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = max(norm_order_ratio, (hi_n + eps_scale) / (lo_n + eps_scale))",
+        "contradiction": "For a finite isolated w_norm pair micro=1.75e308 and macro=0, peak_ref=1.75e308 and eps_scale=8.75e306. Then hi_n + eps_scale overflows to inf, so the recorded ratio is inf although the mathematical ratio is (1.75e308+8.75e306)/8.75e306=21.0. The nonfinite ratio is then omitted from finite-value summaries or serialized as null.",
+        "correction": "Compute the same ratio as (hi_n / eps_scale + 1.0) / (lo_n / eps_scale + 1.0), which is algebraically identical and avoids the overflow because eps_scale is always positive and at least 0.05*peak_ref for large peak_ref."
+      }
+    ]
+  }
+}

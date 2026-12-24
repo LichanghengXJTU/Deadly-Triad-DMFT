@@ -26,7 +26,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from core.concurrency_guard import local_cpu_slot
+from core.concurrency_guard import compiler_slot
 
 ALLOWED_LEAN_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -143,7 +143,7 @@ def extract_qualified_theorems(clean_src: str) -> Tuple[List[str], List[str]]:
     scope_stack: List[Tuple[str, List[str]]] = []
 
     token_re = re.compile(
-        r"(?:^\s*(namespace|section|end)\b(?:\s+([A-Za-z0-9_.']+))?)"
+        r"(?:^[ \t]*(?:noncomputable[ \t]+)?(namespace|section|end)\b(?:[ \t]+([A-Za-z0-9_.']+))?)"
         r"|(?P<mods>(?:(?:@\[[^\]]*\]|private|protected|noncomputable|scoped|local)\s+)*)\btheorem\s+([A-Za-z0-9_']+)",
         flags=re.M,
     )
@@ -300,7 +300,11 @@ class LeanFormalValidator:
         Falsifiable semantic & active-sector binding audit between Stage-2 `conclusion_latex`
         / `RLConfigSpec` and the Lean 4 theorem module.
         """
-        _ = conclusion_latex
+        from validators.operator_alignment import audit_proposition, audit_text
+        issues = audit_text(spec, step_code, conclusion_latex) + audit_text(spec, step_code, lean_code, "lean")
+        issues.extend(audit_proposition(spec, step_code, required_theorem, lean_code, "lean"))
+        if issues:
+            return False, " | ".join(issues)
         clean = strip_lean_comments(lean_code)
         if required_theorem not in clean:
             return False, f"[{step_code}] Lean module missing required theorem `{required_theorem}`."
@@ -406,24 +410,29 @@ class LeanFormalValidator:
         every required step theorem (`Step01..Step10/11`) MUST be explicitly invoked
         inside the master theorem's proof body after top-level `:=` (ignoring `#check` lines).
         """
-        clean = strip_lean_comments(master_code)
-        clean_no_check = re.sub(r"^\s*#(?:check|print|eval)\b[^\n]*", " ", clean, flags=re.M)
-        masked = re.sub(
-            r"(\blet\s+[A-Za-z0-9_']+(?:\s*:[^:=\n]+)?\s*):=",
-            r"\1__LET_DEF__",
-            clean_no_check,
-        )
-        m = re.search(r"\btheorem\s+[A-Za-z0-9_']+", masked)
+        clean = re.sub(r'"(?:\\.|[^"\\])*"', " ", master_code)
+        while "/-" in clean:
+            clean, count = re.subn(r"/-(?:(?!/-|-/).)*-/", " ", clean, flags=re.S)
+            if not count:
+                return False, f"[MasterChain_{config_id}] Unclosed Lean comment."
+        masked = _mask_lean_let_defs(re.sub(r"--[^\n]*", " ", clean))
+        # Restrict the search to the named certificate, not the earlier
+        # projection theorems or commands following its proof.
+        cid = re.escape(config_id.lower()) if config_id else r"v[0-9]+"
+        m = re.search(rf"\btheorem\s+{cid}_complete_dmft_derivation_certified(?![\w'])", masked)
         if not m:
-            return False, f"[MasterChain_{config_id}] Missing master `theorem` declaration."
-        rest = masked[m.end() :]
+            return False, f"[MasterChain_{config_id}] Missing named master theorem."
+        rest = re.split(
+            r"(?m)^[ \t]*(?:#|@\[|(?:private|protected|noncomputable|local|scoped|unsafe)\s+|"
+            r"(?:theorem|lemma|example|def|abbrev|instance|structure|namespace|section|end|open|"
+            r"set_option|attribute|inductive|axiom)\b)", masked[m.end():], maxsplit=1)[0]
         depth = 0
         assign_idx = -1
         for i in range(len(rest) - 1):
             ch = rest[i]
-            if ch in "({[":
+            if ch in "({[⟨":
                 depth += 1
-            elif ch in ")}]":
+            elif ch in ")}]⟩":
                 depth = max(0, depth - 1)
             elif depth == 0 and rest[i : i + 2] == ":=":
                 assign_idx = i
@@ -432,7 +441,7 @@ class LeanFormalValidator:
             return False, f"[MasterChain_{config_id}] Master theorem lacks top-level `:=` proof body."
         proof_body = rest[assign_idx + 2 :]
         missing = [
-            thm for thm in required_step_theorems if re.search(rf"\b{re.escape(thm)}\b", proof_body) is None
+            thm for thm in required_step_theorems if re.search(rf"(?<![\w']){re.escape(thm)}(?![\w'])", proof_body) is None
         ]
         if missing:
             return (
@@ -463,7 +472,7 @@ class LeanFormalValidator:
             run_env = dict(self.env)
             run_env["LEAN_PATH"] = f"{tmp_root}{os.pathsep}{base_lean_path}" if base_lean_path else str(tmp_root)
 
-            with local_cpu_slot():
+            with compiler_slot():
                 proc = subprocess.run(
                     [
                         compiler_bin,
@@ -545,7 +554,7 @@ class LeanFormalValidator:
                 src_f = pkg_subdir / f"{mod_name}.lean"
                 out_olean = olean_lib_dir / "ActiveProof" / f"{mod_name}.olean"
                 out_ilean = olean_lib_dir / "ActiveProof" / f"{mod_name}.ilean"
-                with local_cpu_slot():
+                with compiler_slot():
                     s_proc = subprocess.run(
                         [
                             compiler_bin,
@@ -570,7 +579,7 @@ class LeanFormalValidator:
 
             master_olean = olean_lib_dir / "ActiveProof.olean"
             master_ilean = olean_lib_dir / "ActiveProof.ilean"
-            with local_cpu_slot():
+            with compiler_slot():
                 m_proc = subprocess.run(
                     [
                         compiler_bin,
@@ -590,14 +599,14 @@ class LeanFormalValidator:
                 )
             m_out = ((m_proc.stdout or "") + "\n" + (m_proc.stderr or "")).strip()
             if m_proc.returncode != 0:
-                return False, f"Isolated Lean 4 MasterChain build failed:\n{m_out[:2000]}"
+                return False, f"Isolated Lean 4 MasterChain build failed:\n{m_out[-3500:]}"
             build_logs.append(f"✔ Built MasterChain ({named_master_file.name})" + (f"\n{m_out}" if m_out else ""))
 
             axiom_lines = ["import ActiveProof"] + [f"#print axioms {qt}" for qt in all_qualified_theorems]
             axiom_file = output_lean_dir / f"_AxiomAudit_{config_id}.lean"
             axiom_file.write_text("\n".join(axiom_lines) + "\n", encoding="utf-8")
             try:
-                with local_cpu_slot():
+                with compiler_slot():
                     ax_proc = subprocess.run(
                         [
                             compiler_bin,
@@ -619,7 +628,7 @@ class LeanFormalValidator:
 
             ax_out = ((ax_proc.stdout or "") + "\n" + (ax_proc.stderr or "")).strip()
             if ax_proc.returncode != 0:
-                return False, f"Lean `#print axioms` audit failed:\n{ax_out[:2000]}"
+                return False, f"Lean `#print axioms` audit failed:\n{ax_out[-3500:]}"
 
             for m in re.finditer(r"depends on axioms:\s*\[([^\]]*)\]", ax_out):
                 used = {x.strip() for x in m.group(1).split(",") if x.strip()}

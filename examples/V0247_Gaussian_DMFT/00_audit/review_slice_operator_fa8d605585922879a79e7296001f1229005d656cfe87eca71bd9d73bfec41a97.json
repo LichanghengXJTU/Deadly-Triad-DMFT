@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "fa8d605585922879a79e7296001f1229005d656cfe87eca71bd9d73bfec41a97",
+  "review": {
+    "config_id": "V0247",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the active J/TD/fixed-critic branch: source-state k0(s)=1+0.5*s, w0=k0*rho*delta, w1=0, and synchronous averaging of the force onto phi(s)."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the exact source-state multiplier f*=m/q and target pull, but found the actor-score contribution to coordinate zero inconsistent with the deterministic target-offset update."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked the D behavior update beta+=0.1*(theta-beta) and theta pull using the old parameter pair before either is overwritten."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked delta=r+gamma*w.phi(s')-w.phi(s) uses the same sampled action, successor, and reward, with a fresh initial state at each T batch boundary."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the current target and behavior means against psi and the residual R=a-m_pi, with behavior distance equal to R-tau=a-m_mu."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the pure D behavior ratio sigma_mu/sigma_pi times the two Gaussian exponents, including the signs and the 0.8 versus 1.0 standard deviations."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked all 104 expanded cells and 16 contrast lines, including S7 feature_dim_N, macro mode and micro-seed overrides and S6 eta_y/eta_f overrides; the IDs and defaults are consistent."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta+=stored[2][s]*tpsi;",
+        "contradiction": "In the active sampling==2 D branch, beta[0]=0.3; matching the M3 initial behavior mean 0.3 forces psi(s)_0=1, so coordinate zero is the packed scalar offset b_pi. The loop nevertheless adds the actor force stored[2][s] times psi(s)_0 to dtheta[0]. For a reachable batch with one nonzero actor force A and all others zero, theta[0]=b_pi receives an extra 0.1*A/(paths*horizon), whereas M2 specifies that b_pi changes only by eta_pi*lambda*(b_mu-b_pi). If psi(s)_0 is not identically one, the initial behavior mean itself already differs from 0.3.",
+        "correction": "Exclude the packed constant coordinate j=0 from the actor-score accumulation (keep the scalar target offset separate, or omit stored[2][s]*psi[s,0] in dtheta) so b_pi receives only the M2 pull."
+      }
+    ]
+  }
+}

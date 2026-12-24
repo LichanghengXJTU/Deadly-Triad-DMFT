@@ -1,0 +1,31 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "2a1018fcbf2d4ac02b444e14cb628e778a9eb42d0dddafbd808f635903c51f2c",
+  "review": {
+    "config_id": "V0248",
+    "checks": [
+      {
+        "unit": "Step01",
+        "checked": "Reconstructed the normalized joint action-state path measure, kept the stationary q_mu distinct from the fresh p0 rollout distribution, counted the terminal successor state, and verified the Gaussian importance ratio, trace reset, and marginal mass conservation."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Counted B local constraints each for Delta, tau, and F together with both vector updates and the deterministic bias maps, placed every parameter and local delta inside the terminal-source integral, and checked Z[0,0,0]=1 and the WLS, Coq, and Lean equalities."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Matched the zero-based Coq and Lean trace constraints to the one-based LaTeX constraints, checked the bias contribution in the tau residual, the signs of J_phi, J_phi_prime, and J_psi, and the WLS Fourier residual; each scalar delta carries its 1/(2 pi) Fourier factor once."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step01",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta+=stored[2][s]*tpsi;",
+        "contradiction": "In the active D/T branch (behavior=3 and sampling=2), beta is initialized only at coordinate 0 to 0.3, and z.behavior is rebuilt as psi(s) dot beta. For this to implement the required state-independent initial b_mu=0.3, psi(s)_0 must equal 1 for every state. The actor force already contains R/sigma_pi^2, so the displayed accumulation adds stored actor force to the j=0 bias slot and theta+=0.1*(dtheta+pull) gives that slot a nonzero batch-score increment. Step01/M2 and Step02 instead require b_pi to change only by eta_pi*lambda*(b_mu-b_pi), with no batch score, while b_mu only tracks b_pi. If psi(s)_0 is not 1, the required initial behavior offset itself fails. Thus either way the active kernel contradicts the deterministic bias update.",
+        "correction": "Exclude the intercept/bias coordinate 0 from the batch actor-score accumulation so it receives only the lambda pull and behavior tracking, or carry b_pi and b_mu as separate deterministic offsets exactly as in Step01 and Step02."
+      }
+    ]
+  }
+}

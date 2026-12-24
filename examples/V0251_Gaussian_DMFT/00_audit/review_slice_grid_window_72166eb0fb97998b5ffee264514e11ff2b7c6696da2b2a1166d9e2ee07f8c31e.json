@@ -1,0 +1,30 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "72166eb0fb97998b5ffee264514e11ff2b7c6696da2b2a1166d9e2ee07f8c31e",
+  "review": {
+    "config_id": "V0251",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated shared checkpoint metrics and batch-timed windows, including empty windows, cutoff-before-first-batch and exact-checkpoint cases, scale-safe isolated large finite values, nonfinite-trajectory handling, update/transition units, denominators and missing pairs, split diagnostics, plot/summary selection, and separate pole versus empirical-failure categories."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "When a checkpoint beyond the declared numerical-failure cutoff is nonfinite (for example batch_B=10, numerical_overflow_t=5, and a t=10 checkpoint with nonfinite Vc), _comparison_window correctly sets curve_cap_t=0, but _evaluate_cell_pair still evaluates every shared checkpoint. _checkpoint_metrics then raises on the nonfinite covariance/norm, so the intended NUMERICAL_FAILURE row is never produced.",
+        "correction": "Evaluate in-window checkpoints strictly, but treat a nonfinite or FloatingPointError result for an out-of-window checkpoint as an unavailable full-horizon diagnostic instead of aborting the row."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For an accepted row with innate_gauss_pole=true, c2_satisfied_at_origin=true, theoretical_T_max=None, and no dynamic or macro crossing, has_finite_window_or_pole returns false even though _comparison_window treats innate_gauss_pole as a pole cutoff at 0 and classify_regime_category assigns INNATE_NARROW_MU_POLE. Such pole cells are omitted from super_or_pole_sub and the supercritical-or-pole full-horizon summary metrics.",
+        "correction": "Add `or row[\"innate_gauss_pole\"]` to the return condition of has_finite_window_or_pole."
+      }
+    ]
+  }
+}

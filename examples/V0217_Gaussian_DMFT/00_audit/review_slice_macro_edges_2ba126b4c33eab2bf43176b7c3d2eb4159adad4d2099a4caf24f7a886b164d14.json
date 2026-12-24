@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "2ba126b4c33eab2bf43176b7c3d2eb4159adad4d2099a4caf24f7a886b164d14",
+  "review": {
+    "config_id": "V0217",
+    "checks": [
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the active three-sector K_phi/K_psi block construction, pure-mu D behavior law, exact occupancy multiplier f*=d_pi/q, TD first and mixed second moments, synchronous tracked-beta map, and the two-cross-term gap covariance and h/2 pole threshold."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if not (low_only and env[\"has_zero_atom\"]):",
+        "contradiction": "For the active M/D/TD/J tracker with batch B>1 in an environment having a zero-reward atom, low_only masks a zero-successor phase. This condition skips every current-step carry_force term even though a zero-reward transition still has U_td=gamma*V_X(j)-V_X(i) and hence nonzero critic and actor scores and derivatives. When the old parameter covariance is nonzero, terms such as target(uw, gamma*vmark) and source(up, ...) are generically nonzero; the B=1 path _tracked_single_edge retains the same E[(LZ)G] cross via cross, so the B>1 endpoint second moment violates X^+=LX+G by omitting E[(LZ)G^T | s'=j] on zero endpoints.",
+        "correction": "Execute the block also for low_only, and restrict the one term that lacks a successor mask by replacing source(u_prefix,g) with source(u_prefix,g*mask); the other terms in the block already multiply by mask."
+      }
+    ]
+  }
+}

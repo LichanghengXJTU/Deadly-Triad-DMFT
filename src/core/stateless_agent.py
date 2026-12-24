@@ -20,10 +20,14 @@ Enforces strict isolation across all 30+ agents in the DMFT workflow:
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
+import os
 import random
 import re
 import ssl
+import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
@@ -33,10 +37,64 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.console_logger import WorkflowConsoleLogger
+from core.usage import UsageLedger
 
 
 def _sha256_text(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def _validation_binding(validator: Callable) -> dict:
+    """The code validators close over the actual skeleton and paired micro implementation."""
+    scope = inspect.getclosurevars(validator).nonlocals if inspect.isfunction(validator) else {}
+    binding = {key: _sha256_text(scope[key]) for key in ("bound_micro", "bound_macro") if key in scope}
+    micro = scope.get("certified_micro_code_path")
+    if micro is not None and micro.is_file():
+        binding["paired_micro"] = hashlib.sha256(micro.read_bytes()).hexdigest()
+    return binding
+
+
+def _usage_stamp(ledger: UsageLedger, agent: str, model: str, prompt: int, completion: int,
+                 expected: Optional[str] = None) -> str:
+    """Bind the draft to a recorded provider response without altering the billing log."""
+    with ledger.lock:
+        for line in reversed(ledger.path.read_text(encoding="utf-8").splitlines()):
+            if expected is not None and _sha256_text(line) != expected:
+                continue
+            row = json.loads(line)
+            if (row["provider"], row["agent"], row["model"]) == ("deepseek", agent, model):
+                if (row["input_tokens"] or 0, row["output_tokens"] or 0) == (prompt, completion):
+                    return _sha256_text(line)
+                break
+    raise ValueError("Pending validation lacks a matching model usage record")
+
+
+def _save_pending(path: Path, record: dict) -> None:
+    # Both the private directory and the extension keep model drafts out of publications.
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    data = json.dumps(record, ensure_ascii=False)
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(_sha256_text(data) + "\n" + data)
+            stream.flush()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def _load_pending(path: Path, ledger: UsageLedger, agent: str) -> dict:
+    if path.is_symlink() or path.stat().st_mode & 0o077:
+        raise ValueError("Unsafe pending validation file")
+    checksum, _, data = path.read_text(encoding="utf-8").partition("\n")
+    if checksum != _sha256_text(data):
+        raise ValueError("Corrupt pending validation record")
+    record = json.loads(data)
+    if record["binding"] != path.stem:
+        raise ValueError("Mismatched pending validation provenance")
+    _usage_stamp(ledger, agent, record["model"], record["prompt"], record["completion"], record["usage"])
+    return record
 
 
 def _extract_json_object(raw_text: str) -> Dict[str, Any]:
@@ -96,6 +154,7 @@ class StatelessAgentEngine:
         max_repair_retries: int = 4,
         allow_locked_fallback: bool = False,
         logger: Optional[WorkflowConsoleLogger] = None,
+        ledger: Optional[UsageLedger] = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
@@ -109,6 +168,7 @@ class StatelessAgentEngine:
         self.max_repair_retries = int(max_repair_retries)
         self.allow_locked_fallback = bool(allow_locked_fallback)
         self.logger = logger
+        self.ledger = ledger
         self._audit_lock = threading.Lock()
         self._audit_records: List[AgentAuditRecord] = []
 
@@ -150,6 +210,8 @@ class StatelessAgentEngine:
         last_err: Optional[Exception] = None
         max_net_tries = 6
         for net_try in range(max_net_tries):
+            if isinstance(self.ledger, UsageLedger):
+                self.ledger.check_pending_review()
             req = urllib.request.Request(
                 url,
                 data=body,
@@ -164,6 +226,9 @@ class StatelessAgentEngine:
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout_seconds, context=self._ssl_ctx) as resp:
                     resp_json = json.loads(resp.read().decode("utf-8"))
+                if self.ledger:
+                    self.ledger.record("deepseek", model, agent_id, resp_json.get("usage") or {},
+                                       resp_json.get("created"), resp_json.get("model"))
                 choice0 = resp_json["choices"][0]
                 finish_reason = str(choice0.get("finish_reason") or "")
                 msg = choice0["message"].get("content") or ""
@@ -187,11 +252,7 @@ class StatelessAgentEngine:
                     finish_reason,
                 )
             except urllib.error.HTTPError as exc:
-                err_body = ""
-                try:
-                    err_body = exc.read().decode("utf-8", errors="replace")[:350]
-                except Exception:
-                    pass
+                err_body = ""  # Providers can echo secrets in authentication errors.
                 last_err = RuntimeError(f"HTTP {exc.code} ({exc.reason}): {err_body}")
                 # Do not blindly network-retry permanent client errors like 400/401/403 (except 408/409/429)
                 if 400 <= exc.code < 500 and exc.code not in (408, 409, 429):
@@ -206,6 +267,8 @@ class StatelessAgentEngine:
                 time.sleep(backoff_s)
             except Exception as exc:
                 err_str = str(exc)
+                if self.ledger and isinstance(exc, (OSError, urllib.error.URLError)):
+                    self.ledger.record("deepseek", model, agent_id, {})
                 if "OUTPUT_TRUNCATED_AT_MAX_TOKENS" in err_str:
                     raise
                 last_err = exc
@@ -247,23 +310,46 @@ class StatelessAgentEngine:
         rejection_history: List[str] = []
         last_diag = ""
         last_raw_preview = ""
-        truncation_count = 0
         max_attempts = self.max_repair_retries + 1
 
-        for attempt in range(1, max_attempts + 1):
+        pending_path = None
+        pending = None
+        first_attempt = 1
+        if isinstance(self.ledger, UsageLedger):
+            self.ledger.check_pending_review()
+            audit = self.ledger.path.parent
+            binding = _sha256_text(json.dumps([
+                audit.parent.name, agent_id, stage, role, sys_hash, input_hash, self.base_url,
+                chosen_model, self.escalation_model, self.thinking_mode, self.reasoning_effort,
+                self.temperature, self.max_tokens,
+            ]))
+            pending_path = audit / ".cluster_state" / f"{binding}.pending"
+            if pending_path.exists():
+                pending = _load_pending(pending_path, self.ledger, agent_id)
+                first_attempt = pending["attempt"]
+                expected_model = (self.escalation_model if first_attempt > 1 else None) or chosen_model
+                if (not 1 <= first_attempt <= max_attempts or pending["model"] != expected_model
+                        or pending["semantics"] != _validation_binding(validator_fn)):
+                    raise ValueError("Pending draft has a different validator binding or model")
+                if first_attempt > 1:
+                    current_input["_gatekeeper_rejection_diagnostic"] = pending["repair"]
+                    rejection_history = pending["repair"]["prior_rejections"]
+                if _sha256_text(json.dumps(current_input, ensure_ascii=False, indent=2)) != pending["request"]:
+                    raise ValueError("Different pending validation request")
+                total_prompt_toks = pending["prior_prompt"]
+                total_comp_toks = pending["prior_completion"]
+                t0 -= pending["elapsed"]
+
+        for attempt in range(first_attempt, max_attempts + 1):
+            if isinstance(self.ledger, UsageLedger):
+                self.ledger.check_pending_review()
             active_model = (
                 self.escalation_model
                 if (attempt >= 2 and self.escalation_model)
                 else chosen_model
             )
             effort_override: Optional[str] = None
-            if truncation_count >= 2:
-                effort_override = "low"
-            elif truncation_count == 1 and self.reasoning_effort == "max":
-                effort_override = "high"
-            elif truncation_count == 1 and self.reasoning_effort == "high":
-                effort_override = "low"
-            if self.logger is not None:
+            if self.logger is not None and pending is None:
                 self.logger.log_agent_dispatch(
                     agent_id=agent_id,
                     stage=stage,
@@ -273,19 +359,21 @@ class StatelessAgentEngine:
                     input_hash=input_hash,
                 )
             user_str = json.dumps(current_input, ensure_ascii=False, indent=2)
+            validating = False
             try:
-                raw_out, p_tok, c_tok, _finish = self._raw_stateless_http_call(
-                    agent_id,
-                    active_model,
-                    system_prompt,
-                    user_str,
-                    effort_override=effort_override,
-                )
+                if pending is not None:
+                    raw_out, p_tok, c_tok = pending["raw"], pending["prompt"], pending["completion"]
+                else:
+                    raw_out, p_tok, c_tok, _finish = self._raw_stateless_http_call(
+                        agent_id, active_model, system_prompt, user_str, effort_override=effort_override,
+                    )
                 total_prompt_toks += p_tok
                 total_comp_toks += c_tok
                 last_raw_preview = raw_out[:24000]
                 parsed = _extract_json_object(raw_out)
+                validating = True
                 ok, diag, normalized = validator_fn(parsed)
+                validating = False
                 if ok:
                     final_out = normalized if normalized is not None else parsed
                     out_str = json.dumps(final_out, ensure_ascii=False, sort_keys=True)
@@ -328,10 +416,25 @@ class StatelessAgentEngine:
                     return final_out
                 last_diag = diag
             except Exception as exc:
-                err_s = str(exc)
-                if "OUTPUT_TRUNCATED_AT_MAX_TOKENS" in err_s or "Unterminated string" in err_s or "empty/whitespace JSON" in err_s:
-                    truncation_count += 1
+                if validating and isinstance(exc, subprocess.TimeoutExpired):
+                    # A local deadline says nothing about the mathematical validity of the answer.
+                    # Retain only a real, billed response. No fallback or repair is authorized.
+                    if pending_path is not None and pending is None:
+                        _save_pending(pending_path, dict(
+                            binding=pending_path.stem, semantics=_validation_binding(validator_fn),
+                            model=active_model, attempt=attempt, elapsed=time.monotonic() - t0,
+                            request=_sha256_text(user_str), repair=current_input.get("_gatekeeper_rejection_diagnostic"),
+                            raw=raw_out, prompt=p_tok, completion=c_tok,
+                            prior_prompt=total_prompt_toks - p_tok, prior_completion=total_comp_toks - c_tok,
+                            usage=_usage_stamp(self.ledger, agent_id, active_model, p_tok, c_tok),
+                        ))
+                    raise subprocess.TimeoutExpired(f"{agent_id} validation", exc.timeout) from None
+                validating = False
                 last_diag = f"JSON/Execution Error: {exc}"
+            finally:
+                if pending is not None and not validating:
+                    pending_path.unlink()
+                    pending = None
 
             rejection_history.append(f"[Attempt {attempt}] {last_diag}")
             next_esc = (

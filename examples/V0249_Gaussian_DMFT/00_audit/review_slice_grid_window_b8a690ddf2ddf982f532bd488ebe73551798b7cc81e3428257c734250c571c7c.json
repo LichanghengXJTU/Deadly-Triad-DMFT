@@ -1,0 +1,58 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "b8a690ddf2ddf982f532bd488ebe73551798b7cc81e3428257c734250c571c7c",
+  "review": {
+    "config_id": "V0249",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated checkpoint norms, comparison windows, curve metrics, regime classification, and summary/plot selection, including batch-versus-transition scaling, empty and checkpoint cutoffs, finite and nonfinite inputs, denominators, missing return flags, and split-sample diagnostics."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "Take a valid Gram K=11^T+I (constant first feature plus standard features), c=(t,-t,0,...), a=0, and t=1e200. Then sum(c)=0 and the exact norm is ||U^T c||=sqrt(2)*t, a finite double. The torch quadratic form squares t first, overflows to inf, and _state_norm raises FloatingPointError even though the result is representable.",
+        "correction": "Scale c before the Gram contraction, for example q=(c/s)@(gram-1)@(c/s) with s=max(abs(c)), and combine s*sqrt(max(q,0)) with sum(c)+a using math.hypot rather than materializing the unscaled squared norm."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "norm_order_ratio = 1.0",
+        "contradiction": "If curve_cap_t>0 but every paired n>0 has w_norm and theta_norm missing on one side (None), valid_pairs is never appended and norm_order_ratio remains at its initialization. The row nevertheless emits valid_window_norm_order_ratio=1.0 whenever curve_cap_t>0, falsely reporting perfect norm ordering with no compared data.",
+        "correction": "Initialize the ratio as None and update it only after at least one finite pair is available; emit None in the row when no pair exists rather than when only curve_cap_t<=0."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "For finite paired return_pi and return_mu records that omit the optional return_evaluated flag, curve_l2_rel_err_pct and the contrast plot treat the record as evaluated (default True), while paired_returns excludes it (default False). Such records contribute to return curve errors but yield valid_return_count=0, final_return_n=None, and no_return_in_window=true.",
+        "correction": "Use row.get(\"return_evaluated\", True) in paired_returns so the three return-selection paths apply the same convention."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "Suppose batch_B=10 and a failure in the first batch sets numerical_overflow_t=10, giving curve_cap_t=0, while the completed failing batch has checkpoint n=1 containing NaN. The checkpoint is outside the window, but _evaluate_cell_pair still calls _checkpoint_metrics for every shared checkpoint before filtering by in_window, and _matrix_norm or _relative_pct raises instead of recording the numerical-failure window.",
+        "correction": "Before evaluating checkpoint metrics, detect nonfinite checkpoint tensors and, when t>curve_cap_t, record an out-of-window placeholder rather than passing them to _checkpoint_metrics; retain strict failure only for nonfinite data inside the eligible window."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))",
+        "contradiction": "A row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None is classified as INNATE_NARROW_MU_POLE and receives comparison-window end 0 via the innate_pole bound, but has_finite_window_or_pole returns False because it never tests innate_gauss_pole. Such cells are omitted from super_or_pole_sub and the corresponding aggregate selections.",
+        "correction": "Add `or bool(row.get(\"innate_gauss_pole\", False))` to has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "The generator filters only None, not nonfinite values. With a nonfinite trajectory, half_split_cov_discrepancy_pct=NaN in an earlier point followed by 5.0 makes Python max return NaN because every comparison with the retained NaN is false; reversing the order retains 5.0. Thus max_mc_half_split_cov_pct depends on curve ordering and a nonfinite post-window point can erase all finite split diagnostics.",
+        "correction": "Filter values with math.isfinite(v) as well as v is not None before taking max, so nonfinite split diagnostics are ignored rather than becoming the result."
+      }
+    ]
+  }
+}

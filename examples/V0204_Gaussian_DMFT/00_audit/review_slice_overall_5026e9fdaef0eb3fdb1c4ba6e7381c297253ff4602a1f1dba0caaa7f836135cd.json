@@ -1,0 +1,141 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "5026e9fdaef0eb3fdb1c4ba6e7381c297253ff4602a1f1dba0caaa7f836135cd",
+  "review": {
+    "config_id": "V0204",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the synchronous TD critic update, including the pre-update w, the 1/(B sqrt(N)) scaling, and the phi(s) feature."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the vector actor score R/sigma_pi^2 times psi, the pull from the old behavior vector, and that the separately tracked offsets are outside the stated theta feature block; the reported missing-bias-score objection is not an operator contradiction."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked that both behavior coordinates are updated from the old target-behavior pair with coefficient eta_mu and initial offset delta_m."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked independent state, action, successor and reward sampling from the frozen old behavior, with the TD residual sign r + gamma V(s') - V(s)."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the affine Gaussian means including the offsets, the signed gap m_mu - m_pi, and R = a - m_pi."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked that rho is pi/mu for the unequal-width Gaussians and equals the displayed exponential in R and tau."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked Z[0]=1, the normalized conditional batch kernel, the stationary behavior state law, and the xi-expanded Gaussian ratio."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the delta residuals against M1-M5, the B and square-root feature factors in c_w and c_pi, and the TD and mean-gap signs."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the Fourier normalization, active N+2M coordinates, two local Fourier variables per event, beta subtraction, and the split kinetic and feature currents."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the normalized Gaussian Gram and S_GA construction; the Lean declaration does not match the claimed generic symmetric quadratic proof, as reported."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the role-specific Gram contractions, symmetric-K grouping of the quadratic terms, B normalization of Qpath, and the unsymmetrized cross block."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the macro/micro split and B, 1/2 and cross-block factors; the literal identification h=H conflicts with the independent variational roles required in Step07 and is reported."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the saddle factors, the m<=n and m>n causal supports, the predecessor-dependent retained U term, and the charge Gram projection assuming H and h are distinct."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine Gaussian map to (Delta,tau), the full cross covariance, singular n=0 handling, centered batch covariance, L versus L-I, and both state-force covariance terms."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the h=2 sigma_mu^2-sigma_pi^2 pole threshold, rho and rho^2 moments, the tilted Gaussian means and covariances, and the degree-four Wick moments."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the charge-coordinate forces, stationary-q derivative, conditional-mean covariance, J and A blocks, and the scaled observable Gram norms."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked the ordered bundling, synchronous old-state updates, tracked behavior, retained covariance terms, and rectangular Gram projection."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active I/D/TD path, frozen-field sampling, cumulative boundary, TD sign, synchronous pulls, and nonfinite failure propagation against the micro equations."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the projected role Grams, shared multiplier, first and mixed second force moments, noise cross terms, and D behavior tracking under the Gaussian closure."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked checkpoint windowing, scaled Gram norm evaluation, pole classification, return-evaluation defaults, and finite filtering of half-split maxima; five concrete issues are reported."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step04",
+        "file": "Step04.lean",
+        "excerpt": "S_GA_compact_LHS N M KB cw Fw yD inv_sN gamma cpi Fpi cmu Fmu ytau inv_sM",
+        "contradiction": "The WLS/Coq bilinear expansion is the generic symmetric 3x3 identity for arbitrary K and J under K01=K10, K02=K20, K12=K21. The stated Lean helper and third conjunct instead compare compact and expanded S_GA and quantify neither K nor J, so the WLS Kmat and Jvec cannot be substituted into that conjunct.",
+        "correction": "Replace the Lean helper/conjunct by the Coq/WLS generic quantified symmetric-K identity relating -(1/2) J^T K J to the six-term expansion."
+      },
+      {
+        "unit": "Step06",
+        "file": "Step06_conclusion.tex",
+        "excerpt": "h=H",
+        "contradiction": "Together with u=U, the literal h=H makes H-h and U-u identically zero in the Lambda variations used by Step07. Step07 nevertheless treats H and h as independent variables, writes the variation as delta_Lambda_H:(H-h) and delta_H:(B Lambda_H-C^{alpha alpha}), and requires H*=⟨h⟩. Thus the displayed identification removes the very Gram constraints being derived.",
+        "correction": "Define the microscopic tensors as h_{ij}=X_i^T X_j and u_{ai}=Xhat_a^T X_i, remove h=H and u=U, and retain H and U as independent variational fields."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=5, curve_cap_t is 0 and the valid window contains no checkpoints, but every checkpoint is evaluated before the window test. A NaN in out-of-window checkpoint n=1 then reaches _matrix_norm and raises instead of returning the empty valid window, unlike curve_l2_rel_err_pct which excludes t>curve_cap_t before finiteness checks.",
+        "correction": "Skip valid-window checkpoint metrics when n*batch_B>curve_cap_t; handle nonfinite out-of-window checkpoints without raising, and guard separately requested full-horizon metrics for finiteness."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "For Gram K=I+11^T and finite c=(1e200,0,...), the physical norm is about 1.4e200 and representable, but the unscaled quadratic evaluates to 1e400 and becomes inf, as does c.square().sum(); the finite checkpoint is therefore rejected by the Gram-mean norm check.",
+        "correction": "Scale c and the offset by their maximum finite magnitude, perform the quadratic and expanded-sum evaluations on the scaled vectors, and multiply the resulting square root by that scale."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For a row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, and both dynamic_c2_cross_t and macro_pole_cross_t None, has_finite_window_or_pole returns False even though _comparison_window treats the innate pole as theoretical and caps the window at zero; the pole summary therefore omits it.",
+        "correction": "Add an innate-pole disjunct such as or bool(row[\"innate_gauss_pole\"]) to the selection."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "row.get(\"return_evaluated\", False)",
+        "contradiction": "If a finite-return curve point lacks return_evaluated, paired_returns treats it as not evaluated, while curve_l2_rel_err_pct and the plot path default it to evaluated. The same point can then enter return_pi_curve_l2_err_pct but be excluded from valid_return_count and final_return_*.",
+        "correction": "Use one consistent default across paired returns, curve errors, plots, and final summaries, either replacing False by True here or making every path default missing keys to not evaluated."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "if pt.get(\"half_split_cov_discrepancy_pct\") is not None",
+        "contradiction": "A NaN value passes the not-None test. Python max then returns NaN when it appears first but ignores it when it appears after 5.0, while +inf always dominates. The CSV can therefore record nan/inf while the cleaned master JSON records null, making the diagnostic order-dependent.",
+        "correction": "Filter with math.isfinite before taking the maximum, or reject nonfinite half_split_cov_discrepancy_pct values consistently, optionally restricting the maximum to the valid window."
+      }
+    ]
+  }
+}

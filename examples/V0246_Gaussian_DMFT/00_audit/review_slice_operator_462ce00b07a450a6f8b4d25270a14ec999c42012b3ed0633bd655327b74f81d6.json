@@ -1,0 +1,47 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "462ce00b07a450a6f8b4d25270a14ec999c42012b3ed0633bd655327b74f81d6",
+  "review": {
+    "config_id": "V0246",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "For TD/fixed, CUDA bins k0(s) rho delta at source state s, contracts with phi(s), averages over all segment transitions, and applies the synchronous w update."
+      },
+      {
+        "unit": "M2",
+        "checked": "The vector actor score uses R/sigma_pi^2, the old policy pair, and the 0.05 proximal pull synchronously; the extra policy-score action on the intercept is recorded in findings."
+      },
+      {
+        "unit": "M3",
+        "checked": "D updates beta by 0.1(theta-beta) from the old pair and starts the initial offset at 0.3, matching the tracking rather than mixture branch."
+      },
+      {
+        "unit": "M4",
+        "checked": "Each T batch starts every segment from floor(128*initial[n*paths+j]); the shared reward and successor form r+0.995*w.phi(s')-w.phi(s) with round-start w, and the last successor is discarded at the next batch boundary."
+      },
+      {
+        "unit": "M5",
+        "checked": "Batch-start m_pi and m_beta define tau and R, and that same action and old policy pair feed the actor score and importance ratio."
+      },
+      {
+        "unit": "M6",
+        "checked": "D samples directly from N(m_mu,1), not the behavior-1 0.75 mixture, and computes rho=(1/0.8)*exp[-R^2/(2*0.8^2)+(R-tau)^2/2]."
+      },
+      {
+        "unit": "grid",
+        "checked": "The v2 expansion maps E3+/E3- to E3p/E3m, gives unique cells whose IDs match the contrast lines, honors S6/S7 overrides such as N, mode, seeds, and eta_y/eta_f, and rejects non-divisible horizon/batch settings."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "M2",
+        "file": "micro.tex",
+        "excerpt": "b_{\\pi,n+1}=b_{\\pi,n}+\\eta_\\pi\\lambda(b_{\\mu,n}-b_{\\pi,n})",
+        "contradiction": "In the active T/D/TD path, m_pi(s)=sum_j psi(s)_j theta_j and beta_0=0.3 must reproduce the initial constant b_mu=0.3, so psi(s)_0=1. CUDA accumulates dtheta+=stored[2][s]*psi[s,j] for j=0 and then applies theta+=0.1*(dtheta+pull), so theta_0=b_pi receives 0.1 times the batch mean of k0(s)*rho*Delta*R/sigma_pi^2. A reachable transition with rho>0, Delta!=0 and R!=0 changes b_pi by that score term, while M2's scalar equation changes it only by eta_pi*lambda*(b_mu-b_pi).",
+        "correction": "Add the intercept score to M2: b_pi,n+1 = b_pi,n + (eta_pi/B) * sum_b [k0(s_nb) rho_nb Delta_nb R_nb / sigma_pi^2] + eta_pi*lambda*(b_mu,n - b_pi,n), with no psi/sqrt(M) factor, retaining b_pi,0=0."
+      }
+    ]
+  }
+}

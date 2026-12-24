@@ -16,6 +16,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.config_catalog import RLConfigSpec
+from schemas.route_scope import scoped_prompt
 from core.stateless_agent import StatelessAgentEngine
 from schemas.step_contracts import StepContract
 from validators.lean_validator import LeanFormalValidator, extract_lean_theorem_closed_prop
@@ -140,8 +141,18 @@ def build_lean_master_chain_source(spec: RLConfigSpec, step_records: List[Dict[s
     imports = "\n".join([f"import ActiveProof.{r['step_code']}" for r in ordered])
     checks = "\n".join([f"#check @{ns}.{r['theorem_name']}" for r in ordered])
     step_props = [extract_lean_theorem_closed_prop(r["lean_code"], r["theorem_name"]) for r in ordered]
+    from agents.tracked_projection import projection
+    bridge = projection(spec, lean=True)
+    proof_names = [r["theorem_name"] for r in ordered]
+    if bridge:
+        for name in ("trackedBatch", "trackedCovariance"):
+            step_props.append(extract_lean_theorem_closed_prop(bridge, name))
+            proof_names.append(name)
+    # The NGQ and tracking chains include additional moment and projection theorems.
+    # Scope the finite elaborator budget to that theorem. Kernel checks are unchanged.
+    scope = "set_option maxHeartbeats 2000000 in\n" if len(ordered) == 11 or bridge else ""
     conj_goal = " ∧\n    ".join(step_props)
-    tuple_proof = ",\n          ".join([r["theorem_name"] for r in ordered])
+    tuple_proof = ",\n          ".join(proof_names)
     return (
         "import DMFTFoundations\n"
         f"{imports}\n\n"
@@ -149,7 +160,8 @@ def build_lean_master_chain_source(spec: RLConfigSpec, step_records: List[Dict[s
         f"namespace {ns}\n"
         "open DMFTFoundations\n\n"
         f"{checks}\n\n"
-        f"theorem {cid.lower()}_complete_dmft_derivation_certified :\n"
+        f"{bridge}"
+        f"{scope}theorem {cid.lower()}_complete_dmft_derivation_certified :\n"
         f"    {conj_goal} := by\n"
         f"  exact ⟨{tuple_proof}⟩\n\n"
         f"end {ns}\n"
@@ -266,7 +278,7 @@ def _run_single_lean_step_agent(
         agent_id=agent_id,
         stage="Stage3A_Lean4FormalVerification",
         role=f"Independent Lean 4 Formal Verification Agent for {contract.step_code}",
-        system_prompt=SYSTEM_PROMPT_LEAN_STEP,
+        system_prompt=scoped_prompt(SYSTEM_PROMPT_LEAN_STEP, spec),
         input_payload=input_payload,
         validator_fn=_validate,
         model=model,

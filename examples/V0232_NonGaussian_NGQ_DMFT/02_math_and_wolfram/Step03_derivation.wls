@@ -1,7 +1,11 @@
-Jphi = Deltahat*wCur - (etaw/Bbatch)*Ftrace*rho*Delt*wHat;
-Jphip = -gamma*Deltahat*wCur;
-Jpsi = tauhat*(thpiCur - thmuCur) - (etapi/Bbatch)*fstar*rho*Delt*Ract*thpiHat/sigpi^2;
-SfeatNGQ = Jphi*phiS + Jphip*phiSprime + Jpsi*psiS;
-SkinNGQ = wHat*(wNext - wCur) + thpiHat*(thpiNext - (1 - etapi*lam)*thpiCur - etapi*lam*thmuCur) + thmuHat*(thmuNext - (1 - etamu)*thmuCur - etamu*thpiCur) + Fhat*(Fnext - inext - gamma*rho*Ftr) + Deltahat*(Delt - rS) + tauhat*(tauCur - bmuCur + bpiCur);
-StotLHS = wHat*(wNext - wCur - (etaw/Bbatch)*Ftrace*rho*Delt*phiS) + thpiHat*(thpiNext - (1 - etapi*lam)*thpiCur - etapi*lam*thmuCur - (etapi/Bbatch)*fstar*rho*Delt*Ract*psiS/sigpi^2) + thmuHat*(thmuNext - (1 - etamu)*thmuCur - etamu*thpiCur) + Fhat*(Fnext - inext - gamma*rho*Ftr) + Deltahat*(Delt - rS - gamma*wCur*phiSprime + wCur*phiS) + tauhat*(tauCur - bmuCur + bpiCur + (thpiCur - thmuCur)*psiS);
+Bbatch = 2;
+StotLHS = wHat*(wnext - wcur) - wHat*(etaw/Bbatch)*(F1*rho1*Delta1*phin1 + F2*rho2*Delta2*phin2) + thpiHat*(thpinext - (1 - etapi*lambda)*thpin - etapi*lambda*thmun) - thpiHat*(etapi/Bbatch)*(fstar1*rho1*Delta1*R1/sigpi^2*psin1 + fstar2*rho2*Delta2*R2/sigpi^2*psin2) + thmuHat*(thmunext - etamu*thpin - (1 - etamu)*thmun) + bpiHat*(bpinext - (1 - etapi*lambda)*bpin - etapi*lambda*bmun) + bmuHat*(bmunext - etamu*bpin - (1 - etamu)*bmun) + Fhat1*(Fnext1 - i1next - gamma*rho1*F1) + DeltaHat1*(Delta1 - r1 - gamma*wcur*phipn1 + wcur*phin1) + tauHat1*(tau1 - bmun + bpin - (thmun - thpin)*psin1) + Fhat2*(Fnext2 - i2next - gamma*rho2*F2) + DeltaHat2*(Delta2 - r2 - gamma*wcur*phipn2 + wcur*phin2) + tauHat2*(tau2 - bmun + bpin - (thmun - thpin)*psin2);
+SkinNGQ = wHat*(wnext - wcur) + thpiHat*(thpinext - (1 - etapi*lambda)*thpin - etapi*lambda*thmun) + thmuHat*(thmunext - etamu*thpin - (1 - etamu)*thmun) + bpiHat*(bpinext - (1 - etapi*lambda)*bpin - etapi*lambda*bmun) + bmuHat*(bmunext - etamu*bpin - (1 - etamu)*bmun) + Fhat1*(Fnext1 - i1next - gamma*rho1*F1) + DeltaHat1*(Delta1 - r1) + tauHat1*(tau1 - bmun + bpin) + Fhat2*(Fnext2 - i2next - gamma*rho2*F2) + DeltaHat2*(Delta2 - r2) + tauHat2*(tau2 - bmun + bpin);
+Jphi1 = DeltaHat1*wcur - (etaw/Bbatch)*F1*rho1*Delta1*wHat;
+Jphip1 = -gamma*DeltaHat1*wcur;
+Jpsi1 = -(etapi/Bbatch)*fstar1*rho1*Delta1*R1/sigpi^2*thpiHat - tauHat1*(thmun - thpin);
+Jphi2 = DeltaHat2*wcur - (etaw/Bbatch)*F2*rho2*Delta2*wHat;
+Jphip2 = -gamma*DeltaHat2*wcur;
+Jpsi2 = -(etapi/Bbatch)*fstar2*rho2*Delta2*R2/sigpi^2*thpiHat - tauHat2*(thmun - thpin);
+SfeatNGQ = Jphi1*phin1 + Jphip1*phipn1 + Jpsi1*psin1 + Jphi2*phin2 + Jphip2*phipn2 + Jpsi2*psin2;
 AssertZero["ngq_step03_fourier_trace_split", Simplify[StotLHS - (SkinNGQ + SfeatNGQ)]];

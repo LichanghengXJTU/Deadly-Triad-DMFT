@@ -1,0 +1,124 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "da296efc9b7adba1663096abfcd2ea84a2019b355fb95bdf870b73aaf9ba76e7",
+  "review": {
+    "config_id": "V0264",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "The critic update uses the current shared multiplier f_eta(s), rho, Delta and phi(s), averaged over B transitions with prefactor eta_w/(B sqrt N)."
+      },
+      {
+        "unit": "M2",
+        "checked": "The actor force uses f_eta rho Delta R psi / sigma_pi^2 with the 1/sqrt M normalization, the old theta_mu pull at lambda=0.05, and synchronous offset tracking; the constant-feature direction reproduces the constant score term."
+      },
+      {
+        "unit": "M3",
+        "checked": "The behavior sector updates theta_mu and its offset from the round-start theta_pi and offset at rate 0.10, starting from offset 0.3, so the simultaneous actor update is not absorbed."
+      },
+      {
+        "unit": "M4",
+        "checked": "The eta force is i_n(s') plus gamma rho f_eta,n(s) minus f_eta,n(s'), multiplying psi(s'), with i=(1-gamma)p0/q and the old eta entering f; updated eta acts in the next round."
+      },
+      {
+        "unit": "M5",
+        "checked": "The TD residual is r + gamma w.phi(s')/sqrt N - w.phi(s)/sqrt N; every batch starts from p0, and only consecutive in-batch states are linked."
+      },
+      {
+        "unit": "M6",
+        "checked": "Behavior-D actions are m_mu(s)+sigma_mu xi, with tau=m_mu-m_pi, R=a-m_pi=tau+sigma_mu xi, and Gaussian score R/sigma_pi^2."
+      },
+      {
+        "unit": "M7",
+        "checked": "The importance ratio equals (sigma_mu/sigma_pi) exp[-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)], which includes the full quadratic xi cross term."
+      },
+      {
+        "unit": "Step01",
+        "checked": "The batch-start p0 draw, terminal successor, N+3M Fourier dimension, bridge conditioning, log-ratio expansion, and delta-normalized path integral with Z[0]=1 are consistent."
+      },
+      {
+        "unit": "Step02",
+        "checked": "The four local Delta, tau, f and f-prime constraints have the stated signs; the w/pi/eta forces and synchronous behavior-D vector and offset updates match the elapsed-round state convention."
+      },
+      {
+        "unit": "Step03",
+        "checked": "The current and successor feature coefficients recover the Delta, tau, f and f-prime constraints and the TD, actor and eta forces with the displayed signs."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Under the stated centered Gaussian-field closure, the role-specific Grams K_phi and K_psi yield -1/2 sum K_z A_z.A_z after path pairing, and S_eff carries i S_kin plus S_GA with the correct signs."
+      },
+      {
+        "unit": "Step05",
+        "checked": "The alpha/beta split places every current-state and successor-state coefficient correctly, and the H:Caa/2, U:Cba and B D:Qtraj/2 grouping agrees with the Q1 and Qfull force blocks."
+      },
+      {
+        "unit": "Step06",
+        "checked": "With Q=(1/B)sum_p C_p^{beta beta}, BQ equals the summed beta Gram, both mixed contractions collapse to -U:sum C_p^{beta alpha}, and pair/AC/traj cancellation returns S_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "The variational derivatives have the displayed B/2 and B factors; the causal zeros cover <hat X_n,X_m> for m<=n and <beta_n,alpha_m> for m>n, so the complementary contraction and S_pair vanish."
+      },
+      {
+        "unit": "Step08",
+        "checked": "The (Delta,tau) covariance includes both theta_pi/theta_mu cross blocks, the inverse-Hessian Fourier integral is correct, and the stated conditional Gaussian closure yields X'=L X+bar G+zeta with both L Cov(X,G) and Cov(G,X)L^T terms."
+      },
+      {
+        "unit": "Step09",
+        "checked": "The rho-squared moment and h=2 sigma_mu^2-sigma_pi^2 threshold are correct; the tilted (Delta,tau) law includes nonzero cross covariance, and the Wick moments and divergence conditions agree under the stated Gaussian closure."
+      },
+      {
+        "unit": "Step10",
+        "checked": "The stationary-q and interest derivatives have the right signs, J enters A=L-I+J, D and Sigma reproduce the projected covariance recursion, and the rectangular Gram-Frobenius identity holds."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "The step chain agrees on the shared learned eta, behavior-D tracking, ordered-index cross covariance, both policy-gap cross blocks, and the final projection under the stated closures."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "The reported active J/TD/D/T path uses sector order w, theta_pi, theta_mu, eta, frozen round-start fields, B-transition averaging, stationary-q interest scaling, fresh T starts, and first-invalid-trajectory reporting."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "The reported Gaussian-TD macro path uses role Gram blocks, a successor-indexed eta force, the shared multiplier, D-mode synchronous tracking, mixed conditional covariance, and the h-2v_s pole test with both policy cross terms."
+      },
+      {
+        "unit": "grid",
+        "checked": "The v2 expansion gives 104 unique cells with per-cell override propagation and T batch divisors; reproducing the S=128 window, pole and norm-reporting logic exposes the four grid defects recorded below."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "With c having a single finite entry 1e160 and a valid Gram K=I+11^T, subtracting 1.0 removes the all-ones matrix, so (c @ (gram - 1.0) @ c) equals 1e320 and overflows to inf, although the represented feature norm sqrt(c^T K c) is about 1.414e160 and finite. A nonfinite guard fed this overflow therefore rejects a finite state that scaling would handle.",
+        "correction": "Scale c by its maximum absolute entry before forming the centered quadratic, perform the finiteness and nonnegativity checks on the scaled quadratic, take its square root, and multiply that term back by the scale before math.hypot."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "If numerical_overflow_t cuts the window at or before a shared checkpoint containing inf or NaN from the failed trajectory, _comparison_window excludes that checkpoint from the valid window, but the loop still calls _checkpoint_metrics on every shared checkpoint. A norm or percentage routine then raises, so no row is produced and the trajectory cannot be classified as NUMERICAL_FAILURE.",
+        "correction": "Evaluate strict metrics only for checkpoints inside the valid window; represent post-cutoff unavailable metrics as None or skip them, and evaluate full-horizon field diagnostics only when their required inputs are finite."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For innate_gauss_pole=True with theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None and macro_pole_cross_t=None, _comparison_window inserts an innate-pole bound ending at 0, but has_finite_window_or_pole returns False because it never tests innate_gauss_pole. The row is therefore omitted from super_or_pole_sub and the supercritical-or-pole summary.",
+        "correction": "Add an OR test of row[\"innate_gauss_pole\"] to has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "With curve_cap_t>0 and both arms missing w_norm and theta_norm at every eligible n>0, valid_pairs is empty while norm_order_ratio retains its initial value 1.0. The row consequently reports a perfect 1.0 ordering ratio despite having no paired data, whereas a zero cap reports null.",
+        "correction": "Track whether valid_pairs is nonempty and report valid_window_norm_order_ratio as null when it is empty instead of retaining the 1.0 initialization."
+      }
+    ]
+  }
+}

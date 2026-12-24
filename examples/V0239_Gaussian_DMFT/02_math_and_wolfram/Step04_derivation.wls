@@ -1,8 +1,10 @@
 DeclarePositive["Kvar"];
-mgfIntegral = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) - Jcurr*g], {g, -Infinity, Infinity}];
-AssertZero["step04_gaussian_fourier_mgf", Simplify[mgfIntegral - Exp[(1/2)*Kvar*Jcurr^2]]];
-Jvec = {{J1, J2, J3, J4}};
+gaussFourier = Integrate[(1/Sqrt[2*Pi*Kvar])*Exp[-g^2/(2*Kvar) + I*Jcurr*g], {g, -Infinity, Infinity}];
+AssertZero["step04_gaussian_fourier_mgf", Simplify[gaussFourier - Exp[-Kvar*Jcurr^2/2]]];
 Kmat = {{K11, K12, K13, K14}, {K12, K22, K23, K24}, {K13, K23, K33, K34}, {K14, K24, K34, K44}};
-Scompact = -(1/2)*Dot[Jvec, Kmat, Transpose[Jvec]][[1, 1]];
-Sexplicit = -(1/2)*(K11*J1^2 + 2*K12*J1*J2 + 2*K13*J1*J3 + 2*K14*J1*J4 + K22*J2^2 + 2*K23*J2*J3 + 2*K24*J2*J4 + K33*J3^2 + 2*K34*J3*J4 + K44*J4^2);
+Jvec = {{J1}, {J2}, {J3}, {J4}};
+transJ = Transpose[Jvec];
+quadform = Dot[transJ, Kmat, Jvec];
+Scompact = -(1/2)*quadform[[1, 1]];
+Sexplicit = -(1/2)*(K11*J1^2 + K12*J1*J2 + K13*J1*J3 + K14*J1*J4 + K12*J2*J1 + K22*J2^2 + K23*J2*J3 + K24*J2*J4 + K13*J3*J1 + K23*J3*J2 + K33*J3^2 + K34*J3*J4 + K14*J4*J1 + K24*J4*J2 + K34*J4*J3 + K44*J4^2);
 AssertZero["step04_bilinear_current_expansion", Simplify[Scompact - Sexplicit]];

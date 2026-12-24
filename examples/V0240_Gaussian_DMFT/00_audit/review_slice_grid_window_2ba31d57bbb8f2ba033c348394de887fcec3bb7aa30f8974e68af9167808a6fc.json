@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "2ba31d57bbb8f2ba033c348394de887fcec3bb7aa30f8974e68af9167808a6fc",
+  "review": {
+    "config_id": "V0240",
+    "checks": [
+      {
+        "unit": "grid",
+        "checked": "Recalculated the shared checkpoint metric, comparison window, curve aggregation and summary/plot selection on t=n*batch boundaries; empty and pre-first-batch windows yield zero valid points, checkpoint crossings exclude the failing batch, zero denominators return None, and large-finite/nonfinite trajectories were traced through the selections."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "return ((horizon is not None and math.isfinite(horizon))\n            or not row[\"c2_satisfied_at_origin\"]\n            or row[\"dynamic_c2_cross_t\"] is not None\n            or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For a row with innate_gauss_pole=true, theoretical_T_max=None, c2_satisfied_at_origin=true, dynamic_c2_cross_t=None and macro_pole_cross_t=None, _comparison_window explicitly inserts the bound (0, 0.0, 'innate_pole') and returns an empty valid window, but this predicate returns false. The innate pole cell is consequently omitted from super_or_pole_sub and from its full-field aggregate selection.",
+        "correction": "Append `or row[\"innate_gauss_pole\"]` to the return expression of has_finite_window_or_pole."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "When a nonempty window has no finite numeric w_norm or theta_norm pair, for example both arms have None at every included positive n (which curve_l2_rel_err_pct permits by skipping two None values), valid_pairs remains empty and norm_order_ratio stays at its initialization value 1.0. The row then reports valid_window_norm_order_ratio=1.0 as if perfect norm-order agreement had been observed instead of reporting missing data.",
+        "correction": "Track whether any valid pair was added (or initialize the ratio to None) and emit valid_window_norm_order_ratio=None whenever no finite pair exists; only set/update 1.0 after a valid pair is present."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Nonfinite half-split values are passed directly to max. With a nonfinite trajectory, max([nan, finite]) returns nan while max([finite, nan]) returns finite, so the selected diagnostic depends on where the nonfinite point occurs; an infinite value erases all finite diagnostics. Because this scans the whole curve, a nonfinite point after the comparison cutoff can still change max_mc_half_split_cov_pct.",
+        "correction": "Filter the generator to finite numeric values before taking max, using the same isinstance-and-math.isfinite criterion as _maxv/_pctl (returning None if no finite value remains), or explicitly raise on a nonfinite diagnostic."
+      }
+    ]
+  }
+}

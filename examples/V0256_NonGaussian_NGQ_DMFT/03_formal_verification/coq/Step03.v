@@ -1,35 +1,82 @@
 From Coq Require Import Reals Lra Psatz.
-From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
+From V0001DMFT Require Import Step01_03_MicroFGF_Dirac_Fourier
+  Step04_06_GaussFeature_OP_MacroAction Step07_08_Saddle_Causality_HST
+  Step09_10_TiltedWick_ClosedEvolution Step11_ExactTwoPhase_MarkovBridge_NonlinearBatch.
 Open Scope R_scope.
 
+Lemma Step03_join : forall (l k f x y z:R),
+  l=k+f -> x=y+z -> l+x=(k+y)+(f+z).
+Proof. intros l k f x y z a b. rewrite a,b. ring. Qed.
+
+Lemma Step03_addKin : forall (l k f x y:R),
+  l=k+f -> x=y -> l+x=(k+y)+f.
+Proof. intros l k f x y a b. rewrite a,b. ring. Qed.
+
+Lemma Step03_splitSum : forall (d:nat) (x y z:Vec),
+  (forall i, (i < d)%nat -> x i = y i + z i) -> sumN d x = sumN d y + sumN d z.
+Proof. intros d x y z h. rewrite <- sumN_plus. apply sumN_ext. exact h. Qed.
+
+(* V0256 / D / T, critic trace, actor fixed. Indices n and b start at zero. *)
+(* Take the coefficient of the common Fourier factor. External sources including the terminal term are separate. *)
 Theorem v0256_ngq_step03_fourier_trace_split :
-  forall (N M B : nat) (gamma b_mu cw cpi cmu : R)
-         (phi psi : nat -> Vec) (w_R : Vec)
-         (X Xnext Xhat J : Param3) (aux : AuxFieldsB)
-         (s_of s_next_of : nat -> nat),
-    S_fourier_step_LHS N M B gamma b_mu cw cpi cmu phi psi w_R
-      X Xnext Xhat J aux s_of s_next_of =
-    S_kin_src_aux_step N M B b_mu X Xnext Xhat J aux +
-    S_feature_linear_step N M B gamma cw cpi cmu phi psi w_R
-      X Xhat aux s_of s_next_of.
+  forall (L N M B : nat)
+    (gamma sigPi etaW etaPi etaMu lam : R)
+    (X Xhat : nat -> Param3)
+    (phi psi : nat -> nat -> Vec)
+    (cur nxt : nat -> nat -> nat)
+    (bPi bMu : Vec)
+    (sampleReward deltaVal tauVal rho rAct delHat tauHat : Mat)
+    (xState : Vec)
+    (interest : Mat)
+    (traceF Fhat : Mat)
+    (initHat : Vec),
+    let cw := etaW / ((INR B) * sqrt (INR N)) in
+    let cpi := etaPi / ((INR B) * sqrt (INR M)) in
+    let aux := fun (n : nat) => (
+      mkAuxB (deltaVal n)
+      (tauVal n)
+      (delHat n)
+      (tauHat n)
+      (fun b => traceF n b * rho n b * deltaVal n b)
+      (fun b => (1+xState (cur n b)/2) * rho n b * deltaVal n b * rAct n b / (sigPi ^ 2))
+      (fun _ => 0)) in
+    (sumN L (fun n => S_fourier_step_LHS N M B gamma 0 cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (X (S n)) (Xhat n) (zero_sources n) (aux n) (cur n) (nxt n))
+    + sumN L (fun n => sumN M (fun j =>
+        -((p_pi (Xhat n)) j * (etaPi * lam * ((p_mu (X n)) j - (p_pi (X n)) j)))
+        - (p_mu (Xhat n)) j * (etaMu * ((p_pi (X n)) j - (p_mu (X n)) j))))
+    + sumN L (fun n => sumN B (fun b =>
+        -(delHat n b * sampleReward n b) - tauHat n b * (bMu n - bPi n)))
+    + sumN L (fun n => initHat n * (traceF n O - interest n (cur n O)))
+    + sumN L (fun n => sumN (Nat.pred B) (fun b =>
+        Fhat n b * (traceF n (S b) - interest n (nxt n b) - gamma * rho n b * traceF n b)))) =
+    (sumN L (fun n => S_kin_src_aux_step N M B 0 (X n) (X (S n)) (Xhat n) (zero_sources n) (aux n))
+    + sumN L (fun n => sumN M (fun j =>
+        etaPi * lam * (p_pi (Xhat n)) j * ((p_pi (X n)) j - (p_mu (X n)) j)
+        + etaMu * (p_mu (Xhat n)) j * ((p_mu (X n)) j - (p_pi (X n)) j)))
+    + sumN L (fun n => sumN B (fun b =>
+        tauHat n b * bPi n - tauHat n b * bMu n - sampleReward n b * delHat n b))
+    + sumN L (fun n => initHat n * traceF n O - initHat n * interest n (cur n O))
+    + sumN L (fun n => sumN (Nat.pred B) (fun b =>
+        Fhat n b * traceF n (S b) - Fhat n b * (interest n (nxt n b) + gamma * rho n b * traceF n b)))) +
+    (sumN L (fun n => S_feature_linear_step N M B gamma cw cpi 0
+       (phi n) (psi n) (fun _ => 0) (X n) (Xhat n) (aux n) (cur n) (nxt n))).
 Proof.
-  intros N M B gamma b_mu cw cpi cmu phi psi w_R
-         X Xnext Xhat J aux s_of s_next_of.
-  assert (Hsum1 : forall f : nat -> R, sumN 1%nat f = f 0%nat + 0) by
-    (intros f; simpl; ring).
-  assert (H :=
-    eq07b_multi_iteration_fourier_split
-      1%nat N M B gamma b_mu cw cpi cmu
-      (fun _ : nat => phi)
-      (fun _ : nat => psi)
-      w_R
-      (fun k : nat => match k with 0%nat => X | S _ => Xnext end)
-      (fun _ : nat => Xhat)
-      (fun _ : nat => J)
-      (fun _ : nat => aux)
-      (fun _ : nat => s_of)
-      (fun _ : nat => s_next_of)).
-  repeat rewrite Hsum1 in H.
-  lazy beta iota in H.
-  lra.
+  intros. cbv zeta.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  apply Step03_addKin.
+  - apply eq07b_multi_iteration_fourier_split.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros j hi.
+    ring.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros b hi.
+    ring.
+  - apply sumN_ext. intros n hn.
+    ring.
+  - apply sumN_ext. intros n hn.
+    apply sumN_ext. intros b hi.
+    ring.
 Qed.

@@ -1,0 +1,131 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "0b828339c4ed5e7c1f6e6fe4beefe3b253107dc8aa4c8dd5dff191734298486d",
+  "review": {
+    "config_id": "V0254",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Rebuilt the old-round w update as f*(s) rho Delta phi(s)/sqrt(N) averaged over B and applied synchronously with the frozen round-start critic ratio."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the theta_pi update using f_eta(s)=1+eta·psi(s)/sqrt(M), rho Delta R/sigma_pi^2, the psi(s)/sqrt(M) score, and eta_pi lambda(theta_mu-theta_pi), including bias pull."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked pure D tracking theta_mu_next=(1-eta_mu)theta_mu+eta_mu theta_pi, bias tracking with initial offsets 0 and 0.3, and the resulting beta difference map."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked the successor-indexed eta force [i(s')+gamma rho f_eta(s)-f_eta(s')] psi(s'), i(s)=(1-gamma)p0(s)/q(s), the B sqrt(M) scaling, and the equivalent constant-coordinate shift of f_eta."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked Delta=r+gamma w·phi(s')/sqrt(N)-w·phi(s)/sqrt(N), one shared reward and successor per edge, fresh p0 resets for each T batch, and no cross-batch carry."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked the biased Gaussian policy means, tau=m_mu-m_pi, R=a-m_pi=tau+sigma_mu xi, and the target score R/sigma_pi^2."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the Gaussian density ratio rho=(sigma_mu/sigma_pi)exp[-R^2/(2sigma_pi^2)+(a-m_mu)^2/(2sigma_mu^2)] for the D behavior branch."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the normalized path integral, d=N+3M Fourier measure, inclusion of the terminal state, zero-source normalization Z[0]=1, and the rho exponent split."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the Delta, tau, current and successor multiplier constraints, update delta signs, c_w/c_pi/c_eta scaling, deterministic behavior-sector coupling, and zero theta_mu force."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked all Fourier current signs and coefficients for phi, phi', psi and psi' across w, theta_pi, theta_mu and eta, including the terminal successor feature."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked that the exact finite-state Gram average gives S_GA=-1/2 sum K_z A_z^T A_z while preserving repeated-state cross terms and the conditional bridge law."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the H/U/D contraction orders, beta-alpha cross-term counting, 1/B Q normalization and B factor, Q^(1) versus Q^full and Q^path, and the zero w-pi path kernel despite nonzero raw moments."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the constraint substitution with independent Lambda conjugates, transpose symmetry, BQ=C_tot^(beta beta), and the trajectory-action cancellation to S_GA."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked all variational derivatives, the complementary causal supports m<=n and m>n, saddle factors, zero-source Ward identities, and the lossless kernel-span charge projection."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked the affine Delta/tau map, 2x2 Gaussian completion and singular-image fallback, synchronous old-state L map, conditional covariance B^-2 sum Cov(g_b,g_c), and the Gaussian moment-closure update."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Recomputed the fixed-field rho, rho R and rho R^2 moments, h=2sigma_mu^2-sigma_pi^2, the C_tau tau<h/2 finiteness threshold, tilted Gaussian moments, and the h<=0 and singular limits."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the charge-space L0 and boundary map, derivatives of q, d_pi, f*, and i, the J and D constructions, A=L-I+J versus I+A=L+J, the covariance decomposition, and the Gram-Frobenius identity."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked that the ten imported DMFT steps plus trackedBatch and trackedCovariance, the shared T reset and zero trace, the unequal-sector projection, and the final Gram projection are mutually consistent."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active J/TD/D/T path with w/theta_pi/theta_mu/eta order, source-indexed critic and actor forces, destination-indexed eta force, frozen round-start fields, 1/B averaging, exact occupancy, and distinct finite versus nonfinite diagnostics."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the same active sectors and phi/psi/psi/psi Grams, D tracking, fresh T resets, shared same-edge and cross-edge moments, and the two-cross-block Gaussian gap check against h/2."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked the declared grid override precedence, T=1000 whole-batch validation, S=128 checkpoint and window aggregation, and missing/large-finite/nonfinite diagnostic handling; five reproducible exceptions are recorded in findings."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "bulk = float((c @ (gram - 1.0) @ c).item())",
+        "contradiction": "With gram=11^T+diag(1,0,...), c=(1e200,0,...), and zero offset, the quadratic is (1e200)^2=1e400 and overflows to infinity even though the correct norm is sqrt(2)*1e200, which is finite; the subsequent finiteness check therefore raises instead of handling this reachable large-finite case.",
+        "correction": "Scale c and the offset before forming the quadratic and the summed-offset square, compute the norm in scaled coordinates, and rescale uniquely as _matrix_norm does."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "or row[\"macro_pole_cross_t\"] is not None)",
+        "contradiction": "For a row with innate_gauss_pole=True, theoretical_T_max=None, c2_satisfied_at_origin=True, dynamic_c2_cross_t=None, and macro_pole_cross_t=None, has_finite_window_or_pole returns False, although _comparison_window applies a zero innate cutoff and classify_regime_category returns INNATE_NARROW_MU_POLE; such a cell is omitted from the pole summary.",
+        "correction": "Add or bool(row.get(\"innate_gauss_pole\", False)) to the has_finite_window_or_pole predicate."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=25, _comparison_window sets curve_cap_t=20, but the loop calls _checkpoint_metrics for every shared checkpoint before checking in_window. A reachable post-cutoff checkpoint at n=4, t=40 with Inf or NaN covariance raises and prevents reporting the NUMERICAL_FAILURE row and its valid window.",
+        "correction": "For checkpoints beyond curve_cap_t, skip conversion or mark nonfinite metrics unavailable before the raising computation, while retaining valid in-window diagnostics."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "max_split_pct = max((pt[\"half_split_cov_discrepancy_pct\"] for pt in mic_res[\"curve\"]",
+        "contradiction": "Python max retains NaN when it is encountered first: the sequence (NaN, 5.0) returns NaN while (5.0, NaN) returns 5.0, and Inf is retained in either position. Thus max_mc_half_split_cov_pct can be nonfinite and order-dependent despite the finite filtering used by other aggregators.",
+        "correction": "Filter candidate values with math.isfinite before max, return None if none remain, and then round."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "\"valid_window_norm_order_ratio\": round(norm_order_ratio, 4) if curve_cap_t > 0 else None,",
+        "contradiction": "When curve_cap_t>0 but every w_norm and theta_norm is absent on both sides, paired Nones leave valid_pairs empty and norm_order_ratio at its initial value 1.0. The row then reports a perfect norm-order ratio instead of missing data, and summary maxima can aggregate that artificial value.",
+        "correction": "Track whether at least one finite w_norm or theta_norm pair was observed and emit None when none was, independently of curve_cap_t."
+      }
+    ]
+  }
+}

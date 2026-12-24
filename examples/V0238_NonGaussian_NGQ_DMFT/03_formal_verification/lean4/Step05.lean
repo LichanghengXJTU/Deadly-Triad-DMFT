@@ -1,116 +1,176 @@
 import DMFTFoundations
 
 noncomputable section
-
 namespace V0238Cert
-
 open DMFTFoundations
 
-def step05_Fw (kc W : ℕ → ℝ) : ℕ → ℝ :=
-  fun b => kc b * W b
+/- Local scalar charges for the configured multipliers at each visit.
+   Tracking has zero sample force for either orientation of a cross block. The full physical product
+   of any ordered coordinate pair is treated separately below. -/
+theorem step05_local_blocks (B : ℕ) (sig2 gamma : ℝ) (traceF feta fnext iNext rho delta Ract gOther : Vec) :
+    (sumN B (fun b => ((feta b) * (rho b * delta b)) * ((feta b) * (rho b * delta b))) =
+     sumN B (fun b => (feta b) ^ 2 * (rho b * delta b) ^ 2)) ∧
+    (sumN B (fun b => ((feta b) * (rho b * delta b)) * ((traceF b) * (rho b * delta b * Ract b / sig2))) =
+     sumN B (fun b => (feta b) * (traceF b) * (rho b * delta b) * (rho b * delta b * Ract b / sig2))) ∧
+    (sumN B (fun b => ((traceF b) * (rho b * delta b * Ract b / sig2)) * ((feta b) * (rho b * delta b))) =
+     sumN B (fun b => (traceF b) * (feta b) * (rho b * delta b * Ract b / sig2) * (rho b * delta b))) ∧
+    (sumN B (fun b => ((traceF b) * (rho b * delta b * Ract b / sig2)) * ((traceF b) * (rho b * delta b * Ract b / sig2))) =
+     sumN B (fun b => (traceF b) ^ 2 * (rho b * delta b * Ract b / sig2) ^ 2)) ∧
+    (sumN B (fun b => (iNext b + gamma * rho b * feta b - fnext b) ^ 2) =
+     sumN B (fun b => (iNext b - fnext b)^2 + 2 * (iNext b - fnext b) * gamma * rho b * feta b + gamma^2 * (rho b)^2 * (feta b)^2)) ∧
+    (sumN B (fun b => ((feta b) * (rho b * delta b)) * (iNext b + gamma * rho b * feta b - fnext b)) =
+     sumN B (fun b => (feta b) * (rho b * delta b) * (iNext b - fnext b) + (feta b) * (rho b * delta b) * gamma * rho b * feta b)) ∧
+    (sumN B (fun b => ((traceF b) * (rho b * delta b * Ract b / sig2)) * (iNext b + gamma * rho b * feta b - fnext b)) =
+     sumN B (fun b => (traceF b) * (rho b * delta b * Ract b / sig2) * (iNext b - fnext b) + (traceF b) * (rho b * delta b * Ract b / sig2) * gamma * rho b * feta b)) ∧
+    (sumN B (fun b => (iNext b + gamma * rho b * feta b - fnext b) * ((feta b) * (rho b * delta b))) =
+     sumN B (fun b => (iNext b - fnext b) * (feta b) * (rho b * delta b) + gamma * rho b * feta b * (feta b) * (rho b * delta b))) ∧
+    (sumN B (fun b => (iNext b + gamma * rho b * feta b - fnext b) * ((traceF b) * (rho b * delta b * Ract b / sig2))) =
+     sumN B (fun b => (iNext b - fnext b) * (traceF b) * (rho b * delta b * Ract b / sig2) + gamma * rho b * feta b * (traceF b) * (rho b * delta b * Ract b / sig2))) ∧
+    (sumN B (fun b => 0 * gOther b) =
+     sumN B (fun b => 0)) ∧
+    (sumN B (fun b => gOther b * 0) =
+     sumN B (fun b => 0)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals apply sumN_ext; intro b _; ring
 
-def step05_Fpi (ka P : ℕ → ℝ) : ℕ → ℝ :=
-  fun b => ka b * P b
+end V0238Cert
 
-def step05_Feta (eta_f eps : ℕ → ℝ) : ℕ → ℝ :=
-  fun b => eta_f b * eps b
+namespace V0238Cert
+open DMFTFoundations
+/- For one role, p and q enumerate all (visit, state-slot) pairs, K is
+   the slot Gram, and columns i and a enumerate sector-time pairs. In
+   the policy role X includes both target and behavior. -/
+noncomputable def step05_mix (D : ℕ) (a X : Mat) : Mat :=
+  fun p j => sumN D (fun i => a p i * X i j)
+noncomputable def step05_add (A F : Mat) : Mat := fun p j => A p j + F p j
+noncomputable def step05_bil (P W : ℕ) (K A F : Mat) : ℝ :=
+  sumN P (fun p => sumN P (fun q => K p q * dot W (A p) (F q)))
+noncomputable def step05_op (P W D E : ℕ) (K a b X Y : Mat) : ℝ :=
+  sumN D (fun i => sumN E (fun j => dot W (X i) (Y j) *
+    sumN P (fun p => sumN P (fun q => a p i * K p q * b q j))))
 
-def step05_eps (i_sp f_sp gamma rho f_s : ℕ → ℝ) : ℕ → ℝ :=
-  fun b => (i_sp b - f_sp b) + gamma b * rho b * f_s b
+private theorem step05_mixDot (W D p : ℕ) (a X : Mat) (v : Vec) :
+    dot W (step05_mix D a X p) v =
+      sumN D (fun i => a p i * dot W (X i) v) := by
+  unfold dot step05_mix
+  calc
+    _ = sumN W (fun k => sumN D (fun i => a p i * X i k * v k)) := by
+      apply sumN_ext
+      intro k _
+      rw [sumN_scale_r]
+    _ = _ := by
+      rw [sumN_comm]
+      apply sumN_ext
+      intro i _
+      rw [← sumN_scale_l]
+      apply sumN_ext
+      intro k _
+      ring
 
-def step05_hw (eta_w kc rho delta : ℕ → ℝ) : ℕ → ℝ :=
-  fun b => eta_w b * kc b * rho b * delta b
+private theorem step05_exchange (P D : ℕ) (f : ℕ → ℕ → ℕ → ℝ) :
+    sumN P (fun p => sumN P (fun q => sumN D (fun i => f p q i))) =
+    sumN D (fun i => sumN P (fun p => sumN P (fun q => f p q i))) := by
+  rw [sumN_comm D P]
+  apply sumN_ext
+  intro p _
+  exact sumN_comm P D (f p)
 
-def step05_hpi (eta_pi sig2 ka rho delta R_act : ℕ → ℝ) : ℕ → ℝ :=
-  fun b => (eta_pi b / sig2 b) * ka b * rho b * delta b * R_act b
+private theorem step05_group (P W D E : ℕ) (K a b X Y : Mat) :
+    step05_bil P W K (step05_mix D a X) (step05_mix E b Y) = step05_op P W D E K a b X Y := by
+  unfold step05_bil step05_op
+  calc
+    _ = sumN P (fun p => sumN P (fun q =>
+      sumN D (fun i => sumN E (fun j =>
+        dot W (X i) (Y j) * (a p i * K p q * b q j))))) := by
+      apply sumN_ext
+      intro p _
+      apply sumN_ext
+      intro q _
+      rw [step05_mixDot, ← sumN_scale_l]
+      apply sumN_ext
+      intro i _
+      rw [dot_comm, step05_mixDot, ← sumN_scale_l, ← sumN_scale_l]
+      apply sumN_ext
+      intro j _
+      rw [dot_comm W (Y j)]
+      ring
+    _ = _ := by
+      rw [step05_exchange P D]
+      apply sumN_ext
+      intro i _
+      rw [step05_exchange P E]
+      apply sumN_ext
+      intro j _
+      rw [← sumN_scale_l]
+      apply sumN_ext
+      intro p _
+      rw [sumN_scale_l]
 
-def step05_Qww (B : ℕ) (kc W : ℕ → ℝ) : ℝ :=
-  sumN B (fun b => step05_Fw kc W b * step05_Fw kc W b)
-
-def step05_Qppi (B : ℕ) (ka P : ℕ → ℝ) : ℝ :=
-  sumN B (fun b => step05_Fpi ka P b * step05_Fpi ka P b)
-
-def step05_Qwpi (B : ℕ) (kc ka W P : ℕ → ℝ) : ℝ :=
-  sumN B (fun b => step05_Fw kc W b * step05_Fpi ka P b)
-
-def step05_Qetaeta (B : ℕ) (eta_f eps : ℕ → ℝ) : ℝ :=
-  sumN B (fun b => step05_Feta eta_f eps b * step05_Feta eta_f eps b)
-
-def step05_Qhweta (B : ℕ) (eta_w kc rho delta : ℕ → ℝ) (eta_f eps : ℕ → ℝ) : ℝ :=
-  sumN B (fun b => step05_hw eta_w kc rho delta b * step05_Feta eta_f eps b)
-
-def step05_Qhpieta
-    (B : ℕ) (eta_pi sig2 ka rho delta R_act : ℕ → ℝ) (eta_f eps : ℕ → ℝ) : ℝ :=
-  sumN B (fun b => step05_hpi eta_pi sig2 ka rho delta R_act b * step05_Feta eta_f eps b)
-
-theorem v0238_ngq_step05_trace_Q_parameters
-    (B : ℕ)
-    (kc ka W P : ℕ → ℝ)
-    (eta_w eta_pi eta_f sig2 rho delta R_act i_sp f_s f_sp gamma : ℕ → ℝ)
-    (h_sig2 : ∀ b, b < B → sig2 b ≠ 0) :
-    step05_Qww B kc W = sumN B (fun b => kc b ^ 2 * W b ^ 2) ∧
-    step05_Qppi B ka P = sumN B (fun b => ka b ^ 2 * P b ^ 2) ∧
-    step05_Qwpi B kc ka W P = sumN B (fun b => kc b * ka b * W b * P b) ∧
-    step05_Qetaeta B eta_f (step05_eps i_sp f_sp gamma rho f_s) =
-      sumN B (fun b => eta_f b ^ 2 * ((i_sp b - f_sp b) ^ 2 +
-        2 * gamma b * rho b * f_s b * (i_sp b - f_sp b) +
-        gamma b ^ 2 * rho b ^ 2 * f_s b ^ 2)) ∧
-    step05_Qhweta B eta_w kc rho delta eta_f (step05_eps i_sp f_sp gamma rho f_s) =
-      sumN B (fun b => eta_w b * eta_f b *
-        (kc b * rho b * delta b * (i_sp b - f_sp b) +
-         gamma b * kc b * rho b ^ 2 * delta b * f_s b)) ∧
-    step05_Qhpieta B eta_pi sig2 ka rho delta R_act eta_f
-        (step05_eps i_sp f_sp gamma rho f_s) =
-      sumN B (fun b => (eta_pi b * eta_f b / sig2 b) *
-        (ka b * rho b * delta b * R_act b * (i_sp b - f_sp b) +
-         gamma b * ka b * rho b ^ 2 * delta b * R_act b * f_s b)) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold step05_Qww step05_Fw
+private theorem step05_expand (P W : ℕ) (K A F : Mat)
+    (sym : ∀ p q, K p q = K q p) :
+    step05_bil P W K (step05_add A F) (step05_add A F) =
+      step05_bil P W K A A + 2 * step05_bil P W K F A + step05_bil P W K F F := by
+  have swap : step05_bil P W K A F = step05_bil P W K F A := by
+    unfold step05_bil
+    rw [sumN_comm]
     apply sumN_ext
-    intro b hb
+    intro p _
+    apply sumN_ext
+    intro q _
+    rw [sym q p, dot_comm]
+  rw [show 2 * step05_bil P W K F A = step05_bil P W K A F + step05_bil P W K F A by rw [swap]; ring]
+  unfold step05_bil step05_add
+  simp only [← sumN_plus]
+  apply sumN_ext
+  intro p _
+  apply sumN_ext
+  intro q _
+  rw [dot_add_l, dot_add_r, dot_add_r]
+  ring
+
+theorem v0238_ngq_step05_trace_Q_parameters :
+    (∀ (P W D E B : ℕ) (K alpha beta X Xhat : Mat),
+      0 < B → (∀ p q, K p q = K q p) →
+      -(1/2) * step05_bil P W K
+        (step05_add (step05_mix D alpha X) (step05_mix E beta Xhat))
+        (step05_add (step05_mix D alpha X) (step05_mix E beta Xhat)) =
+      -(1/2) * step05_op P W D D K alpha alpha X X
+      - step05_op P W E D K beta alpha Xhat X
+      - ((B:ℝ) / 2) * (step05_op P W E E K beta beta Xhat Xhat / (B:ℝ))) ∧
+    (∀ (B : ℕ) (F G : Vec), 0 < B →
+      (sumN B F / (B:ℝ)) * (sumN B G / (B:ℝ)) =
+        sumN B (fun b => sumN B (fun c => F b * G c)) / (B:ℝ)^2) ∧
+    (∀ (B : ℕ) (sig2 gamma : ℝ) (traceF feta fnext iNext rho delta Ract gOther : Vec),
+      (sumN B (fun b => ((feta b) * (rho b * delta b)) * ((feta b) * (rho b * delta b))) =
+     sumN B (fun b => (feta b) ^ 2 * (rho b * delta b) ^ 2)) ∧
+    (sumN B (fun b => ((feta b) * (rho b * delta b)) * ((traceF b) * (rho b * delta b * Ract b / sig2))) =
+     sumN B (fun b => (feta b) * (traceF b) * (rho b * delta b) * (rho b * delta b * Ract b / sig2))) ∧
+    (sumN B (fun b => ((traceF b) * (rho b * delta b * Ract b / sig2)) * ((feta b) * (rho b * delta b))) =
+     sumN B (fun b => (traceF b) * (feta b) * (rho b * delta b * Ract b / sig2) * (rho b * delta b))) ∧
+    (sumN B (fun b => ((traceF b) * (rho b * delta b * Ract b / sig2)) * ((traceF b) * (rho b * delta b * Ract b / sig2))) =
+     sumN B (fun b => (traceF b) ^ 2 * (rho b * delta b * Ract b / sig2) ^ 2)) ∧
+    (sumN B (fun b => (iNext b + gamma * rho b * feta b - fnext b) ^ 2) =
+     sumN B (fun b => (iNext b - fnext b)^2 + 2 * (iNext b - fnext b) * gamma * rho b * feta b + gamma^2 * (rho b)^2 * (feta b)^2)) ∧
+    (sumN B (fun b => ((feta b) * (rho b * delta b)) * (iNext b + gamma * rho b * feta b - fnext b)) =
+     sumN B (fun b => (feta b) * (rho b * delta b) * (iNext b - fnext b) + (feta b) * (rho b * delta b) * gamma * rho b * feta b)) ∧
+    (sumN B (fun b => ((traceF b) * (rho b * delta b * Ract b / sig2)) * (iNext b + gamma * rho b * feta b - fnext b)) =
+     sumN B (fun b => (traceF b) * (rho b * delta b * Ract b / sig2) * (iNext b - fnext b) + (traceF b) * (rho b * delta b * Ract b / sig2) * gamma * rho b * feta b)) ∧
+    (sumN B (fun b => (iNext b + gamma * rho b * feta b - fnext b) * ((feta b) * (rho b * delta b))) =
+     sumN B (fun b => (iNext b - fnext b) * (feta b) * (rho b * delta b) + gamma * rho b * feta b * (feta b) * (rho b * delta b))) ∧
+    (sumN B (fun b => (iNext b + gamma * rho b * feta b - fnext b) * ((traceF b) * (rho b * delta b * Ract b / sig2))) =
+     sumN B (fun b => (iNext b - fnext b) * (traceF b) * (rho b * delta b * Ract b / sig2) + gamma * rho b * feta b * (traceF b) * (rho b * delta b * Ract b / sig2))) ∧
+    (sumN B (fun b => 0 * gOther b) =
+     sumN B (fun b => 0)) ∧
+    (sumN B (fun b => gOther b * 0) =
+     sumN B (fun b => 0))) := by
+  refine ⟨?_, ?_, @step05_local_blocks⟩
+  · intro P W D E B K alpha beta X Xhat hB sym
+    rw [step05_expand _ _ _ _ _ sym, step05_group, step05_group, step05_group]
+    have nz : (B:ℝ) ≠ 0 := by positivity
+    field_simp
     ring
-  · unfold step05_Qppi step05_Fpi
-    apply sumN_ext
-    intro b hb
+  · intro B F G _
+    rw [← sumN_mul_prod]
     ring
-  · unfold step05_Qwpi step05_Fw step05_Fpi
-    apply sumN_ext
-    intro b hb
-    ring
-  · unfold step05_Qetaeta step05_Feta step05_eps
-    apply sumN_ext
-    intro b hb
-    have h38 := eq38_learned_4sector_coupled_second_moment_expansion
-      (eta_w b) (eta_pi b) (eta_f b) (sig2 b) (kc b) (ka b)
-      (rho b) (delta b) (R_act b) (i_sp b) (f_s b) (f_sp b) (gamma b)
-      (h_sig2 b hb)
-    dsimp only at h38
-    have hsq := h38.1
-    calc
-      eta_f b * ((i_sp b - f_sp b) + gamma b * rho b * f_s b) *
-          (eta_f b * ((i_sp b - f_sp b) + gamma b * rho b * f_s b)) =
-          (eta_f b * ((i_sp b - f_sp b) + gamma b * rho b * f_s b)) ^ 2 := by
-            ring
-      _ = eta_f b ^ 2 * ((i_sp b - f_sp b) ^ 2 +
-            2 * gamma b * rho b * f_s b * (i_sp b - f_sp b) +
-            gamma b ^ 2 * rho b ^ 2 * f_s b ^ 2) := hsq
-  · unfold step05_Qhweta step05_hw step05_Feta step05_eps
-    apply sumN_ext
-    intro b hb
-    have h38 := eq38_learned_4sector_coupled_second_moment_expansion
-      (eta_w b) (eta_pi b) (eta_f b) (sig2 b) (kc b) (ka b)
-      (rho b) (delta b) (R_act b) (i_sp b) (f_s b) (f_sp b) (gamma b)
-      (h_sig2 b hb)
-    dsimp only at h38
-    exact h38.2.1
-  · unfold step05_Qhpieta step05_hpi step05_Feta step05_eps
-    apply sumN_ext
-    intro b hb
-    have h38 := eq38_learned_4sector_coupled_second_moment_expansion
-      (eta_w b) (eta_pi b) (eta_f b) (sig2 b) (kc b) (ka b)
-      (rho b) (delta b) (R_act b) (i_sp b) (f_s b) (f_sp b) (gamma b)
-      (h_sig2 b hb)
-    dsimp only at h38
-    exact h38.2.2
 
 end V0238Cert

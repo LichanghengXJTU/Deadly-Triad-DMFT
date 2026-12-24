@@ -122,12 +122,16 @@ def load_workflow_config(config_path: Path | None = None) -> Dict[str, Any]:
 
     llm = cfg.setdefault("llm_api", {})
     if not llm.get("api_key"):
-        for env_key in ("DMFT_LLM_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY"):
+        for env_key in ("DMFT_LLM_API_KEY", "DEEPSEEK_API_KEY"):
             key = os.environ.get(env_key)
             if key and key != "<AGENTS APIKEY>":
                 llm["api_key"] = key
                 break
 
+    supervisor = cfg.setdefault("supervisor", {})
+    supervisor["api_key"] = os.getenv("OPENAI_API_KEY") or supervisor.get("api_key", "")
+    supervisor["review_mode"] = "independent_slices"
+    supervisor["worker"] = {k: llm.get(k) for k in ("api_key", "base_url", "timeout_seconds", "max_tokens")}
     home = Path.home()
     tc = cfg.setdefault("toolchains", {})
     tc["python_bin"] = _discover_binary(tc.get("python_bin", "auto"), "python3")

@@ -1,0 +1,125 @@
+{
+  "model": "deepseek-flash",
+  "effort": "max",
+  "input": "3988fb1c64e1151fd91b25f9780b5430aa163a713de4da66ca1554cc89b8d017",
+  "review": {
+    "config_id": "V0257",
+    "checks": [
+      {
+        "unit": "M1",
+        "checked": "Checked the trace critic update w_{n+1}=w_n+eta_w/B sum F_{n,b} rho Delta phi/sqrt(N), using the pre-update trace, importance ratio, TD residual, and synchronous batch average."
+      },
+      {
+        "unit": "M2",
+        "checked": "Checked the exact actor feature force f* rho Delta R psi/(sigma_pi^2 sqrt(M)), the proximal pull, and the separate bias map, which has no actor batch-score term in the projected coordinates."
+      },
+      {
+        "unit": "M3",
+        "checked": "Checked behavior D: theta_mu and b_mu track the old theta_pi and b_pi at rate eta_mu, with b_mu,0=0.3 and no behavior-policy mixture."
+      },
+      {
+        "unit": "M4",
+        "checked": "Checked that each rollout restarts F at i_n(s_{n,1}), current transition b uses F_{n,b}, and recursion is F_{n,b+1}=i_n(s')+gamma*rho_{n,b}*F_{n,b} with the shared successor and ratio."
+      },
+      {
+        "unit": "M5",
+        "checked": "Checked the single sampled successor and reward TD residual Delta=r+gamma*w^T phi(s')/sqrt(N)-w^T phi(s)/sqrt(N), evaluated with old w."
+      },
+      {
+        "unit": "M6",
+        "checked": "Checked m_pi, m_mu, tau=m_mu-m_pi, and R=a-m_pi, including the identity a-m_mu=R-tau."
+      },
+      {
+        "unit": "M7",
+        "checked": "Checked the Gaussian importance ratio sigma_mu/sigma_pi exp(-R^2/(2 sigma_pi^2)+(R-tau)^2/(2 sigma_mu^2)) and the pure-Gaussian behavior branch."
+      },
+      {
+        "unit": "M8",
+        "checked": "Checked i=(1-gamma)p0/q, p0=1/128, the fresh sampling-T initial draw, and propagation s_{n,b+1}=s' under frozen current parameters."
+      },
+      {
+        "unit": "Step01",
+        "checked": "Checked the marginalized P_mu/P_pi laws, stationary q, exact d_pi and f*, row-stochastic mass conservation, frozen fields, trace reset, and normalization."
+      },
+      {
+        "unit": "Step02",
+        "checked": "Checked the Delta, tau, R, F, beta=F^2 constraints, D coupling matrix, trace/exact factorization, and bias-only D map; the packed-offset implementation mismatch is reported."
+      },
+      {
+        "unit": "Step03",
+        "checked": "Checked the separation of local bias terms from feature projections, the J_psi and J_phi signs, both offset constraints, the explicit 2pi Fourier convention, and the 1/B factors."
+      },
+      {
+        "unit": "Step04",
+        "checked": "Checked the B+1 phi state slots versus B psi visits, A_phi regrouping, finite-width K_phi and K_psi, and the Gaussian quadratic and i/2 phase under the qualified auxiliary-field closure."
+      },
+      {
+        "unit": "Step05",
+        "checked": "Checked the global alpha/beta projection, sqrt(N)/sqrt(M) and B factors, ordered Q contractions including Q_wpi versus Q_piw, and use of one shared field across batches."
+      },
+      {
+        "unit": "Step06",
+        "checked": "Checked the state supports, symmetric K contractions, the mixed U terms, and cancellation leaving the negative-half Gram quadratic with B*Q equaling the summed beta-beta contraction."
+      },
+      {
+        "unit": "Step07",
+        "checked": "Checked the causal m<=n and m>n response supports, update and field residuals, forward feature projection with retained offsets, and kernel-equivalence classes."
+      },
+      {
+        "unit": "Step08",
+        "checked": "Checked trace refresh through F_{n,B+1}, terminal observation timing, synchronous charge increments, pre-reweight state partitioning of first and second moments, and the two-dimensional inverse identity."
+      },
+      {
+        "unit": "Step09",
+        "checked": "Checked the squared-ratio completion, the h=2 sigma_mu^2-sigma_pi^2>0 domain, the 9/32 and 25/18 constants, the finite M_2 bound, and the d<=0 singular cases."
+      },
+      {
+        "unit": "Step10",
+        "checked": "Checked the fixed-weight round law, fresh trace reset versus carried terminal observation, L and (L-I) increments, centered covariance expansion with both cross terms, and per-state moment conservation."
+      },
+      {
+        "unit": "Step11",
+        "checked": "Checked the tail-quantile weights at ranks 1+(Q-1)q*, Bessel-corrected weighted covariance, unequal feature projections, both parameter and field covariance blocks, and the gap thresholds."
+      },
+      {
+        "unit": "MasterChain",
+        "checked": "Checked that the master chain assembles the eleven-step batch maps with trace and exact multipliers only in critic and actor forces, behavior as pure tracking, and the two mixed covariance blocks."
+      },
+      {
+        "unit": "micro_mc_impl",
+        "checked": "Checked the active trace/exact TD/D/T path: three sectors, old-state fields, fresh T reset, terminal observation, trace recursion, importance ratio, TD residual, and synchronous return."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "checked": "Checked the NGQ Q-particle versus quenched-R transport, quantile and Bessel weighting, physical Vc/Vu projections, T resets, D tracking, and R-1 covariance; the tracked-moment overflow classification mismatch is reported."
+      },
+      {
+        "unit": "grid",
+        "checked": "Checked cell expansion, t=n*batch_B checkpoint alignment, comparison-window capping, missing-pair and zero-denominator handling; the unconditional out-of-window metric evaluation is reported."
+      }
+    ],
+    "findings": [
+      {
+        "unit": "Step02",
+        "file": "train_kernels.cu",
+        "excerpt": "dtheta+=stored[2][s]*tpsi;",
+        "contradiction": "In the active T/D path, coordinate 0 is the packed constant offset. At n=0 the behavior value is 0.3*psi(s,0), so the required constant m_mu0=0.3 forces psi(s,0)=1. Because the loop also runs for j=0, a one-transition sample with nonzero f*, rho, Delta, and R adds a nonzero actor score to theta[0], which represents b_pi. M2 and D_n^{b_pi} instead require b_pi^+ = b_pi + eta_pi*lambda*(b_mu-b_pi), with no actor batch score, so the same sample gives two different synchronous bias maps.",
+        "correction": "Exclude j=0 from the actor-score accumulation in the T batch, while retaining its proximal pull and the D behavior tracking. In this kernel, add stored[2][s]*tpsi to dtheta only when j!=0; then theta[0]/b_pi changes solely by eta_pi*lambda*(b_mu-b_pi)."
+      },
+      {
+        "unit": "macro_dmft_impl",
+        "file": "macro_dmft_impl.py",
+        "excerpt": "if any(isinstance(x, float) and not math.isfinite(x) for x in pt.values()):",
+        "contradiction": "Take h=D_2=1e-3 and one finite theta_pi coefficient giving a policy gap near 1e153. With Q>=25600 and an ordinary weight about 1/Q, the weighted gap variance is about 1e301 and remains finite, as do z_q, Vc, and Vu. The tracked Gaussian-reference log moment evaluates about 1e306/1e-3=1e309 and becomes +inf. The generic nonfinite check treats this diagnostic infinity as numerical_overflow_t and exits before appending the point or setting gaussian_reference_pole_t, even though 2*max_gap_var>=h already identifies the reference pole and all transported particle quantities are finite.",
+        "correction": "Do not set numerical_overflow_t solely because tracked_log_m2 is +inf; either exclude it from the fatal particle check or saturate that diagnostic. Set gaussian_reference_pole_t from 2*max_gap_var>=D_2, and reserve numerical_overflow_t for nonfinite particle or physical observables and NaN tracked values."
+      },
+      {
+        "unit": "grid",
+        "file": "remote_grid_runner.py",
+        "excerpt": "info = _checkpoint_metrics(mic_res[\"checkpoints\"][n], mac_res[\"checkpoints\"][n],",
+        "contradiction": "With batch_B=10 and numerical_overflow_t=15, the valid comparison cap is 10, but checkpoint n=2 is at t=20. The metric call runs before the in_window test, so an out-of-window shared checkpoint with inf or NaN in cbar, ubar, Vc, or Vu still enters _matrix_norm or _state_norm and can raise. A run whose classification is NUMERICAL_FAILURE or whose valid window is empty can therefore abort instead of emitting the classified summary.",
+        "correction": "Only evaluate _checkpoint_metrics for checkpoints in the valid curve window, or guard nonfinite out-of-window checkpoints and record null/skipped metrics before marking them in_window=false. Use only finite in-window checkpoints for the corresponding aggregates."
+      }
+    ]
+  }
+}
