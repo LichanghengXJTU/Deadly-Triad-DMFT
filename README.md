@@ -93,8 +93,6 @@ For D with Markov sampling, each positive-mass component must satisfy the moment
 
 ## Visual Overview
 
-**[Download the V0199–V0264 offline gallery](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/download/v3.4.0-V0199-V0264/V0199-V0264-pictures.zip)** (176 MiB). Extract the entire ZIP and open `index.html`. Use ← and → to switch configurations, ↑ and ↓ to change figures, and click to zoom. The gallery includes all 660 original PNGs and a SHA-256 manifest. [Open individual figures](examples/README.md) from the benchmark table.
-
 Two types of figures cover the 104 conditions for each configuration. Every condition shows seven observables: critic norm $E[\lVert w_t\rVert_2]$, critic RMS $\sqrt{E[\lVert w_t\rVert_2^2]}$, actor norm $E[\lVert\theta_t^\pi\rVert_2]$, actor RMS $\sqrt{E[\lVert\theta_t^\pi\rVert_2^2]}$, target return $J(\pi_t)$, behavior return $J(\mu_t)$, and maximal policy variance $\max_s \mathrm{Var}[m_{\pi,t}(s)]$. Solid lines are the 10,000-trajectory microscopic Monte Carlo average and dashed lines are the macroscopic DMFT prediction. The [shading](#shaded-regions-quenched-horizon-and-gaussian-pole) identifies the comparison window. Each condition lists its dynamics L2, covariance Frobenius and target-return L2 errors for that window.
 
 - **104-condition atlas (in this repository)**: `examples/<Vxxxx>_*/04_compute_and_curves/results/<Vxxxx>_all_conditions_atlas.png`, one compact panel per condition grouped by suite, with the seven observables overlaid after scaling each to its own range. All 264 atlases are linked from [`examples/README.md`](examples/README.md).
@@ -448,8 +446,6 @@ The baseline uses $S = 128$ states, $T = 1{,}000$ transitions, $N = 10{,}000$ ra
 
 - **Tracked directly in this Git repository (`examples/`)**: Complete microscopic equations (`.json`/`.tex`), step-by-step Wolfram symbolic derivations (`.wls`/`.json`/`.tex`), full Lean 4.15 and Coq 8.20 formal proof modules and kernel verification logs, compiled LaTeX/PDF derivation sheets, GPU compute implementations (`micro_mc_impl.py`, `macro_dmft_impl.py`), 104-condition quantitative metric tables (`.csv`), and the 104-condition atlas of every configuration (`*_all_conditions_atlas.png`).
 - **GitHub Releases** provide the full-horizon macro/micro curves (`*_macro_micro_averaged_curves.json.gz`) with SHA-256 checksums. Download the curve archives for [`V0001`–`V0132`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0001-V0132), [`V0133`–`V0198`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.3.0-V0133-V0198) and [`V0199`–`V0264`](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases/tag/v3.4.0-V0199-V0264). Verify each checksum against its own release and extract the archives at the repository root.
-
-To build the offline gallery locally, extract the behavior D suite figures at the repository root and run `python3 scripts/package_result_pictures.py --output /tmp/dmft-gallery`. The script checks every PNG against its original review digest before packaging.
 
 Run `python3 scripts/export_certified_benchmark_summary.py` from a Git checkout to rebuild the benchmark CSV and example index. With all 264 matching curve files in place, run `python3 scripts/summarize_all_conditions.py` to rebuild the suite table. To redraw all 1,848 figures, use `python3 scripts/render_all_conditions_atlas.py --what suites` in a separate copy. Rendering overwrites existing figures and can change their file hashes.
 

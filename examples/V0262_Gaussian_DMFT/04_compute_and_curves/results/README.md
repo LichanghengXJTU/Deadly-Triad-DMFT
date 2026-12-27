@@ -1,0 +1,15 @@
+# V0262 · Gaussian DMFT
+
+[All 104 conditions](#all-104-conditions) · [Macro and micro comparison](#macro-and-micro-comparison) · [16 contrasts](#16-contrasts)
+
+## All 104 conditions
+
+[![V0262 · All 104 conditions](./V0262_all_conditions_atlas.png)](./V0262_all_conditions_atlas.png)
+
+## Macro and micro comparison
+
+[![V0262 · Macro and micro comparison](./V0262_macro_vs_micro_verification.png)](./V0262_macro_vs_micro_verification.png)
+
+## 16 contrasts
+
+[![V0262 · 16 contrasts](./V0262_contrast_lines_panels.png)](./V0262_contrast_lines_panels.png)
