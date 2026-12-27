@@ -151,9 +151,17 @@ def main() -> None:
         "Revised reports give the window, sample count and separate accuracy measurements for every condition. "
         "See the [suite medians](../data/v0001_v0264_suite_summary.csv) and [curve archives](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/releases).",
         "",
-        "| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | Protocol | Atlas | Empty | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 Actor norm P50 (%) | S1 Actor RMS P50 (%) | S1 Target return P50 (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |",
+        "| Config | Tuple `(Obj,Sol,Beh,Samp,kc,ka)` | Route | Protocol | Figures | Empty | S1 Dyn P50 (%) | S1 Noise P50 (%) | S1 Actor norm P50 (%) | S1 Actor RMS P50 (%) | S1 Target return P50 (%) | C2 Cells | C2 Dyn P50 / P95 (%) | C2 Noise P50 / P95 (%) |",
         "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    if any("V0199" <= r["config_id"] <= "V0264" for r in rows):
+        md_lines[2:2] = [
+            "[Offline gallery for V0199–V0264](https://github.com/LichanghengXJTU/Deadly-Triad-DMFT/"
+            "releases/download/v3.4.0-V0199-V0264/V0199-V0264-pictures.zip) (176 MiB). "
+            "Extract all files and open `index.html` for the 660 original figures. "
+            "The PNG links in these rows open the full-size atlas, macro/micro comparison and contrast panels.",
+            "",
+        ]
     dir_of = {d.name.split("_", 1)[0]: d.name for d in ex_dirs}
     for r in rows:
         tup = f"`({r['objective']},{r['critic_solver']},{r['behavior_policy']},{r['sampling']},{r['critic_multiplier']},{r['actor_multiplier']})`"
@@ -161,6 +169,12 @@ def main() -> None:
         base = f"{dir_of[cid]}/04_compute_and_curves/results/{cid}"
         atlas_rel = f"{base}_all_conditions_atlas.png"
         atlas = f"[104]({atlas_rel})" if (args.examples_dir / atlas_rel).exists() else "-"
+        if "V0199" <= cid <= "V0264" and atlas != "-":
+            # Skip the GitHub blob preview and its redirects for the three reviewed PNGs.
+            raw = "https://raw.githubusercontent.com/LichanghengXJTU/Deadly-Triad-DMFT/refs/heads/main/examples/"
+            atlas = (f"[Atlas]({raw}{atlas_rel}) · "
+                     f"[Comparison]({raw}{base}_macro_vs_micro_verification.png) · "
+                     f"[Contrasts]({raw}{base}_contrast_lines_panels.png)")
         kind = "legacy" if r["comparison_protocol"] == "legacy" else f"[revised]({base}_comparison.md)"
         v = {k: ("n/a" if x is None else x) for k, x in r.items()}
         c2_d = f"{v['global_c2_median_dyn_l2_err_pct']} / {v['global_c2_p95_dyn_l2_err_pct']}"

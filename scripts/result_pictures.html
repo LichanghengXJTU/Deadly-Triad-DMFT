@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Deadly Triad · Behavior D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e8edef;color:#172c39;font:15px/1.4 system-ui,sans-serif}
+main{display:grid;grid-template-columns:254px 1fr;height:100vh;height:100dvh}
+aside{background:#122936;color:#f0f7f9;padding:24px 16px;overflow:auto}
+h1{font-size:20px;margin:0 6px 22px;letter-spacing:-.5px}
+small{display:block;font:bold 11px/1.8 ui-monospace,monospace;letter-spacing:1.2px;color:#83cfbd}
+button,a,select{color:inherit;font:inherit;cursor:pointer;border:1px solid #c6d0d5;border-radius:6px;background:white;padding:7px 10px;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:#138167}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #e5a54d}
+#chooser{display:flex;gap:6px}
+#chooser button,#chooser select{color:#142f40;font-weight:600}
+#chooser select{flex:1;width:100px;text-align:center}
+#meta{font-size:13px;white-space:pre-line;margin:14px 6px 21px;color:#c6dbe1}
+nav{display:grid;gap:3px}
+nav button{text-align:left;border:0;background:transparent;font-size:14px;padding:10px}
+nav button:nth-child(4){margin-top:14px}
+nav button:hover{background:#233d4f}
+nav button[aria-pressed=true]{color:#10382f;background:#99e2cb;font-weight:600}
+nav span{display:inline-block;width:29px;font:12px ui-monospace,monospace;opacity:.8}
+aside footer{margin:26px 6px 0;font-size:12px;color:#b6c9d3}
+section{display:flex;flex-direction:column;min-width:0;min-height:0}
+header{padding:12px 18px;display:flex;align-items:center;gap:8px;background:#fff;border-bottom:1px solid #d1dadf;font-size:13px;flex-wrap:wrap}
+h2{font-size:16px;margin:0 auto 0 0}
+#original{color:white;background:#146859;border-color:#146859}
+#canvas{flex:1;overflow:auto;padding:16px}
+img{display:block;background:white;box-shadow:0 1px 6px #1c3c4a22;margin:auto;cursor:zoom-in}
+img.page{max-height:100%;max-width:100%}
+img.width{width:100%}
+img.actual{cursor:zoom-out}
+#mobile{display:none}
+@media(max-width:820px){
+ main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+ aside{display:flex;padding:10px;gap:8px;flex-wrap:wrap}
+ aside footer,nav,h1{display:none}
+ #chooser,#mobile{display:flex;flex:auto}
+ #mobile{color:#122936;max-width:100%}
+ #meta{width:100%;margin:0;font-size:12px}
+ header{padding:8px}
+ h2{display:none}
+ #canvas{padding:6px}
+}
+</style>
+<main>
+<aside>
+<h1><small>DMFT &nbsp; / &nbsp; BEHAVIOR D</small>Deadly Triad</h1>
+<div id="chooser">
+<button id="prev" aria-label="Previous configuration">←</button>
+<select id="config" aria-label="Configuration"></select>
+<button id="next" aria-label="Next configuration">→</button>
+</div>
+<select id="mobile" aria-label="Figure"></select>
+<div id="meta"></div>
+<nav aria-label="Figure selection"></nav>
+<footer>← → &nbsp; Configuration<br>↑ ↓ &nbsp; Figure<br>Click the image to zoom.</footer>
+</aside>
+<section>
+<header>
+<h2 aria-live="polite"></h2>
+<select id="scale" aria-label="Zoom">
+<option value="page">Fit page</option>
+<option value="width">Fit width</option>
+<option value="actual">100%</option>
+</select>
+<a id="original" target="_blank" rel="noopener">Open PNG ↗</a>
+</header>
+<div id="canvas"><img class="page" alt="Results"><p id="error" hidden>Extract the entire ZIP before opening index.html. Keep the configuration folders beside this file.</p></div>
+</section>
+</main>
+<script>
+const records = /*PICTURE_INDEX*/{};
+const views = [
+  ["01","104-condition atlas"],["02","Macro vs. micro"],["03","16 contrasts"],
+  ["S1","Environment × feature"],["S2","Triad archetypes"],["S3","Phase boundary"],
+  ["S4","Discount and batch"],["S5","Behavior mismatch"],["S6","Learning rates"],["S7","Finite width and rank"]
+];
+const $ = s => document.querySelector(s);
+const config = $("#config"), scale = $("#scale"), photo = $("img"), mobile = $("#mobile");
+const params = new URLSearchParams(location.hash.slice(1));
+const ids = Object.keys(records);
+let current = 0;
+for(const id of ids) config.add(new Option(id,id));
+if(ids.includes(params.get("id"))) config.value = params.get("id");
+const buttons = views.map(([num,label],i) => {
+  const button = document.createElement("button");
+  const n = document.createElement("span");
+  n.textContent = num;
+  button.append(n,label);
+  button.onclick = () => show(i);
+  $("nav").append(button);
+  mobile.add(new Option(num+"   "+label,i));
+  return button;
+});
+function show(i){
+  current = (i+views.length)%views.length;
+  const id = config.value, rec = records[id];
+  const sampling = {I:"Independent",M:"Markov",T:"Rollout"}[rec.sampling];
+  const title = id+" · "+views[current][1];
+  document.title = $("h2").textContent = title;
+  $("#meta").textContent = (rec.has_emphatic_trace?"NGQ-DMFT":"Gaussian DMFT")+" · "+sampling+"\nCritic "+rec.kc+" · Actor "+rec.ka;
+  mobile.selectedIndex = current;
+  buttons.forEach((b,j) => b.setAttribute("aria-pressed",j===current));
+  $("#error").hidden = true;
+  photo.alt = title;
+  photo.src = $("#original").href = rec.files[current];
+  $("#canvas").scrollTo(0,0);
+  location.replace("#id="+id+"&view="+current);
+}
+function move(step){
+  config.selectedIndex = (config.selectedIndex+step+ids.length)%ids.length;
+  show(current);
+}
+$("#prev").onclick = () => move(-1);
+$("#next").onclick = () => move(1);
+config.onchange = () => { config.blur(); show(current); };
+mobile.onchange = () => show(mobile.selectedIndex);
+photo.onerror = () => $("#error").hidden = false;
+scale.onchange = () => { photo.className = scale.value; $("#canvas").scrollTo(0,0); };
+photo.onclick = e => {
+  const box = photo.getBoundingClientRect(), x = (e.clientX-box.left)/box.width, y = (e.clientY-box.top)/box.height;
+  scale.value = scale.value==="actual"?"page":"actual";
+  scale.onchange();
+  const area = $("#canvas");
+  area.scrollTo(x*photo.width-area.clientWidth/2,y*photo.height-area.clientHeight/2);
+};
+document.onkeydown = e => {
+  if(e.target.tagName==="SELECT"||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey) return;
+  const actions = {ArrowLeft:()=>move(-1), ArrowRight:()=>move(1), ArrowUp:()=>show(current-1), ArrowDown:()=>show(current+1)};
+  if(Object.hasOwn(actions,e.key)){e.preventDefault();actions[e.key]();}
+};
+show(/^[0-9]$/.test(params.get("view"))?Number(params.get("view")):0);
+</script>
+</html>
